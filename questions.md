@@ -17,4 +17,4 @@ If the player is in normal mode the player will restart from the ground. If the 
 9. Which account statistics matter most besides ascents by grade: high point, fastest completion, total falls, favorite routes, or time climbed?
 I would list from most the least important high points, favorite routes, total falls, time climbed, fastest completion.
 10. For the first playable version, what are the names, grades, and main challenge of your three routes?
-In the first version there will be easy medium and hard difficulty routes and they will be named 1, 2, and 3.
+In the first version there will be easy medium and hard difficulty routes and they will be named 1, 2, and 3. These will be simple climbs; the difficulty will not matter in this version.
