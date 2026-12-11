@@ -14,7 +14,8 @@
 14. Make stamina decrease by 1 every second and decrease more after each valid limb move.
 15. Add a valid rest position and a Rest button that restores exactly 10 stamina after 3 seconds.
 16. Make the climber fall when stamina reaches zero; restart from the ground in normal mode.
-17. Add practice mode with checkpoints, so a fall returns the player to the latest checkpoint.
+17. Add practice mode with checkpoints, player can place checkpoint that save there location and limb position, so a fall returns the player to the latest checkpoint.
 18. Detect when either hand reaches the finish hold, then show a climb-complete screen.
-19. Build the menu, route filters, likes, account statistics, and localStorage saving.
+19a. Build the menu add route filters to this menu
+19b. Add likes, account statistics, and localStorage saving to the menu.
 20. Add the 5.9 and 5.12 routes, test W1-W5, have someone else play the game, and fix the most confusing problem they find.
