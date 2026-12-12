@@ -627,6 +627,7 @@ resetPlayerButton.addEventListener("click", function () {
     fall("Letting go...", "Back to your checkpoint. Press Reset player again to start over.", checkpoint);
   } else {
     checkpoint = null;
+    updateGhost();
     resetPressedSinceMove = false;
     fall("Letting go...", "Player reset.", route.startPositions);
   }
@@ -715,11 +716,76 @@ let resetPressedSinceMove = false;   // was Reset player pressed since the last 
 const practiceCheckbox = document.getElementById("practice-mode");
 const saveCheckpointButton = document.getElementById("save-checkpoint");
 
+// The ghost: a see-through copy of the climber that shows where the
+// checkpoint is. It has its own body, cubes, and lines, and starts hidden.
+// It isn't in markerList, so the mouse can't grab it.
+const ghostOpacity = 0.35; // 0 = invisible, 1 = solid
+
+const ghostBody = new THREE.Mesh(
+  new THREE.CapsuleGeometry(0.2, 0.5),
+  new THREE.MeshStandardMaterial({ color: "gray", transparent: true, opacity: ghostOpacity })
+);
+ghostBody.visible = false;
+scene.add(ghostBody);
+
+const ghostMarkers = {};
+const ghostLines = {};
+
+for (const limb of limbNames) {
+  const marker = new THREE.Mesh(
+    new THREE.BoxGeometry(0.2, 0.2, 0.2),
+    new THREE.MeshStandardMaterial({ color: limbColors[limb], transparent: true, opacity: ghostOpacity })
+  );
+  marker.visible = false;
+  scene.add(marker);
+  ghostMarkers[limb] = marker;
+
+  const line = new THREE.Line(
+    new THREE.BufferGeometry(),
+    new THREE.LineBasicMaterial({ color: "black", transparent: true, opacity: ghostOpacity })
+  );
+  line.visible = false;
+  scene.add(line);
+  ghostLines[limb] = line;
+}
+
+// Show or hide every part of the ghost.
+function setGhostVisible(isVisible) {
+  ghostBody.visible = isVisible;
+  for (const limb of limbNames) {
+    ghostMarkers[limb].visible = isVisible;
+    ghostLines[limb].visible = isVisible;
+  }
+}
+
+// Put the ghost on the checkpoint's holds, or hide it if there's no checkpoint.
+function updateGhost() {
+  if (checkpoint === null) {
+    setGhostVisible(false);
+    return;
+  }
+
+  const bodySpot = findBodySpot(checkpoint);
+  ghostBody.position.set(bodySpot.x, bodySpot.y, 0.5);
+
+  for (const limb of limbNames) {
+    const hold = findHold(checkpoint[limb]);
+    ghostMarkers[limb].position.set(hold.x, hold.y, 0.35);
+
+    const line = ghostLines[limb];
+    line.geometry.setFromPoints([ghostBody.position, ghostMarkers[limb].position]);
+    line.geometry.computeBoundingSphere();
+  }
+
+  setGhostVisible(true);
+}
+
 // Switching modes starts the climb over from the beginning.
 practiceCheckbox.addEventListener("change", function () {
   practiceMode = practiceCheckbox.checked;
   saveCheckpointButton.disabled = !practiceMode; // only clickable in practice mode
   checkpoint = null;
+  updateGhost();
   resetPressedSinceMove = false;
 
   if (practiceMode) {
@@ -741,6 +807,7 @@ saveCheckpointButton.addEventListener("click", function () {
     rightFoot: climber.rightFoot
   };
   resetPressedSinceMove = false;
+  updateGhost();
   statusText.textContent = "Checkpoint saved.";
 });
 
