@@ -2,6 +2,8 @@
 import * as THREE from "three";
 // Load the OrbitControls helper, which lets the mouse move the camera.
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+// Load the route data for the 5.6 route.
+import { warmUpWall } from "../routes/route-5-6.js";
 
 // Find the box on the page where the game should appear.
 const gameArea = document.getElementById("game-area");
@@ -56,7 +58,20 @@ const floor = new THREE.Mesh(floorShape, floorMaterial);
 floor.rotation.x = -Math.PI / 2;
 scene.add(floor);
 
-// 7. Mouse controls: drag to orbit around the wall, scroll to zoom.
+// 7. The holds: one small ball for each hold in the route's list.
+//    The front of the wall is at z = 0.15 (half of its 0.3 thickness),
+//    so the holds sit there, sticking out of the wall.
+const route = warmUpWall;
+const holdShape = new THREE.SphereGeometry(0.15);
+const holdMaterial = new THREE.MeshStandardMaterial({ color: route.holdColor });
+
+for (const hold of route.holds) {
+  const holdMesh = new THREE.Mesh(holdShape, holdMaterial);
+  holdMesh.position.set(hold.x, hold.y, 0.15);
+  scene.add(holdMesh);
+}
+
+// 8. Mouse controls: drag to orbit around the wall, scroll to zoom.
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0, 5, 0);          // the point the camera circles around (middle of the wall)
 controls.maxPolarAngle = Math.PI / 2;  // stop at level with the floor, so the camera can't go under it
@@ -64,7 +79,7 @@ controls.minDistance = 3;              // closest zoom
 controls.maxDistance = 20;             // farthest zoom
 controls.update();
 
-// 8. Reset camera button: put the camera back where it started.
+// 9. Reset camera button: put the camera back where it started.
 const resetButton = document.getElementById("reset-camera");
 resetButton.addEventListener("click", function () {
   camera.position.set(0, 5, 10);
@@ -72,8 +87,8 @@ resetButton.addEventListener("click", function () {
   controls.update();
 });
 
-// 9. The animation loop: redraw the scene again and again (about 60 times a second),
-//    so the picture updates whenever the camera moves.
+// 10. The animation loop: redraw the scene again and again (about 60 times a second),
+//     so the picture updates whenever the camera moves.
 function animate() {
   renderer.render(scene, camera);
 }
