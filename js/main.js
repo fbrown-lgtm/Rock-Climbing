@@ -233,7 +233,65 @@ for (const limb of limbNames) {
   });
 }
 
-// 13. Dragging a limb: press on a limb's cube, move the mouse, and let go on a hold.
+// 13. Stamina. The climber starts with 100 and loses some every second
+//     and with every move.
+let stamina = 100;
+const maxStamina = 100;
+const normalMoveCost = 5;    // stamina used by a normal move
+const longMoveCost = 8;      // stamina used by a long move
+const longMoveDistance = 1.1; // a move is "long" if the limb travels farther than this
+
+const staminaText = document.getElementById("stamina-text");
+const staminaFill = document.getElementById("stamina-fill");
+
+// Redraw the stamina bar so it matches the stamina number.
+function updateStaminaBar() {
+  const percent = (stamina / maxStamina) * 100;
+  staminaFill.style.width = percent + "%";
+  staminaText.textContent = "Stamina: " + stamina;
+}
+
+updateStaminaBar();
+
+// The timer that takes 1 stamina every second (null = not started yet).
+let staminaTimer = null;
+
+// Start the timer, but only the first time this is called.
+function startStaminaTimer() {
+  if (staminaTimer !== null) {
+    return; // already running
+  }
+  staminaTimer = setInterval(function () {
+    loseStamina(1);
+  }, 1000); // 1000 milliseconds = 1 second
+}
+
+// Take away some stamina. Stamina never goes below 0.
+function loseStamina(amount) {
+  stamina = stamina - amount;
+  if (stamina <= 0) {
+    stamina = 0;
+    clearInterval(staminaTimer); // stop the timer
+    statusText.textContent = "Out of stamina!";
+  }
+  updateStaminaBar();
+}
+
+// How much stamina would it cost to move this limb to this hold?
+function moveCost(limb, hold) {
+  const oldHold = findHold(climber[limb]);
+  const dx = hold.x - oldHold.x;
+  const dy = hold.y - oldHold.y;
+  const travel = Math.sqrt(dx * dx + dy * dy);
+
+  if (travel > longMoveDistance) {
+    return longMoveCost;
+  } else {
+    return normalMoveCost;
+  }
+}
+
+// 14. Dragging a limb: press on a limb's cube, move the mouse, and let go on a hold.
 //     A Raycaster shoots an invisible "laser" from the camera through the
 //     mouse point, and tells us what it hits.
 const raycaster = new THREE.Raycaster();
@@ -342,11 +400,25 @@ renderer.domElement.addEventListener("pointerup", function () {
 
   if (hold === null) {
     statusText.textContent = "No hold there.";
+  } else if (hold.id === climber[draggingLimb]) {
+    // Dropped back on the same hold, so it isn't a move and costs nothing.
+    statusText.textContent = "Selected: " + limbLabels[draggingLimb];
   } else if (canReach(draggingLimb, hold) === false) {
     statusText.textContent = "Too far to reach.";
+  } else if (stamina < moveCost(draggingLimb, hold)) {
+    statusText.textContent = "Not enough stamina.";
   } else {
+    // A good move! Work out the cost before the limb moves.
+    const cost = moveCost(draggingLimb, hold);
+    let message = limbLabels[draggingLimb] + " moved to " + hold.id + " (-" + cost + " stamina";
+    if (cost === longMoveCost) {
+      message = message + ", long move";
+    }
+    statusText.textContent = message + ")";
+
     climber[draggingLimb] = hold.id;
-    statusText.textContent = limbLabels[draggingLimb] + " moved to " + hold.id;
+    startStaminaTimer();
+    loseStamina(cost);
   }
 
   // Redraw the climber from its data. If the limb didn't move to a new hold,
@@ -356,22 +428,6 @@ renderer.domElement.addEventListener("pointerup", function () {
   draggingLimb = null;
   controls.enabled = true; // the camera can turn again
 });
-
-// 14. Stamina. The climber starts with 100.
-let stamina = 100;
-const maxStamina = 100;
-
-const staminaText = document.getElementById("stamina-text");
-const staminaFill = document.getElementById("stamina-fill");
-
-// Redraw the stamina bar so it matches the stamina number.
-function updateStaminaBar() {
-  const percent = (stamina / maxStamina) * 100;
-  staminaFill.style.width = percent + "%";
-  staminaText.textContent = "Stamina: " + stamina;
-}
-
-updateStaminaBar();
 
 // 15. The animation loop: redraw the scene again and again (about 60 times a second),
 //     so the picture updates whenever the camera moves.
