@@ -281,11 +281,19 @@ let staminaTimer = null;
 // true while the climber is falling (no moving or resting then).
 let isFalling = false;
 
+// true after reaching the finish hold, until Climb again is pressed.
+let isFinished = false;
+
+// For the climb-complete screen: how many moves, and when the climb started.
+let moveCount = 0;
+let climbStartTime = null;
+
 // Start the timer, but only the first time this is called.
 function startStaminaTimer() {
   if (staminaTimer !== null) {
     return; // already running
   }
+  climbStartTime = Date.now(); // the climb starts with the first move
   staminaTimer = setInterval(function () {
     if (isResting) {
       return; // no stamina is lost while resting
@@ -444,8 +452,8 @@ function feetAreLowEnough(limbHolds) {
 
 // Mouse pressed: did it press on a limb's cube?
 renderer.domElement.addEventListener("pointerdown", function (event) {
-  if (isResting || isFalling) {
-    return; // no moving while resting or falling (the camera can still turn)
+  if (isResting || isFalling || isFinished) {
+    return; // no moving while resting, falling, or finished (the camera can still turn)
   }
 
   aimLaser(event);
@@ -506,8 +514,17 @@ renderer.domElement.addEventListener("pointerup", function () {
 
     climber[draggingLimb] = hold.id;
     resetPressedSinceMove = false; // a move happened, so Reset counts from 1 again
+    moveCount = moveCount + 1;
     startStaminaTimer();
-    loseStamina(cost);
+
+    if (handOnFinish()) {
+      // Reaching the top counts, even if it uses your last bit of stamina.
+      stamina = stamina - cost;
+      updateStaminaBar();
+      finishClimb();
+    } else {
+      loseStamina(cost);
+    }
   }
 
   // Redraw the climber from its data. If the limb didn't move to a new hold,
@@ -536,8 +553,8 @@ function isAtRestHold() {
 }
 
 function rest() {
-  if (isResting || isFalling) {
-    return; // already resting, or falling
+  if (isResting || isFalling || isFinished) {
+    return; // already resting, falling, or finished
   }
   if (stamina === 0) {
     statusText.textContent = "Out of stamina!";
@@ -610,6 +627,10 @@ function restartFrom(holds) {
 
   // The mode can be switched again.
   practiceCheckbox.disabled = false;
+
+  // A fresh count of moves and time.
+  moveCount = 0;
+  climbStartTime = null;
 }
 
 // The Reset player button makes the climber let go and fall first (part 17).
@@ -618,8 +639,8 @@ function restartFrom(holds) {
 // again before making a move starts over and deletes the checkpoint.
 const resetPlayerButton = document.getElementById("reset-player");
 resetPlayerButton.addEventListener("click", function () {
-  if (isFalling) {
-    return; // presses during a fall don't count
+  if (isFalling || isFinished) {
+    return; // presses during a fall, or after finishing, don't count
   }
 
   if (practiceMode && checkpoint !== null && resetPressedSinceMove === false) {
@@ -799,7 +820,7 @@ practiceCheckbox.addEventListener("change", function () {
 
 // Save a copy of where the four limbs are right now.
 saveCheckpointButton.addEventListener("click", function () {
-  if (isFalling) {
+  if (isFalling || isFinished) {
     return;
   }
   checkpoint = {
@@ -811,6 +832,53 @@ saveCheckpointButton.addEventListener("click", function () {
   resetPressedSinceMove = false;
   updateGhost();
   statusText.textContent = "Checkpoint saved.";
+});
+
+// 19. Finishing the climb: either hand on the finish hold.
+const finishScreen = document.getElementById("finish-screen");
+const finishRoute = document.getElementById("finish-route");
+const finishStats = document.getElementById("finish-stats");
+const finishNote = document.getElementById("finish-note");
+const climbAgainButton = document.getElementById("climb-again");
+
+// Is either hand on the finish hold? Returns true or false.
+function handOnFinish() {
+  const leftHandHold = findHold(climber.leftHand);
+  const rightHandHold = findHold(climber.rightHand);
+  return leftHandHold.kind === "finish" || rightHandHold.kind === "finish";
+}
+
+function finishClimb() {
+  isFinished = true;
+  clearInterval(staminaTimer); // stop losing stamina
+  practiceCheckbox.disabled = true;
+
+  // How long the climb took, in whole seconds.
+  const seconds = Math.round((Date.now() - climbStartTime) / 1000);
+
+  finishRoute.textContent = route.name + " (" + route.grade + ")";
+  finishStats.textContent = "Time: " + seconds + " seconds | Moves: " + moveCount + " | Stamina left: " + stamina;
+
+  // Only normal-mode climbs count as real ascents.
+  if (practiceMode) {
+    finishNote.textContent = "Practice climb (doesn't count as an ascent)";
+  } else {
+    finishNote.textContent = "";
+  }
+
+  finishScreen.style.display = "block"; // show the screen
+  statusText.textContent = "You reached the top!";
+}
+
+// Climb again: hide the screen and start over from the ground.
+climbAgainButton.addEventListener("click", function () {
+  finishScreen.style.display = "none"; // hide the screen
+  isFinished = false;
+  checkpoint = null;
+  updateGhost();
+  resetPressedSinceMove = false;
+  restartFrom(route.startPositions);
+  statusText.textContent = "Choose a limb to move.";
 });
 
 // Glide the camera a little closer to the climber's body every frame.
@@ -832,7 +900,7 @@ function followClimber(seconds) {
   controls.update();
 }
 
-// 19. The animation loop: redraw the scene again and again (about 60 times a second),
+// 20. The animation loop: redraw the scene again and again (about 60 times a second),
 //     so the picture updates whenever something moves.
 //     Three.js gives "time": how many milliseconds since the page opened.
 let lastTime = null;

@@ -17,7 +17,16 @@
   </div>
 
   <!-- The 3D climbing wall will be drawn inside this box (step 3). -->
-  <div id="game-area"></div>
+  <div id="game-area">
+    <!-- The climb-complete screen. It's hidden until you reach the finish hold. -->
+    <div id="finish-screen">
+      <h2>Climb complete!</h2>
+      <p id="finish-route"></p>
+      <p id="finish-stats"></p>
+      <p id="finish-note"></p>
+      <button id="climb-again">Climb again</button>
+    </div>
+  </div>
 
   <!-- Puts the camera back where it started. -->
   <button id="reset-camera">Reset camera</button>
