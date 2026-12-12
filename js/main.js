@@ -295,7 +295,7 @@ function loseStamina(amount) {
     stamina = 0;
     clearInterval(staminaTimer); // stop the timer
     updateStaminaBar();
-    fall();
+    fall("You fell!", "You fell! Starting again from the ground.");
     return;
   }
   updateStaminaBar();
@@ -599,8 +599,12 @@ function resetPlayer() {
   statusText.textContent = "Player reset.";
 }
 
+// The button makes the climber let go and fall first (see part 17),
+// then resetPlayer() runs once the climber lands.
 const resetPlayerButton = document.getElementById("reset-player");
-resetPlayerButton.addEventListener("click", resetPlayer);
+resetPlayerButton.addEventListener("click", function () {
+  fall("Letting go...", "Player reset.");
+});
 
 // 17. Falling. When stamina reaches 0, the climber falls to the mat with
 //     gravity, lies there for a moment, then starts again from the ground
@@ -610,9 +614,16 @@ const landedWaitTime = 1000;   // how long to lie on the mat after landing, in m
 let isDropping = false;        // true while the climber is moving down
 let fallSpeed = 0;             // how fast the climber is falling right now
 let fallTimer = null;
+let fallEndMessage = "";       // what the status line says after the reset
 
-function fall() {
+// Make the climber fall, then reset.
+// startMessage is shown while falling, endMessage after the reset.
+function fall(startMessage, endMessage) {
+  if (isFalling) {
+    return; // already falling, so ignore
+  }
   isFalling = true;
+  fallEndMessage = endMessage;
 
   // Cancel anything the player was doing.
   draggingLimb = null;
@@ -620,7 +631,7 @@ function fall() {
   clearInterval(restTimer);
   isResting = false;
 
-  statusText.textContent = "You fell!";
+  statusText.textContent = startMessage;
 
   // Start dropping. The animation loop moves the climber down a bit every frame.
   fallSpeed = 0;
@@ -662,7 +673,7 @@ function updateFall(seconds) {
     // Lie on the mat for a moment, then start again from the ground.
     fallTimer = setTimeout(function () {
       resetPlayer();
-      statusText.textContent = "You fell! Starting again from the ground.";
+      statusText.textContent = fallEndMessage;
     }, landedWaitTime);
   }
 }
