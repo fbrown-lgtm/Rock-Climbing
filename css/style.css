@@ -1,0 +1,15 @@
+/* Page background and text */
+body {
+  background-color: #f2f2f2;
+  font-family: Arial, sans-serif;
+  text-align: center;
+}
+
+/* The box where the 3D game will appear */
+#game-area {
+  width: 800px;
+  height: 500px;
+  margin: 0 auto;
+  background-color: #222222;
+  border: 3px solid #555555;
+}
