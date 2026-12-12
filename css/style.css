@@ -5,6 +5,28 @@ body {
   text-align: center;
 }
 
+/* The stamina bar above the game area */
+#stamina-area {
+  margin-bottom: 12px;
+  font-size: 18px;
+}
+
+/* The empty "tank" */
+#stamina-bar {
+  width: 300px;
+  height: 20px;
+  margin: 6px auto 0 auto;
+  background-color: #bbbbbb;
+  border: 2px solid #555555;
+}
+
+/* The green "fuel" inside the tank. JavaScript changes its width. */
+#stamina-fill {
+  width: 100%;
+  height: 100%;
+  background-color: green;
+}
+
 /* The box where the 3D game will appear */
 #game-area {
   width: 800px;

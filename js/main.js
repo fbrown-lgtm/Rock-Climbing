@@ -357,7 +357,23 @@ renderer.domElement.addEventListener("pointerup", function () {
   controls.enabled = true; // the camera can turn again
 });
 
-// 14. The animation loop: redraw the scene again and again (about 60 times a second),
+// 14. Stamina. The climber starts with 100.
+let stamina = 100;
+const maxStamina = 100;
+
+const staminaText = document.getElementById("stamina-text");
+const staminaFill = document.getElementById("stamina-fill");
+
+// Redraw the stamina bar so it matches the stamina number.
+function updateStaminaBar() {
+  const percent = (stamina / maxStamina) * 100;
+  staminaFill.style.width = percent + "%";
+  staminaText.textContent = "Stamina: " + stamina;
+}
+
+updateStaminaBar();
+
+// 15. The animation loop: redraw the scene again and again (about 60 times a second),
 //     so the picture updates whenever the camera moves.
 function animate() {
   renderer.render(scene, camera);
