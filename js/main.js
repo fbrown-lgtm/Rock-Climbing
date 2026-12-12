@@ -252,10 +252,10 @@ function updateStaminaBar() {
   staminaText.textContent = "Stamina: " + stamina;
 
   // Change the bar's color when stamina gets low.
-  // Red is checked first, because 15 is also "40 or less".
-  if (stamina <= 20) {
+  // Red is checked first, because 15 is also "80 or less".
+  if (stamina <= 40) {
     staminaFill.style.backgroundColor = "red";
-  } else if (stamina <= 40) {
+  } else if (stamina <= 80) {
     staminaFill.style.backgroundColor = "orange";
   } else {
     staminaFill.style.backgroundColor = "green";
