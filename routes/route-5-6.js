@@ -1,7 +1,8 @@
 // Route data for the first route: "Warm-Up Wall", graded 5.6.
 // Each hold has:
 //   id   - a short name, so the game can remember which hold a limb is on
-//   kind - "start", "finish", or "normal"
+//   kind - "start", "finish", "rest", or "normal"
+//          (the rest hold looks like a normal hold, so the player has to find it)
 //   x    - left/right position (0 is the middle of the wall)
 //   y    - height above the floor
 // The wall is 6 wide (x from -3 to 3) and 10 tall (y from 0 to 10).
@@ -31,7 +32,7 @@ export const warmUpWall = {
     { id: "h7", kind: "normal", x: -0.4, y: 3.4 },
     { id: "h8", kind: "normal", x: 0.5, y: 3.8 },
     { id: "h9", kind: "normal", x: -0.2, y: 4.5 },
-    { id: "h10", kind: "normal", x: 0.6, y: 5.0 },
+    { id: "h10", kind: "rest", x: 0.6, y: 5.0 },
     { id: "h11", kind: "normal", x: -0.2, y: 5.6 },
     { id: "h12", kind: "normal", x: 0.4, y: 6.2 },
     { id: "h13", kind: "normal", x: -0.4, y: 6.8 },

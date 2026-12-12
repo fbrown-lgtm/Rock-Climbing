@@ -369,6 +369,10 @@ function canReach(limb, hold) {
 
 // Mouse pressed: did it press on a limb's cube?
 renderer.domElement.addEventListener("pointerdown", function (event) {
+  if (isResting) {
+    return; // no moving while resting (the camera can still turn)
+  }
+
   aimLaser(event);
   const hits = raycaster.intersectObjects(markerList);
   if (hits.length === 0) {
@@ -439,7 +443,60 @@ renderer.domElement.addEventListener("pointerup", function () {
   controls.enabled = true; // the camera can turn again
 });
 
-// 15. Reset player button: put the climber back on the start holds
+// 15. Resting. If either hand is on the rest hold, the Rest button
+//     gives back exactly 10 stamina after 3 seconds (never above 100).
+const restAmount = 10;
+const restTime = 3000; // 3000 milliseconds = 3 seconds
+let isResting = false;
+let restTimer = null;
+
+const restButton = document.getElementById("rest-button");
+
+// Is either hand on the rest hold? Returns true or false.
+function isAtRestHold() {
+  const leftHandHold = findHold(climber.leftHand);
+  const rightHandHold = findHold(climber.rightHand);
+  return leftHandHold.kind === "rest" || rightHandHold.kind === "rest";
+}
+
+function rest() {
+  if (isResting) {
+    return; // already resting
+  }
+  if (stamina === 0) {
+    statusText.textContent = "Out of stamina!";
+    return;
+  }
+  if (isAtRestHold() === false) {
+    statusText.textContent = "This isn't a good rest spot.";
+    return;
+  }
+
+  isResting = true;
+  restButton.disabled = true;
+  statusText.textContent = "Resting...";
+
+  // setTimeout runs the function once, after restTime milliseconds.
+  restTimer = setTimeout(function () {
+    isResting = false;
+    restButton.disabled = false;
+
+    if (stamina === 0) {
+      return; // ran out of stamina while resting, too late
+    }
+
+    stamina = stamina + restAmount;
+    if (stamina > maxStamina) {
+      stamina = maxStamina;
+    }
+    updateStaminaBar();
+    statusText.textContent = "Rested. Stamina is now " + stamina + ".";
+  }, restTime);
+}
+
+restButton.addEventListener("click", rest);
+
+// 16. Reset player button: put the climber back on the start holds
 //     with full stamina, like starting the climb again.
 function resetPlayer() {
   // Limbs back on the start holds.
@@ -455,6 +512,11 @@ function resetPlayer() {
   staminaTimer = null;
   updateStaminaBar();
 
+  // Stop any rest that was happening.
+  clearTimeout(restTimer);
+  isResting = false;
+  restButton.disabled = false;
+
   // No limb selected.
   selectedLimb = null;
   for (const name of limbNames) {
@@ -468,7 +530,7 @@ function resetPlayer() {
 const resetPlayerButton = document.getElementById("reset-player");
 resetPlayerButton.addEventListener("click", resetPlayer);
 
-// 16. The animation loop: redraw the scene again and again (about 60 times a second),
+// 17. The animation loop: redraw the scene again and again (about 60 times a second),
 //     so the picture updates whenever the camera moves.
 function animate() {
   renderer.render(scene, camera);
