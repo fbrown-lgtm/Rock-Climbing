@@ -59,13 +59,25 @@ floor.rotation.x = -Math.PI / 2;
 scene.add(floor);
 
 // 7. The holds: one small ball for each hold in the route's list.
+//    Start holds are green, the finish hold is red and a bit bigger,
+//    and normal holds use the route's color.
 //    The front of the wall is at z = 0.15 (half of its 0.3 thickness),
 //    so the holds sit there, sticking out of the wall.
 const route = warmUpWall;
-const holdShape = new THREE.SphereGeometry(0.15);
-const holdMaterial = new THREE.MeshStandardMaterial({ color: route.holdColor });
 
 for (const hold of route.holds) {
+  let color = route.holdColor;
+  let size = 0.15;
+
+  if (hold.kind === "start") {
+    color = "green";
+  } else if (hold.kind === "finish") {
+    color = "red";
+    size = 0.22;
+  }
+
+  const holdShape = new THREE.SphereGeometry(size);
+  const holdMaterial = new THREE.MeshStandardMaterial({ color: color });
   const holdMesh = new THREE.Mesh(holdShape, holdMaterial);
   holdMesh.position.set(hold.x, hold.y, 0.15);
   scene.add(holdMesh);
