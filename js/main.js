@@ -145,17 +145,23 @@ for (const limb of limbNames) {
   limbLines[limb] = line;
 }
 
-// Move the body, cubes, and lines so they match the climber's data.
-function updateClimber() {
-  // The body sits at the middle point (the average) of the four limbs.
+// Give this function a set of limb holds (like climber), and it gives back
+// where the body would be: the middle point (the average) of the four limbs.
+function findBodySpot(limbHolds) {
   let totalX = 0;
   let totalY = 0;
   for (const limb of limbNames) {
-    const hold = findHold(climber[limb]);
+    const hold = findHold(limbHolds[limb]);
     totalX = totalX + hold.x;
     totalY = totalY + hold.y;
   }
-  body.position.set(totalX / 4, totalY / 4, 0.5);
+  return { x: totalX / 4, y: totalY / 4 };
+}
+
+// Move the body, cubes, and lines so they match the climber's data.
+function updateClimber() {
+  const bodySpot = findBodySpot(climber);
+  body.position.set(bodySpot.x, bodySpot.y, 0.5);
 
   for (const limb of limbNames) {
     const hold = findHold(climber[limb]);
@@ -267,6 +273,32 @@ function findClosestHold(x, y) {
   return closestHold;
 }
 
+// The reach rule: after a move, every limb must be within maxReach units
+// of the body's middle point. This also stops the limbs spreading too far apart.
+const maxReach = 1.1;
+
+// Can this limb move to this hold? Returns true or false.
+function canReach(limb, hold) {
+  // Pretend the limb has moved: copy the climber, then change that one limb.
+  const pretendClimber = {
+    leftHand: climber.leftHand,
+    rightHand: climber.rightHand,
+    leftFoot: climber.leftFoot,
+    rightFoot: climber.rightFoot
+  };
+  pretendClimber[limb] = hold.id;
+
+  // Where would the body be after that move?
+  const bodySpot = findBodySpot(pretendClimber);
+
+  // How far would the new hold be from the body?
+  const dx = hold.x - bodySpot.x;
+  const dy = hold.y - bodySpot.y;
+  const distance = Math.sqrt(dx * dx + dy * dy);
+
+  return distance <= maxReach;
+}
+
 // Mouse pressed: did it press on a limb's cube?
 renderer.domElement.addEventListener("pointerdown", function (event) {
   aimLaser(event);
@@ -299,7 +331,7 @@ renderer.domElement.addEventListener("pointermove", function (event) {
   line.geometry.computeBoundingSphere();
 });
 
-// Mouse let go: snap the limb onto a nearby hold, or send it back.
+// Mouse let go: snap the limb onto a nearby hold it can reach, or send it back.
 renderer.domElement.addEventListener("pointerup", function () {
   if (draggingLimb === null) {
     return;
@@ -310,6 +342,8 @@ renderer.domElement.addEventListener("pointerup", function () {
 
   if (hold === null) {
     statusText.textContent = "No hold there.";
+  } else if (canReach(draggingLimb, hold) === false) {
+    statusText.textContent = "Too far to reach.";
   } else {
     climber[draggingLimb] = hold.id;
     statusText.textContent = limbLabels[draggingLimb] + " moved to " + hold.id;
