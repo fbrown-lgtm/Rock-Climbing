@@ -21,3 +21,37 @@ body {
   font-size: 16px;
   cursor: pointer;
 }
+
+/* The four limb buttons */
+.limb-button {
+  margin: 12px 4px 0 4px;
+  padding: 8px 16px;
+  font-size: 16px;
+  cursor: pointer;
+  border-left: 8px solid gray;
+}
+
+/* A colored stripe on each button that matches its limb's cube */
+#button-leftHand {
+  border-left-color: blue;
+}
+#button-rightHand {
+  border-left-color: yellow;
+}
+#button-leftFoot {
+  border-left-color: purple;
+}
+#button-rightFoot {
+  border-left-color: white;
+}
+
+/* The button for the limb that is selected right now */
+.limb-button.selected {
+  background-color: #333333;
+  color: white;
+}
+
+/* The status line under the buttons */
+#status {
+  font-size: 18px;
+}

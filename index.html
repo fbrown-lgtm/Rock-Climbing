@@ -14,6 +14,17 @@
   <!-- Puts the camera back where it started. -->
   <button id="reset-camera">Reset camera</button>
 
+  <!-- Buttons to choose which limb to move. -->
+  <div id="limb-buttons">
+    <button id="button-leftHand" class="limb-button">Left hand</button>
+    <button id="button-rightHand" class="limb-button">Right hand</button>
+    <button id="button-leftFoot" class="limb-button">Left foot</button>
+    <button id="button-rightFoot" class="limb-button">Right foot</button>
+  </div>
+
+  <!-- The status line: short messages for the player. -->
+  <p id="status">Choose a limb to move.</p>
+
   <!-- Tells the browser where to download Three.js from when our code asks for "three". -->
   <script type="importmap">
     {

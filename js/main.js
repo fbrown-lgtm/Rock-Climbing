@@ -130,6 +130,9 @@ body.position.set(bodyX, bodyY, 0.5);
 scene.add(body);
 
 // One cube and one line for each limb.
+// We save each cube in limbMarkers so other code can find it later.
+const limbMarkers = {};
+
 for (const limb of limbNames) {
   const hold = findHold(climber[limb]);
 
@@ -139,6 +142,7 @@ for (const limb of limbNames) {
   const marker = new THREE.Mesh(markerShape, markerMaterial);
   marker.position.set(hold.x, hold.y, 0.35);
   scene.add(marker);
+  limbMarkers[limb] = marker;
 
   // The line goes from the body to the cube.
   const linePoints = [body.position, marker.position];
@@ -164,7 +168,44 @@ resetButton.addEventListener("click", function () {
   controls.update();
 });
 
-// 12. The animation loop: redraw the scene again and again (about 60 times a second),
+// 12. Choosing a limb with the four buttons.
+//     selectedLimb remembers which limb the player picked (null = none yet).
+let selectedLimb = null;
+const statusText = document.getElementById("status");
+const limbLabels = {
+  leftHand: "Left hand",
+  rightHand: "Right hand",
+  leftFoot: "Left foot",
+  rightFoot: "Right foot"
+};
+
+function selectLimb(limb) {
+  selectedLimb = limb;
+
+  // Highlight the chosen button and cube, and un-highlight the others.
+  for (const name of limbNames) {
+    const button = document.getElementById("button-" + name);
+    if (name === limb) {
+      button.classList.add("selected");
+      limbMarkers[name].scale.set(1.6, 1.6, 1.6); // make the cube bigger
+    } else {
+      button.classList.remove("selected");
+      limbMarkers[name].scale.set(1, 1, 1);       // normal size
+    }
+  }
+
+  statusText.textContent = "Selected: " + limbLabels[limb];
+}
+
+// Tell each button to call selectLimb with its own limb when clicked.
+for (const limb of limbNames) {
+  const button = document.getElementById("button-" + limb);
+  button.addEventListener("click", function () {
+    selectLimb(limb);
+  });
+}
+
+// 13. The animation loop: redraw the scene again and again (about 60 times a second),
 //     so the picture updates whenever the camera moves.
 function animate() {
   renderer.render(scene, camera);
