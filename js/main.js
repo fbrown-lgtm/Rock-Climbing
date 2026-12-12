@@ -65,6 +65,9 @@ scene.add(floor);
 //    so the holds sit there, sticking out of the wall.
 const route = warmUpWall;
 
+// We save every hold's ball in this list, so clicks can be checked against them.
+const holdMeshes = [];
+
 for (const hold of route.holds) {
   let color = route.holdColor;
   let size = 0.15;
@@ -80,7 +83,9 @@ for (const hold of route.holds) {
   const holdMaterial = new THREE.MeshStandardMaterial({ color: color });
   const holdMesh = new THREE.Mesh(holdShape, holdMaterial);
   holdMesh.position.set(hold.x, hold.y, 0.15);
+  holdMesh.userData.holdId = hold.id; // remember which hold this ball is
   scene.add(holdMesh);
+  holdMeshes.push(holdMesh);
 }
 
 // 8. The climber's data: which hold each limb is on, by hold id.
@@ -102,8 +107,9 @@ function findHold(id) {
   return null; // no hold has that id
 }
 
-// 9. Draw the climber: a body in the middle, a colored cube on each limb's hold,
+// 9. The climber's 3D parts: a body, a colored cube for each limb,
 //    and a line from the body to each limb, like a stick figure.
+//    They are created once here. updateClimber() moves them into place.
 const limbNames = ["leftHand", "rightHand", "leftFoot", "rightFoot"];
 const limbColors = {
   leftHand: "blue",
@@ -112,45 +118,57 @@ const limbColors = {
   rightFoot: "white"
 };
 
-// The body sits at the middle point (the average) of the four limbs.
-let totalX = 0;
-let totalY = 0;
-for (const limb of limbNames) {
-  const hold = findHold(climber[limb]);
-  totalX = totalX + hold.x;
-  totalY = totalY + hold.y;
-}
-const bodyX = totalX / 4;
-const bodyY = totalY / 4;
-
 const bodyShape = new THREE.CapsuleGeometry(0.2, 0.5);
 const bodyMaterial = new THREE.MeshStandardMaterial({ color: "gray" });
 const body = new THREE.Mesh(bodyShape, bodyMaterial);
-body.position.set(bodyX, bodyY, 0.5);
 scene.add(body);
 
-// One cube and one line for each limb.
-// We save each cube in limbMarkers so other code can find it later.
+// We save each cube and line by limb name, so other code can find them later.
 const limbMarkers = {};
+const limbLines = {};
 
 for (const limb of limbNames) {
-  const hold = findHold(climber[limb]);
-
-  // The cube sits just in front of the hold (z = 0.35), so you can see it.
   const markerShape = new THREE.BoxGeometry(0.2, 0.2, 0.2);
   const markerMaterial = new THREE.MeshStandardMaterial({ color: limbColors[limb] });
   const marker = new THREE.Mesh(markerShape, markerMaterial);
-  marker.position.set(hold.x, hold.y, 0.35);
   scene.add(marker);
   limbMarkers[limb] = marker;
 
-  // The line goes from the body to the cube.
-  const linePoints = [body.position, marker.position];
-  const lineShape = new THREE.BufferGeometry().setFromPoints(linePoints);
+  const lineShape = new THREE.BufferGeometry();
   const lineMaterial = new THREE.LineBasicMaterial({ color: "black" });
   const line = new THREE.Line(lineShape, lineMaterial);
   scene.add(line);
+  limbLines[limb] = line;
 }
+
+// Move the body, cubes, and lines so they match the climber's data.
+function updateClimber() {
+  // The body sits at the middle point (the average) of the four limbs.
+  let totalX = 0;
+  let totalY = 0;
+  for (const limb of limbNames) {
+    const hold = findHold(climber[limb]);
+    totalX = totalX + hold.x;
+    totalY = totalY + hold.y;
+  }
+  body.position.set(totalX / 4, totalY / 4, 0.5);
+
+  for (const limb of limbNames) {
+    const hold = findHold(climber[limb]);
+    const marker = limbMarkers[limb];
+
+    // The cube sits just in front of its hold (z = 0.35), so you can see it.
+    marker.position.set(hold.x, hold.y, 0.35);
+
+    // The line goes from the body to the cube.
+    const line = limbLines[limb];
+    line.geometry.setFromPoints([body.position, marker.position]);
+    line.geometry.computeBoundingSphere(); // tells Three.js where the line is now
+  }
+}
+
+// Put the climber on its start holds.
+updateClimber();
 
 // 10. Mouse controls: drag to orbit around the wall, scroll to zoom.
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -205,7 +223,58 @@ for (const limb of limbNames) {
   });
 }
 
-// 13. The animation loop: redraw the scene again and again (about 60 times a second),
+// 13. Clicking a hold moves the selected limb there.
+//     A Raycaster shoots an invisible "laser" from the camera through the
+//     mouse point, and tells us which holds it hits.
+const raycaster = new THREE.Raycaster();
+const mousePoint = new THREE.Vector2();
+
+// Dragging to turn the camera also ends with a click, so we remember where the
+// mouse was pressed. If it moved more than 5 pixels, it was a drag, not a click.
+let pressX = 0;
+let pressY = 0;
+
+renderer.domElement.addEventListener("pointerdown", function (event) {
+  pressX = event.clientX;
+  pressY = event.clientY;
+});
+
+renderer.domElement.addEventListener("pointerup", function (event) {
+  const movedX = Math.abs(event.clientX - pressX);
+  const movedY = Math.abs(event.clientY - pressY);
+  if (movedX > 5 || movedY > 5) {
+    return; // it was a drag, so do nothing
+  }
+  clickOnWall(event);
+});
+
+function clickOnWall(event) {
+  // Turn the mouse position into numbers from -1 to 1 across the game area,
+  // which is what the Raycaster needs.
+  const box = renderer.domElement.getBoundingClientRect();
+  mousePoint.x = ((event.clientX - box.left) / box.width) * 2 - 1;
+  mousePoint.y = -((event.clientY - box.top) / box.height) * 2 + 1;
+
+  // Shoot the laser and see which holds it hits (closest first).
+  raycaster.setFromCamera(mousePoint, camera);
+  const hits = raycaster.intersectObjects(holdMeshes);
+  if (hits.length === 0) {
+    return; // the click missed every hold
+  }
+  const holdId = hits[0].object.userData.holdId;
+
+  if (selectedLimb === null) {
+    statusText.textContent = "Choose a limb first.";
+    return;
+  }
+
+  // Move the limb: change the climber's data, then redraw the climber.
+  climber[selectedLimb] = holdId;
+  updateClimber();
+  statusText.textContent = limbLabels[selectedLimb] + " moved to " + holdId;
+}
+
+// 14. The animation loop: redraw the scene again and again (about 60 times a second),
 //     so the picture updates whenever the camera moves.
 function animate() {
   renderer.render(scene, camera);
