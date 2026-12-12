@@ -82,6 +82,19 @@ body {
   cursor: pointer;
 }
 
+/* Practice mode checkbox and Save checkpoint button */
+#practice-area {
+  margin-top: 12px;
+  font-size: 16px;
+}
+
+#save-checkpoint {
+  margin-left: 12px;
+  padding: 8px 16px;
+  font-size: 16px;
+  cursor: pointer;
+}
+
 /* The status line under the buttons */
 #status {
   font-size: 18px;

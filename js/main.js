@@ -301,7 +301,12 @@ function loseStamina(amount) {
     stamina = 0;
     clearInterval(staminaTimer); // stop the timer
     updateStaminaBar();
-    fall("You fell!", "You fell! Starting again from the ground.");
+    // In practice mode with a checkpoint, go back to it. Otherwise, the start.
+    if (practiceMode && checkpoint !== null) {
+      fall("You fell!", "You fell! Back to your checkpoint.", checkpoint);
+    } else {
+      fall("You fell!", "You fell! Starting again from the ground.", route.startPositions);
+    }
     return;
   }
   updateStaminaBar();
@@ -500,6 +505,7 @@ renderer.domElement.addEventListener("pointerup", function () {
     statusText.textContent = message + ")";
 
     climber[draggingLimb] = hold.id;
+    resetPressedSinceMove = false; // a move happened, so Reset counts from 1 again
     startStaminaTimer();
     loseStamina(cost);
   }
@@ -569,14 +575,14 @@ function rest() {
 
 restButton.addEventListener("click", rest);
 
-// 16. Reset player button: put the climber back on the start holds
-//     with full stamina, like starting the climb again.
-function resetPlayer() {
-  // Limbs back on the start holds.
-  climber.leftHand = route.startPositions.leftHand;
-  climber.rightHand = route.startPositions.rightHand;
-  climber.leftFoot = route.startPositions.leftFoot;
-  climber.rightFoot = route.startPositions.rightFoot;
+// 16. Restarting: put the climber on a set of holds (the start holds,
+//     or a checkpoint) with full stamina.
+function restartFrom(holds) {
+  // Limbs onto those holds.
+  climber.leftHand = holds.leftHand;
+  climber.rightHand = holds.rightHand;
+  climber.leftFoot = holds.leftFoot;
+  climber.rightFoot = holds.rightFoot;
   updateClimber();
 
   // Full stamina, and stop the timer. It starts again on the next move.
@@ -602,34 +608,51 @@ function resetPlayer() {
     limbMarkers[name].scale.set(1, 1, 1);
   }
 
-  statusText.textContent = "Player reset.";
+  // The mode can be switched again.
+  practiceCheckbox.disabled = false;
 }
 
-// The button makes the climber let go and fall first (see part 17),
-// then resetPlayer() runs once the climber lands.
+// The Reset player button makes the climber let go and fall first (part 17).
+// Normal mode: back to the start.
+// Practice mode: the first press goes back to the checkpoint. Pressing it
+// again before making a move starts over and deletes the checkpoint.
 const resetPlayerButton = document.getElementById("reset-player");
 resetPlayerButton.addEventListener("click", function () {
-  fall("Letting go...", "Player reset.");
+  if (isFalling) {
+    return; // presses during a fall don't count
+  }
+
+  if (practiceMode && checkpoint !== null && resetPressedSinceMove === false) {
+    resetPressedSinceMove = true;
+    fall("Letting go...", "Back to your checkpoint. Press Reset player again to start over.", checkpoint);
+  } else {
+    checkpoint = null;
+    resetPressedSinceMove = false;
+    fall("Letting go...", "Player reset.", route.startPositions);
+  }
 });
 
-// 17. Falling. When stamina reaches 0, the climber falls to the mat with
-//     gravity, lies there for a moment, then starts again from the ground
-//     (normal mode).
+// 17. Falling. When stamina reaches 0 (or Reset player is pressed), the
+//     climber falls to the mat with gravity, lies there for a moment, then
+//     restarts from the start holds or a checkpoint.
 const gravity = 9.8;           // how fast falling speeds up (Earth's gravity, in meters per second per second)
 const landedWaitTime = 1000;   // how long to lie on the mat after landing, in milliseconds
 let isDropping = false;        // true while the climber is moving down
 let fallSpeed = 0;             // how fast the climber is falling right now
 let fallTimer = null;
-let fallEndMessage = "";       // what the status line says after the reset
+let fallEndMessage = "";       // what the status line says after the restart
+let fallRestartHolds = null;   // where the climber restarts after landing
 
-// Make the climber fall, then reset.
-// startMessage is shown while falling, endMessage after the reset.
-function fall(startMessage, endMessage) {
+// Make the climber fall, then restart from restartHolds.
+// startMessage is shown while falling, endMessage after the restart.
+function fall(startMessage, endMessage, restartHolds) {
   if (isFalling) {
     return; // already falling, so ignore
   }
   isFalling = true;
   fallEndMessage = endMessage;
+  fallRestartHolds = restartHolds;
+  practiceCheckbox.disabled = true; // no switching modes mid-fall
 
   // Cancel anything the player was doing.
   draggingLimb = null;
@@ -657,7 +680,7 @@ function moveDown(shape, drop, floorHeight) {
 
 // Called by the animation loop every frame while dropping.
 // "seconds" is how much time passed since the last frame.
-// (Only the 3D shapes move. resetPlayer() fixes the climber's data later.)
+// (Only the 3D shapes move. restartFrom() fixes the climber's data later.)
 function updateFall(seconds) {
   // Gravity makes the climber fall faster and faster.
   fallSpeed = fallSpeed + gravity * seconds;
@@ -678,11 +701,48 @@ function updateFall(seconds) {
 
     // Lie on the mat for a moment, then start again from the ground.
     fallTimer = setTimeout(function () {
-      resetPlayer();
+      restartFrom(fallRestartHolds);
       statusText.textContent = fallEndMessage;
     }, landedWaitTime);
   }
 }
+
+// 18. Practice mode and checkpoints.
+let practiceMode = false;
+let checkpoint = null;               // the saved limb holds (null = no checkpoint yet)
+let resetPressedSinceMove = false;   // was Reset player pressed since the last move?
+
+const practiceCheckbox = document.getElementById("practice-mode");
+const saveCheckpointButton = document.getElementById("save-checkpoint");
+
+// Switching modes starts the climb over from the beginning.
+practiceCheckbox.addEventListener("change", function () {
+  practiceMode = practiceCheckbox.checked;
+  saveCheckpointButton.disabled = !practiceMode; // only clickable in practice mode
+  checkpoint = null;
+  resetPressedSinceMove = false;
+
+  if (practiceMode) {
+    fall("Switching to practice mode...", "Practice mode: save checkpoints as you climb.", route.startPositions);
+  } else {
+    fall("Switching to normal mode...", "Normal mode.", route.startPositions);
+  }
+});
+
+// Save a copy of where the four limbs are right now.
+saveCheckpointButton.addEventListener("click", function () {
+  if (isFalling) {
+    return;
+  }
+  checkpoint = {
+    leftHand: climber.leftHand,
+    rightHand: climber.rightHand,
+    leftFoot: climber.leftFoot,
+    rightFoot: climber.rightFoot
+  };
+  resetPressedSinceMove = false;
+  statusText.textContent = "Checkpoint saved.";
+});
 
 // Glide the camera a little closer to the climber's body every frame.
 // The camera and its target move by the same amount, so the angle and zoom stay the same.
@@ -703,7 +763,7 @@ function followClimber(seconds) {
   controls.update();
 }
 
-// 18. The animation loop: redraw the scene again and again (about 60 times a second),
+// 19. The animation loop: redraw the scene again and again (about 60 times a second),
 //     so the picture updates whenever something moves.
 //     Three.js gives "time": how many milliseconds since the page opened.
 let lastTime = null;
