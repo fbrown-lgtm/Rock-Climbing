@@ -65,7 +65,7 @@ scene.add(floor);
 //    so the holds sit there, sticking out of the wall.
 const route = warmUpWall;
 
-// We save every hold's ball in this list, so clicks can be checked against them.
+// We save every hold's ball in this list, so other code can find them later.
 const holdMeshes = [];
 
 for (const hold of route.holds) {
@@ -124,15 +124,19 @@ const body = new THREE.Mesh(bodyShape, bodyMaterial);
 scene.add(body);
 
 // We save each cube and line by limb name, so other code can find them later.
+// markerList is a plain list of the four cubes, used to check if the mouse grabbed one.
 const limbMarkers = {};
 const limbLines = {};
+const markerList = [];
 
 for (const limb of limbNames) {
   const markerShape = new THREE.BoxGeometry(0.2, 0.2, 0.2);
   const markerMaterial = new THREE.MeshStandardMaterial({ color: limbColors[limb] });
   const marker = new THREE.Mesh(markerShape, markerMaterial);
+  marker.userData.limb = limb; // remember which limb this cube is
   scene.add(marker);
   limbMarkers[limb] = marker;
+  markerList.push(marker);
 
   const lineShape = new THREE.BufferGeometry();
   const lineMaterial = new THREE.LineBasicMaterial({ color: "black" });
@@ -223,56 +227,101 @@ for (const limb of limbNames) {
   });
 }
 
-// 13. Clicking a hold moves the selected limb there.
+// 13. Dragging a limb: press on a limb's cube, move the mouse, and let go on a hold.
 //     A Raycaster shoots an invisible "laser" from the camera through the
-//     mouse point, and tells us which holds it hits.
+//     mouse point, and tells us what it hits.
 const raycaster = new THREE.Raycaster();
 const mousePoint = new THREE.Vector2();
 
-// Dragging to turn the camera also ends with a click, so we remember where the
-// mouse was pressed. If it moved more than 5 pixels, it was a drag, not a click.
-let pressX = 0;
-let pressY = 0;
+// An invisible flat sheet just in front of the wall, at z = 0.35 (where the cubes are).
+// While dragging, the cube goes wherever the laser hits this sheet.
+const dragSheet = new THREE.Plane(new THREE.Vector3(0, 0, 1), -0.35);
+const dragPoint = new THREE.Vector3();
 
-renderer.domElement.addEventListener("pointerdown", function (event) {
-  pressX = event.clientX;
-  pressY = event.clientY;
-});
+// Which limb is being dragged right now (null = none).
+let draggingLimb = null;
 
-renderer.domElement.addEventListener("pointerup", function (event) {
-  const movedX = Math.abs(event.clientX - pressX);
-  const movedY = Math.abs(event.clientY - pressY);
-  if (movedX > 5 || movedY > 5) {
-    return; // it was a drag, so do nothing
-  }
-  clickOnWall(event);
-});
-
-function clickOnWall(event) {
-  // Turn the mouse position into numbers from -1 to 1 across the game area,
-  // which is what the Raycaster needs.
+// Aim the laser from the camera through the mouse.
+function aimLaser(event) {
+  // The Raycaster needs the mouse position as numbers from -1 to 1 across the game area.
   const box = renderer.domElement.getBoundingClientRect();
   mousePoint.x = ((event.clientX - box.left) / box.width) * 2 - 1;
   mousePoint.y = -((event.clientY - box.top) / box.height) * 2 + 1;
-
-  // Shoot the laser and see which holds it hits (closest first).
   raycaster.setFromCamera(mousePoint, camera);
-  const hits = raycaster.intersectObjects(holdMeshes);
-  if (hits.length === 0) {
-    return; // the click missed every hold
-  }
-  const holdId = hits[0].object.userData.holdId;
+}
 
-  if (selectedLimb === null) {
-    statusText.textContent = "Choose a limb first.";
+// Give this function a spot on the wall, and it gives back the closest hold
+// within 0.3 units of it, or null if no hold is that close.
+function findClosestHold(x, y) {
+  let closestHold = null;
+  let closestDistance = 0.3;
+  for (const hold of route.holds) {
+    const dx = hold.x - x;
+    const dy = hold.y - y;
+    const distance = Math.sqrt(dx * dx + dy * dy);
+    if (distance < closestDistance) {
+      closestHold = hold;
+      closestDistance = distance;
+    }
+  }
+  return closestHold;
+}
+
+// Mouse pressed: did it press on a limb's cube?
+renderer.domElement.addEventListener("pointerdown", function (event) {
+  aimLaser(event);
+  const hits = raycaster.intersectObjects(markerList);
+  if (hits.length === 0) {
+    return; // not on a cube, so the camera controls handle it
+  }
+
+  draggingLimb = hits[0].object.userData.limb;
+  selectLimb(draggingLimb);
+  controls.enabled = false; // stop the camera from turning while we drag
+});
+
+// Mouse moving: if we're dragging a limb, move its cube and line with the mouse.
+renderer.domElement.addEventListener("pointermove", function (event) {
+  if (draggingLimb === null) {
     return;
   }
 
-  // Move the limb: change the climber's data, then redraw the climber.
-  climber[selectedLimb] = holdId;
+  aimLaser(event);
+  if (raycaster.ray.intersectPlane(dragSheet, dragPoint) === null) {
+    return; // the laser missed the sheet (camera looking away from the wall)
+  }
+
+  const marker = limbMarkers[draggingLimb];
+  marker.position.copy(dragPoint);
+
+  const line = limbLines[draggingLimb];
+  line.geometry.setFromPoints([body.position, marker.position]);
+  line.geometry.computeBoundingSphere();
+});
+
+// Mouse let go: snap the limb onto a nearby hold, or send it back.
+renderer.domElement.addEventListener("pointerup", function () {
+  if (draggingLimb === null) {
+    return;
+  }
+
+  const marker = limbMarkers[draggingLimb];
+  const hold = findClosestHold(marker.position.x, marker.position.y);
+
+  if (hold === null) {
+    statusText.textContent = "No hold there.";
+  } else {
+    climber[draggingLimb] = hold.id;
+    statusText.textContent = limbLabels[draggingLimb] + " moved to " + hold.id;
+  }
+
+  // Redraw the climber from its data. If the limb didn't move to a new hold,
+  // this puts the cube back on its old hold.
   updateClimber();
-  statusText.textContent = limbLabels[selectedLimb] + " moved to " + holdId;
-}
+
+  draggingLimb = null;
+  controls.enabled = true; // the camera can turn again
+});
 
 // 14. The animation loop: redraw the scene again and again (about 60 times a second),
 //     so the picture updates whenever the camera moves.
