@@ -233,13 +233,14 @@ for (const limb of limbNames) {
   });
 }
 
-// 13. Stamina. The climber starts with 100 and loses some every second
-//     and with every move.
-let stamina = 100;
-const maxStamina = 100;
+// 13. Stamina. The climber starts with full stamina and loses some
+//     every second and with every move.
+const maxStamina = 200;
+let stamina = maxStamina;
 const normalMoveCost = 5;    // stamina used by a normal move
 const longMoveCost = 8;      // stamina used by a long move
 const longMoveDistance = 1.1; // a move is "long" if the limb travels farther than this
+const drainTime = 1000;       // lose 1 stamina every 1000 milliseconds (1 per second)
 
 const staminaText = document.getElementById("stamina-text");
 const staminaFill = document.getElementById("stamina-fill");
@@ -263,7 +264,7 @@ function updateStaminaBar() {
 
 updateStaminaBar();
 
-// The timer that takes 1 stamina every second (null = not started yet).
+// The timer that takes 1 stamina every drainTime milliseconds (null = not started yet).
 let staminaTimer = null;
 
 // Start the timer, but only the first time this is called.
@@ -276,7 +277,7 @@ function startStaminaTimer() {
       return; // no stamina is lost while resting
     }
     loseStamina(1);
-  }, 1000); // 1000 milliseconds = 1 second
+  }, drainTime);
 }
 
 // Take away some stamina. Stamina never goes below 0.
