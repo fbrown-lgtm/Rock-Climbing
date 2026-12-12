@@ -272,6 +272,9 @@ function startStaminaTimer() {
     return; // already running
   }
   staminaTimer = setInterval(function () {
+    if (isResting) {
+      return; // no stamina is lost while resting
+    }
     loseStamina(1);
   }, 1000); // 1000 milliseconds = 1 second
 }
@@ -444,9 +447,10 @@ renderer.domElement.addEventListener("pointerup", function () {
 });
 
 // 15. Resting. If either hand is on the rest hold, the Rest button
-//     gives back exactly 10 stamina after 3 seconds (never above 100).
+//     gives back exactly 10 stamina, 1 point at a time, over 3 seconds
+//     (never above 100). Stamina doesn't drain while resting.
 const restAmount = 10;
-const restTime = 3000; // 3000 milliseconds = 3 seconds
+const restStepTime = 300; // add 1 stamina every 300 milliseconds (10 x 0.3 = 3 seconds)
 let isResting = false;
 let restTimer = null;
 
@@ -476,22 +480,25 @@ function rest() {
   restButton.disabled = true;
   statusText.textContent = "Resting...";
 
-  // setTimeout runs the function once, after restTime milliseconds.
-  restTimer = setTimeout(function () {
-    isResting = false;
-    restButton.disabled = false;
+  // Count how many points this rest has given back so far.
+  let pointsGained = 0;
 
-    if (stamina === 0) {
-      return; // ran out of stamina while resting, too late
+  // Every restStepTime milliseconds, add 1 stamina, until the rest has given 10.
+  restTimer = setInterval(function () {
+    if (stamina < maxStamina) {
+      stamina = stamina + 1;
+      updateStaminaBar();
     }
+    pointsGained = pointsGained + 1;
 
-    stamina = stamina + restAmount;
-    if (stamina > maxStamina) {
-      stamina = maxStamina;
+    if (pointsGained === restAmount) {
+      // The rest is finished.
+      clearInterval(restTimer);
+      isResting = false;
+      restButton.disabled = false;
+      statusText.textContent = "Rested. Stamina is now " + stamina + ".";
     }
-    updateStaminaBar();
-    statusText.textContent = "Rested. Stamina is now " + stamina + ".";
-  }, restTime);
+  }, restStepTime);
 }
 
 restButton.addEventListener("click", rest);
@@ -513,7 +520,7 @@ function resetPlayer() {
   updateStaminaBar();
 
   // Stop any rest that was happening.
-  clearTimeout(restTimer);
+  clearInterval(restTimer);
   isResting = false;
   restButton.disabled = false;
 
