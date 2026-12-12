@@ -10,5 +10,17 @@
 
   <!-- The 3D climbing wall will be drawn inside this box (step 3). -->
   <div id="game-area"></div>
+
+  <!-- Tells the browser where to download Three.js from when our code asks for "three". -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js"
+      }
+    }
+  </script>
+
+  <!-- Our own game code. -->
+  <script type="module" src="js/main.js"></script>
 </body>
 </html>
