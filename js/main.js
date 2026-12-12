@@ -348,9 +348,9 @@ function findClosestHold(x, y) {
 // of the body's middle point. This also stops the limbs spreading too far apart.
 const maxReach = 1.2;
 
-// Can this limb move to this hold? Returns true or false.
-function canReach(limb, hold) {
-  // Pretend the limb has moved: copy the climber, then change that one limb.
+// Pretend a limb has moved: copy the climber, then change that one limb.
+// The real climber doesn't change.
+function makePretendClimber(limb, hold) {
   const pretendClimber = {
     leftHand: climber.leftHand,
     rightHand: climber.rightHand,
@@ -358,6 +358,12 @@ function canReach(limb, hold) {
     rightFoot: climber.rightFoot
   };
   pretendClimber[limb] = hold.id;
+  return pretendClimber;
+}
+
+// Can this limb move to this hold? Returns true or false.
+function canReach(limb, hold) {
+  const pretendClimber = makePretendClimber(limb, hold);
 
   // Where would the body be after that move?
   const bodySpot = findBodySpot(pretendClimber);
@@ -368,6 +374,50 @@ function canReach(limb, hold) {
   const distance = Math.sqrt(dx * dx + dy * dy);
 
   return distance <= maxReach;
+}
+
+// The feet rule: a foot can't be above BOTH of these lines:
+//   1. the line between the two hands
+//   2. a flat line at the lower hand's height
+// Being exactly on a line is OK. So the highest a foot can go is
+// whichever line is higher at the foot's left/right position (x).
+function highestFootSpot(footX, handA, handB) {
+  // Line 2: the flat line at the lower hand's height.
+  const lowerHandY = Math.min(handA.y, handB.y);
+
+  // If the hands are straight above each other, line 1 goes straight up
+  // and down, so only line 2 matters.
+  if (handA.x === handB.x) {
+    return lowerHandY;
+  }
+
+  // Line 1: how high the hand-to-hand line is at the foot's x.
+  const slope = (handB.y - handA.y) / (handB.x - handA.x);
+  const handLineY = handA.y + slope * (footX - handA.x);
+
+  // The foot can go up to whichever line is higher.
+  if (handLineY > lowerHandY) {
+    return handLineY;
+  } else {
+    return lowerHandY;
+  }
+}
+
+// Are both feet low enough for these limb holds? Returns true or false.
+function feetAreLowEnough(limbHolds) {
+  const leftHandHold = findHold(limbHolds.leftHand);
+  const rightHandHold = findHold(limbHolds.rightHand);
+  const feet = [findHold(limbHolds.leftFoot), findHold(limbHolds.rightFoot)];
+
+  for (const foot of feet) {
+    const limit = highestFootSpot(foot.x, leftHandHold, rightHandHold);
+    // 0.001 of wiggle room, because computers can make tiny rounding errors
+    // (2.2 might come out as 2.2000000001), and "on the line" should be OK.
+    if (foot.y > limit + 0.001) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // Mouse pressed: did it press on a limb's cube?
@@ -422,6 +472,8 @@ renderer.domElement.addEventListener("pointerup", function () {
     statusText.textContent = "Selected: " + limbLabels[draggingLimb];
   } else if (canReach(draggingLimb, hold) === false) {
     statusText.textContent = "Too far to reach.";
+  } else if (feetAreLowEnough(makePretendClimber(draggingLimb, hold)) === false) {
+    statusText.textContent = "Feet can't go above your hands.";
   } else if (stamina < moveCost(draggingLimb, hold)) {
     statusText.textContent = "Not enough stamina.";
   } else {
