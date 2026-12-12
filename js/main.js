@@ -5,8 +5,9 @@ import * as THREE from "three";
 const gameArea = document.getElementById("game-area");
 
 // 1. The scene: the 3D world that will hold the wall, holds, and climber.
+//    Soft grey background so it feels like inside a building.
 const scene = new THREE.Scene();
-scene.background = new THREE.Color("lightblue");
+scene.background = new THREE.Color("#d9d9d9");
 
 // 2. The camera: the player's eye looking into the scene.
 //    75 = how wide it sees (in degrees), then the box's shape,
@@ -17,12 +18,41 @@ const camera = new THREE.PerspectiveCamera(
   0.1,
   1000
 );
-camera.position.z = 5;
+// Stand back 10 units from the wall, at half the wall's height,
+// and look at the middle of the wall.
+camera.position.set(0, 5, 10);
+camera.lookAt(0, 5, 0);
 
 // 3. The renderer: draws what the camera sees onto the page.
 const renderer = new THREE.WebGLRenderer();
 renderer.setSize(gameArea.clientWidth, gameArea.clientHeight);
 gameArea.appendChild(renderer.domElement);
+
+// 4. Lights. Without light, 3D objects look black.
+//    Ambient light: soft light that hits everything evenly.
+const ambientLight = new THREE.AmbientLight("white", 0.6);
+scene.add(ambientLight);
+
+//    Directional light: shines from one direction, like a big ceiling lamp.
+const lamp = new THREE.DirectionalLight("white", 1.5);
+lamp.position.set(5, 12, 8);
+scene.add(lamp);
+
+// 5. The climbing wall: a box 6 wide, 10 tall, 0.3 thick (1 unit = about 1 meter).
+//    Its center is at height 5, so the bottom sits on the floor at height 0.
+const wallShape = new THREE.BoxGeometry(6, 10, 0.3);
+const wallMaterial = new THREE.MeshStandardMaterial({ color: "tan" });
+const wall = new THREE.Mesh(wallShape, wallMaterial);
+wall.position.set(0, 5, 0);
+scene.add(wall);
+
+// 6. The floor: a flat 12 by 12 square, like the padded mats in a gym.
+//    A plane starts out standing up, so we tip it back 90 degrees to lie flat.
+const floorShape = new THREE.PlaneGeometry(12, 12);
+const floorMaterial = new THREE.MeshStandardMaterial({ color: "dimgray" });
+const floor = new THREE.Mesh(floorShape, floorMaterial);
+floor.rotation.x = -Math.PI / 2;
+scene.add(floor);
 
 // Draw one picture of the scene.
 renderer.render(scene, camera);
