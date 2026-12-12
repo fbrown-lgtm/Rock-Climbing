@@ -8,7 +8,7 @@
 8. Add a simple climber with four visible limb markers: left hand, right hand, left foot, and right foot.
 9. Add four buttons so the player can select which limb to move.
 10. Let the player click a hold to move the selected limb.
-11. Add reach checking so a limb can move only to nearby usable holds.
+11. Add reach checking to see if a a limb is more then 1.5 units from the body so a limb can move only to nearby usable holds.
 12. Show an error message when the player clicks a hold that is too far away or invalid.
 13. Add a stamina bar starting at 100.
 14. Make stamina decrease by 1 every second and decrease more after each valid limb move.
