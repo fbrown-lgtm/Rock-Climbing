@@ -145,6 +145,13 @@ for (const limb of limbNames) {
   limbLines[limb] = line;
 }
 
+// Redraw one limb's line so it goes from the body to that limb's cube.
+function redrawLine(limb) {
+  const line = limbLines[limb];
+  line.geometry.setFromPoints([body.position, limbMarkers[limb].position]);
+  line.geometry.computeBoundingSphere(); // tells Three.js where the line is now
+}
+
 // Give this function a set of limb holds (like climber), and it gives back
 // where the body would be: the middle point (the average) of the four limbs.
 function findBodySpot(limbHolds) {
@@ -171,9 +178,7 @@ function updateClimber() {
     marker.position.set(hold.x, hold.y, 0.35);
 
     // The line goes from the body to the cube.
-    const line = limbLines[limb];
-    line.geometry.setFromPoints([body.position, marker.position]);
-    line.geometry.computeBoundingSphere(); // tells Three.js where the line is now
+    redrawLine(limb);
   }
 }
 
@@ -267,6 +272,9 @@ updateStaminaBar();
 // The timer that takes 1 stamina every drainTime milliseconds (null = not started yet).
 let staminaTimer = null;
 
+// true while the climber is falling (no moving or resting then).
+let isFalling = false;
+
 // Start the timer, but only the first time this is called.
 function startStaminaTimer() {
   if (staminaTimer !== null) {
@@ -286,7 +294,9 @@ function loseStamina(amount) {
   if (stamina <= 0) {
     stamina = 0;
     clearInterval(staminaTimer); // stop the timer
-    statusText.textContent = "Out of stamina!";
+    updateStaminaBar();
+    fall();
+    return;
   }
   updateStaminaBar();
 }
@@ -423,8 +433,8 @@ function feetAreLowEnough(limbHolds) {
 
 // Mouse pressed: did it press on a limb's cube?
 renderer.domElement.addEventListener("pointerdown", function (event) {
-  if (isResting) {
-    return; // no moving while resting (the camera can still turn)
+  if (isResting || isFalling) {
+    return; // no moving while resting or falling (the camera can still turn)
   }
 
   aimLaser(event);
@@ -451,10 +461,7 @@ renderer.domElement.addEventListener("pointermove", function (event) {
 
   const marker = limbMarkers[draggingLimb];
   marker.position.copy(dragPoint);
-
-  const line = limbLines[draggingLimb];
-  line.geometry.setFromPoints([body.position, marker.position]);
-  line.geometry.computeBoundingSphere();
+  redrawLine(draggingLimb);
 });
 
 // Mouse let go: snap the limb onto a nearby hold it can reach, or send it back.
@@ -517,8 +524,8 @@ function isAtRestHold() {
 }
 
 function rest() {
-  if (isResting) {
-    return; // already resting
+  if (isResting || isFalling) {
+    return; // already resting, or falling
   }
   if (stamina === 0) {
     statusText.textContent = "Out of stamina!";
@@ -572,6 +579,11 @@ function resetPlayer() {
   staminaTimer = null;
   updateStaminaBar();
 
+  // Stop any fall that was happening.
+  clearTimeout(fallTimer);
+  isFalling = false;
+  isDropping = false;
+
   // Stop any rest that was happening.
   clearInterval(restTimer);
   isResting = false;
@@ -590,9 +602,93 @@ function resetPlayer() {
 const resetPlayerButton = document.getElementById("reset-player");
 resetPlayerButton.addEventListener("click", resetPlayer);
 
-// 17. The animation loop: redraw the scene again and again (about 60 times a second),
-//     so the picture updates whenever the camera moves.
-function animate() {
+// 17. Falling. When stamina reaches 0, the climber falls to the mat with
+//     gravity, lies there for a moment, then starts again from the ground
+//     (normal mode).
+const gravity = 9.8;           // how fast falling speeds up (Earth's gravity, in meters per second per second)
+const landedWaitTime = 1000;   // how long to lie on the mat after landing, in milliseconds
+let isDropping = false;        // true while the climber is moving down
+let fallSpeed = 0;             // how fast the climber is falling right now
+let fallTimer = null;
+
+function fall() {
+  isFalling = true;
+
+  // Cancel anything the player was doing.
+  draggingLimb = null;
+  controls.enabled = true;
+  clearInterval(restTimer);
+  isResting = false;
+
+  statusText.textContent = "You fell!";
+
+  // Start dropping. The animation loop moves the climber down a bit every frame.
+  fallSpeed = 0;
+  isDropping = true;
+}
+
+// Move one 3D shape down by "drop", but not below "floorHeight".
+// Returns true if the shape is on the floor.
+function moveDown(shape, drop, floorHeight) {
+  shape.position.y = shape.position.y - drop;
+  if (shape.position.y <= floorHeight) {
+    shape.position.y = floorHeight;
+    return true;
+  }
+  return false;
+}
+
+// Called by the animation loop every frame while dropping.
+// "seconds" is how much time passed since the last frame.
+// (Only the 3D shapes move. resetPlayer() fixes the climber's data later.)
+function updateFall(seconds) {
+  // Gravity makes the climber fall faster and faster.
+  fallSpeed = fallSpeed + gravity * seconds;
+  const drop = fallSpeed * seconds;
+
+  // Move the body and the four cubes down, and check if they've all landed.
+  let everythingLanded = moveDown(body, drop, 0.45);
+  for (const limb of limbNames) {
+    const landed = moveDown(limbMarkers[limb], drop, 0.1);
+    if (landed === false) {
+      everythingLanded = false;
+    }
+    redrawLine(limb);
+  }
+
+  if (everythingLanded) {
+    isDropping = false;
+
+    // Lie on the mat for a moment, then start again from the ground.
+    fallTimer = setTimeout(function () {
+      resetPlayer();
+      statusText.textContent = "You fell! Starting again from the ground.";
+    }, landedWaitTime);
+  }
+}
+
+// 18. The animation loop: redraw the scene again and again (about 60 times a second),
+//     so the picture updates whenever something moves.
+//     Three.js gives "time": how many milliseconds since the page opened.
+let lastTime = null;
+
+function animate(time) {
+  // How many seconds since the last frame?
+  let seconds = 0;
+  if (lastTime !== null) {
+    seconds = (time - lastTime) / 1000;
+  }
+  lastTime = time;
+
+  // If the browser tab was hidden for a while, don't jump all at once.
+  if (seconds > 0.1) {
+    seconds = 0.1;
+  }
+
+  if (isDropping) {
+    updateFall(seconds);
+  }
+
   renderer.render(scene, camera);
 }
 renderer.setAnimationLoop(animate);
