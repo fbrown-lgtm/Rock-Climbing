@@ -275,7 +275,7 @@ function findClosestHold(x, y) {
 
 // The reach rule: after a move, every limb must be within maxReach units
 // of the body's middle point. This also stops the limbs spreading too far apart.
-const maxReach = 1.1;
+const maxReach = 1.2;
 
 // Can this limb move to this hold? Returns true or false.
 function canReach(limb, hold) {
