@@ -36,8 +36,9 @@ body {
   border: 3px solid #555555;
 }
 
-/* The Reset camera button under the game area */
-#reset-camera {
+/* The Reset camera and Reset player buttons under the game area */
+#reset-camera,
+#reset-player {
   margin-top: 12px;
   padding: 8px 16px;
   font-size: 16px;

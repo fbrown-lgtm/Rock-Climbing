@@ -249,6 +249,16 @@ function updateStaminaBar() {
   const percent = (stamina / maxStamina) * 100;
   staminaFill.style.width = percent + "%";
   staminaText.textContent = "Stamina: " + stamina;
+
+  // Change the bar's color when stamina gets low.
+  // Red is checked first, because 15 is also "40 or less".
+  if (stamina <= 20) {
+    staminaFill.style.backgroundColor = "red";
+  } else if (stamina <= 40) {
+    staminaFill.style.backgroundColor = "orange";
+  } else {
+    staminaFill.style.backgroundColor = "green";
+  }
 }
 
 updateStaminaBar();
@@ -429,7 +439,36 @@ renderer.domElement.addEventListener("pointerup", function () {
   controls.enabled = true; // the camera can turn again
 });
 
-// 15. The animation loop: redraw the scene again and again (about 60 times a second),
+// 15. Reset player button: put the climber back on the start holds
+//     with full stamina, like starting the climb again.
+function resetPlayer() {
+  // Limbs back on the start holds.
+  climber.leftHand = route.startPositions.leftHand;
+  climber.rightHand = route.startPositions.rightHand;
+  climber.leftFoot = route.startPositions.leftFoot;
+  climber.rightFoot = route.startPositions.rightFoot;
+  updateClimber();
+
+  // Full stamina, and stop the timer. It starts again on the next move.
+  stamina = maxStamina;
+  clearInterval(staminaTimer);
+  staminaTimer = null;
+  updateStaminaBar();
+
+  // No limb selected.
+  selectedLimb = null;
+  for (const name of limbNames) {
+    document.getElementById("button-" + name).classList.remove("selected");
+    limbMarkers[name].scale.set(1, 1, 1);
+  }
+
+  statusText.textContent = "Player reset.";
+}
+
+const resetPlayerButton = document.getElementById("reset-player");
+resetPlayerButton.addEventListener("click", resetPlayer);
+
+// 16. The animation loop: redraw the scene again and again (about 60 times a second),
 //     so the picture updates whenever the camera moves.
 function animate() {
   renderer.render(scene, camera);
