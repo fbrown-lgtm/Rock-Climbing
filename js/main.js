@@ -1,5 +1,7 @@
 // Load the Three.js library (the import map in index.html says where it comes from).
 import * as THREE from "three";
+// Load the OrbitControls helper, which lets the mouse move the camera.
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
 // Find the box on the page where the game should appear.
 const gameArea = document.getElementById("game-area");
@@ -54,7 +56,27 @@ const floor = new THREE.Mesh(floorShape, floorMaterial);
 floor.rotation.x = -Math.PI / 2;
 scene.add(floor);
 
-// Draw one picture of the scene.
-renderer.render(scene, camera);
+// 7. Mouse controls: drag to orbit around the wall, scroll to zoom.
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 5, 0);          // the point the camera circles around (middle of the wall)
+controls.maxPolarAngle = Math.PI / 2;  // stop at level with the floor, so the camera can't go under it
+controls.minDistance = 3;              // closest zoom
+controls.maxDistance = 20;             // farthest zoom
+controls.update();
+
+// 8. Reset camera button: put the camera back where it started.
+const resetButton = document.getElementById("reset-camera");
+resetButton.addEventListener("click", function () {
+  camera.position.set(0, 5, 10);
+  controls.target.set(0, 5, 0);
+  controls.update();
+});
+
+// 9. The animation loop: redraw the scene again and again (about 60 times a second),
+//    so the picture updates whenever the camera moves.
+function animate() {
+  renderer.render(scene, camera);
+}
+renderer.setAnimationLoop(animate);
 
 console.log("Three.js scene is running");
