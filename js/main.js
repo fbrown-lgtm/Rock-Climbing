@@ -22,10 +22,7 @@ const camera = new THREE.PerspectiveCamera(
   0.1,
   1000
 );
-// Stand back 10 units from the wall, at half the wall's height,
-// and look at the middle of the wall.
-camera.position.set(0, 5, 10);
-camera.lookAt(0, 5, 0);
+// The camera is placed in front of the climber later, in part 10.
 
 // 3. The renderer: draws what the camera sees onto the page.
 const renderer = new THREE.WebGLRenderer();
@@ -185,21 +182,30 @@ function updateClimber() {
 // Put the climber on its start holds.
 updateClimber();
 
-// 10. Mouse controls: drag to orbit around the wall, scroll to zoom.
+// 10. Mouse controls: drag to orbit around the climber, scroll to zoom.
+//     controls.target is the point the camera circles around. It follows
+//     the climber's body (see followClimber in part 18).
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.set(0, 5, 0);          // the point the camera circles around (middle of the wall)
 controls.maxPolarAngle = Math.PI / 2;  // stop at level with the floor, so the camera can't go under it
 controls.minDistance = 3;              // closest zoom
 controls.maxDistance = 20;             // farthest zoom
-controls.update();
+controls.enablePan = false;            // no sliding sideways, because the camera stays on the climber
 
-// 11. Reset camera button: put the camera back where it started.
-const resetButton = document.getElementById("reset-camera");
-resetButton.addEventListener("click", function () {
-  camera.position.set(0, 5, 10);
-  controls.target.set(0, 5, 0);
+const cameraDistance = 6;  // how far in front of the climber the camera starts
+const followSpeed = 5;     // how quickly the camera glides after the climber (bigger = faster)
+
+// Put the camera straight in front of the climber, looking at them.
+function placeCameraInFront() {
+  controls.target.copy(body.position);
+  camera.position.set(body.position.x, body.position.y, body.position.z + cameraDistance);
   controls.update();
-});
+}
+
+placeCameraInFront();
+
+// 11. Reset camera button: put the camera back in front of the climber.
+const resetButton = document.getElementById("reset-camera");
+resetButton.addEventListener("click", placeCameraInFront);
 
 // 12. Choosing a limb with the four buttons.
 //     selectedLimb remembers which limb the player picked (null = none yet).
@@ -678,6 +684,25 @@ function updateFall(seconds) {
   }
 }
 
+// Glide the camera a little closer to the climber's body every frame.
+// The camera and its target move by the same amount, so the angle and zoom stay the same.
+function followClimber(seconds) {
+  // What fraction of the way to go this frame (never more than all of it).
+  let amount = followSpeed * seconds;
+  if (amount > 1) {
+    amount = 1;
+  }
+
+  // step = (body position - target position) x amount
+  const step = new THREE.Vector3();
+  step.subVectors(body.position, controls.target);
+  step.multiplyScalar(amount);
+
+  controls.target.add(step);
+  camera.position.add(step);
+  controls.update();
+}
+
 // 18. The animation loop: redraw the scene again and again (about 60 times a second),
 //     so the picture updates whenever something moves.
 //     Three.js gives "time": how many milliseconds since the page opened.
@@ -699,6 +724,8 @@ function animate(time) {
   if (isDropping) {
     updateFall(seconds);
   }
+
+  followClimber(seconds);
 
   renderer.render(scene, camera);
 }
