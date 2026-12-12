@@ -780,7 +780,9 @@ function updateGhost() {
   setGhostVisible(true);
 }
 
-// Switching modes starts the climb over from the beginning.
+// Switching to practice mode keeps you where you are.
+// Switching back to normal mode starts the climb over, so practice
+// mode can't be used to skip the hard part of a normal climb.
 practiceCheckbox.addEventListener("change", function () {
   practiceMode = practiceCheckbox.checked;
   saveCheckpointButton.disabled = !practiceMode; // only clickable in practice mode
@@ -789,7 +791,7 @@ practiceCheckbox.addEventListener("change", function () {
   resetPressedSinceMove = false;
 
   if (practiceMode) {
-    fall("Switching to practice mode...", "Practice mode: save checkpoints as you climb.", route.startPositions);
+    statusText.textContent = "Practice mode: save checkpoints as you climb.";
   } else {
     fall("Switching to normal mode...", "Normal mode.", route.startPositions);
   }
