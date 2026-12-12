@@ -83,7 +83,72 @@ for (const hold of route.holds) {
   scene.add(holdMesh);
 }
 
-// 8. Mouse controls: drag to orbit around the wall, scroll to zoom.
+// 8. The climber's data: which hold each limb is on, by hold id.
+//    It starts as a copy of the route's start positions.
+const climber = {
+  leftHand: route.startPositions.leftHand,
+  rightHand: route.startPositions.rightHand,
+  leftFoot: route.startPositions.leftFoot,
+  rightFoot: route.startPositions.rightFoot
+};
+
+// Give this function a hold id (like "h3") and it gives back that hold.
+function findHold(id) {
+  for (const hold of route.holds) {
+    if (hold.id === id) {
+      return hold;
+    }
+  }
+  return null; // no hold has that id
+}
+
+// 9. Draw the climber: a body in the middle, a colored cube on each limb's hold,
+//    and a line from the body to each limb, like a stick figure.
+const limbNames = ["leftHand", "rightHand", "leftFoot", "rightFoot"];
+const limbColors = {
+  leftHand: "blue",
+  rightHand: "yellow",
+  leftFoot: "purple",
+  rightFoot: "white"
+};
+
+// The body sits at the middle point (the average) of the four limbs.
+let totalX = 0;
+let totalY = 0;
+for (const limb of limbNames) {
+  const hold = findHold(climber[limb]);
+  totalX = totalX + hold.x;
+  totalY = totalY + hold.y;
+}
+const bodyX = totalX / 4;
+const bodyY = totalY / 4;
+
+const bodyShape = new THREE.CapsuleGeometry(0.2, 0.5);
+const bodyMaterial = new THREE.MeshStandardMaterial({ color: "gray" });
+const body = new THREE.Mesh(bodyShape, bodyMaterial);
+body.position.set(bodyX, bodyY, 0.5);
+scene.add(body);
+
+// One cube and one line for each limb.
+for (const limb of limbNames) {
+  const hold = findHold(climber[limb]);
+
+  // The cube sits just in front of the hold (z = 0.35), so you can see it.
+  const markerShape = new THREE.BoxGeometry(0.2, 0.2, 0.2);
+  const markerMaterial = new THREE.MeshStandardMaterial({ color: limbColors[limb] });
+  const marker = new THREE.Mesh(markerShape, markerMaterial);
+  marker.position.set(hold.x, hold.y, 0.35);
+  scene.add(marker);
+
+  // The line goes from the body to the cube.
+  const linePoints = [body.position, marker.position];
+  const lineShape = new THREE.BufferGeometry().setFromPoints(linePoints);
+  const lineMaterial = new THREE.LineBasicMaterial({ color: "black" });
+  const line = new THREE.Line(lineShape, lineMaterial);
+  scene.add(line);
+}
+
+// 10. Mouse controls: drag to orbit around the wall, scroll to zoom.
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0, 5, 0);          // the point the camera circles around (middle of the wall)
 controls.maxPolarAngle = Math.PI / 2;  // stop at level with the floor, so the camera can't go under it
@@ -91,7 +156,7 @@ controls.minDistance = 3;              // closest zoom
 controls.maxDistance = 20;             // farthest zoom
 controls.update();
 
-// 9. Reset camera button: put the camera back where it started.
+// 11. Reset camera button: put the camera back where it started.
 const resetButton = document.getElementById("reset-camera");
 resetButton.addEventListener("click", function () {
   camera.position.set(0, 5, 10);
@@ -99,7 +164,7 @@ resetButton.addEventListener("click", function () {
   controls.update();
 });
 
-// 10. The animation loop: redraw the scene again and again (about 60 times a second),
+// 12. The animation loop: redraw the scene again and again (about 60 times a second),
 //     so the picture updates whenever the camera moves.
 function animate() {
   renderer.render(scene, camera);
