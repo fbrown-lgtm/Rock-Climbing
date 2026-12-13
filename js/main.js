@@ -4,10 +4,12 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 // Load the route data for the 5.6 route.
 import { warmUpWall } from "../routes/route-5-6.js";
+// Load the route data for the 5.9 route.
+import { pocketLine } from "../routes/route-5-9.js";
 
 // Every route in the game. The menu shows one card for each.
 // New routes (step 20) get imported above and added to this list.
-const allRoutes = [warmUpWall];
+const allRoutes = [warmUpWall, pocketLine];
 
 // Find the box on the page where the game should appear.
 const gameArea = document.getElementById("game-area");
@@ -103,6 +105,29 @@ let route = allRoutes[0];
 // We save every hold's ball in this list, so other code can find them later.
 const holdMeshes = [];
 
+// Make the 3D shape for one type of hold. "size" is about how big it is.
+function makeHoldShape(type, size) {
+  if (type === "jug") {
+    // A bowl: the bottom half of a ball, open at the top so you can grab into it.
+    // The numbers after "8" say which part of the ball to draw:
+    // all the way around (0 to 2 PI), but only from the middle (PI / 2) down.
+    return new THREE.SphereGeometry(size * 1.2, 16, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
+  } else if (type === "crimp") {
+    // A thin little ledge: wide, very short, and not deep.
+    return new THREE.BoxGeometry(size * 2.4, size * 0.4, size * 1.2);
+  } else if (type === "sloper") {
+    // A big ball, squashed flat against the wall.
+    const sloperShape = new THREE.SphereGeometry(size * 1.5);
+    sloperShape.scale(1, 0.8, 0.5);
+    return sloperShape;
+  } else if (type === "pocket") {
+    // A donut ("torus") facing out from the wall, so it has a hole in the middle.
+    return new THREE.TorusGeometry(size, size * 0.45, 8, 16);
+  } else {
+    return new THREE.SphereGeometry(size); // no type: a plain ball
+  }
+}
+
 // Take away the old route's balls and make new ones for "route".
 function buildHolds() {
   // Remove the old balls. dispose() frees the memory their shape and color used.
@@ -124,8 +149,9 @@ function buildHolds() {
       size = 0.22;
     }
 
-    const holdShape = new THREE.SphereGeometry(size);
-    const holdMaterial = new THREE.MeshStandardMaterial({ color: color });
+    const holdShape = makeHoldShape(hold.type, size);
+    // DoubleSide colors both sides of each surface, so we can see inside the jug's bowl.
+    const holdMaterial = new THREE.MeshStandardMaterial({ color: color, side: THREE.DoubleSide });
     const holdMesh = new THREE.Mesh(holdShape, holdMaterial);
     holdMesh.position.set(hold.x, hold.y, 0.15);
     holdMesh.userData.holdId = hold.id; // remember which hold this ball is
@@ -414,18 +440,31 @@ function loseStamina(amount) {
   updateStaminaBar();
 }
 
-// How much stamina would it cost to move this limb to this hold?
-function moveCost(limb, hold) {
+// Harder holds cost extra stamina to move onto (step 20).
+const holdExtraCost = {
+  jug: 0,
+  pocket: 1,
+  sloper: 2,
+  crimp: 3
+};
+
+// Is this a long move? (The limb travels farther than longMoveDistance.)
+function isLongMove(limb, hold) {
   const oldHold = findHold(climber[limb]);
   const dx = hold.x - oldHold.x;
   const dy = hold.y - oldHold.y;
   const travel = Math.sqrt(dx * dx + dy * dy);
+  return travel > longMoveDistance;
+}
 
-  if (travel > longMoveDistance) {
-    return longMoveCost;
-  } else {
-    return normalMoveCost;
+// How much stamina would it cost to move this limb to this hold?
+// Normal or long move, plus the extra for the hold's type.
+function moveCost(limb, hold) {
+  let cost = normalMoveCost;
+  if (isLongMove(limb, hold)) {
+    cost = longMoveCost;
   }
+  return cost + holdExtraCost[hold.type];
 }
 
 // 14. Dragging a limb: press on a limb's cube, move the mouse, and let go on a hold.
@@ -810,8 +849,8 @@ function dropLimb() {
   } else {
     // A good move! Work out the cost before the limb moves.
     const cost = moveCost(draggingLimb, hold);
-    let message = limbLabels[draggingLimb] + " moved to " + hold.id + " (-" + cost + " stamina";
-    if (cost === longMoveCost) {
+    let message = limbLabels[draggingLimb] + " moved to " + hold.id + " (" + hold.type + ", -" + cost + " stamina";
+    if (isLongMove(draggingLimb, hold)) {
       message = message + ", long move";
     }
     statusText.textContent = message + ")";
