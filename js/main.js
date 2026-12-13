@@ -6,10 +6,12 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { warmUpWall } from "../routes/route-5-6.js";
 // Load the route data for the 5.9 route.
 import { pocketLine } from "../routes/route-5-9.js";
+// Load the route data for the 5.12 route.
+import { crimpTower } from "../routes/route-5-12.js";
 
 // Every route in the game. The menu shows one card for each.
 // New routes (step 20) get imported above and added to this list.
-const allRoutes = [warmUpWall, pocketLine];
+const allRoutes = [warmUpWall, pocketLine, crimpTower];
 
 // Find the box on the page where the game should appear.
 const gameArea = document.getElementById("game-area");
