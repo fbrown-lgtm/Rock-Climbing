@@ -4,7 +4,7 @@
 //   - the holds are farther apart, so more moves are long moves (8 stamina)
 //   - there are fewer holds, so fewer choices
 //   - many holds are pockets (+1 stamina), crimps (+3) or a sloper (+2)
-//   - the rest hold (h10) is off to the right side, away from the easiest line
+//   - the good rest spots are the jugs (h6, h10, h14); pockets give smaller rests
 
 export const pocketLine = {
   id: "pocket-line",
@@ -30,7 +30,7 @@ export const pocketLine = {
     { id: "h7", kind: "normal", type: "crimp", x: -0.6, y: 3.1 },
     { id: "h8", kind: "normal", type: "pocket", x: 0.2, y: 3.7 },
     { id: "h9", kind: "normal", type: "pocket", x: -0.5, y: 4.4 },
-    { id: "h10", kind: "rest", type: "jug", x: 0.7, y: 4.9 },
+    { id: "h10", kind: "normal", type: "jug", x: 0.7, y: 4.9 },
     { id: "h11", kind: "normal", type: "sloper", x: -0.1, y: 5.5 },
     { id: "h12", kind: "normal", type: "pocket", x: 0.6, y: 6.2 },
     { id: "h13", kind: "normal", type: "crimp", x: -0.6, y: 6.6 },

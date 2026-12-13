@@ -3,8 +3,8 @@
 // The hardest route:
 //   - mostly crimps (+3 stamina) and slopers (+2); the only jugs are the start footholds and the finish
 //   - few holds, spaced close to the reach limit, so most moves are long moves
-//   - the cheapest climb costs more than 200 stamina, so you MUST find the
-//     hidden rest (h9, a pocket out to the right) to reach the top
+//   - the cheapest climb costs more than 200 stamina, so you MUST rest on the way,
+//     and almost every position here is a bad rest spot (crimps score badly)
 
 export const crimpTower = {
   id: "crimp-tower",
@@ -28,8 +28,8 @@ export const crimpTower = {
     { id: "h5", kind: "normal", type: "crimp", x: 0.0, y: 2.6 },
     { id: "h6", kind: "normal", type: "sloper", x: -0.8, y: 3.1 },
     { id: "h7", kind: "normal", type: "crimp", x: 0.6, y: 3.5 },
-    { id: "h8", kind: "normal", type: "crimp", x: -0.3, y: 4.3 },
-    { id: "h9", kind: "rest", type: "pocket", x: 1.1, y: 4.6 },
+    { id: "h8", kind: "normal", type: "pocket", x: -0.3, y: 4.3 },
+    { id: "h9", kind: "normal", type: "pocket", x: 1.1, y: 4.6 },
     { id: "h10", kind: "normal", type: "crimp", x: 0.3, y: 5.3 },
     { id: "h11", kind: "normal", type: "crimp", x: -0.7, y: 5.9 },
     { id: "h12", kind: "normal", type: "crimp", x: 0.5, y: 6.6 },

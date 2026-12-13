@@ -38,6 +38,18 @@
       <h1>Account</h1>
       <div id="account-stats"></div>
       <button id="account-back">Back to menu</button>
+      <!-- Erases every like and statistic, after the "Are you sure?" pop-up below. -->
+      <button id="reset-account">Reset account</button>
+
+      <!-- The "Are you sure?" pop-up. It starts hidden. -->
+      <div id="confirm-popup">
+        <div id="confirm-box">
+          <h2>Are you sure?</h2>
+          <p>This erases all your likes, ascents, and statistics. It can't be undone.</p>
+          <button id="confirm-yes">Yes, erase everything</button>
+          <button id="confirm-cancel">Cancel</button>
+        </div>
+      </div>
     </div>
 
     <!-- Our own cursor: a dot that the game moves. Hidden until you click the game. -->
@@ -56,6 +68,7 @@
     <!-- Top left: the stamina bar. The inner box's width shows how much stamina is left. -->
     <div id="stamina-area" class="hud-box">
       <span id="stamina-text">Stamina: 200</span>
+      <span id="drain-text">Drain: 1/s</span>
       <div id="stamina-bar">
         <div id="stamina-fill"></div>
       </div>

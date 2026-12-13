@@ -1,8 +1,8 @@
 // Route data for the first route: "Warm-Up Wall", graded 5.6.
 // Each hold has:
 //   id   - a short name, so the game can remember which hold a limb is on
-//   kind - "start", "finish", "rest", or "normal"
-//          (the rest hold looks like a normal hold, so the player has to find it)
+//   kind - "start", "finish", or "normal"
+//          (you can rest anywhere; how well depends on your position)
 //   type - the hold's shape: "jug", "pocket", "sloper", or "crimp".
 //          Harder shapes cost more stamina. This easy route is all jugs.
 //   x    - left/right position (0 is the middle of the wall)
@@ -34,7 +34,7 @@ export const warmUpWall = {
     { id: "h7", kind: "normal", type: "jug", x: -0.4, y: 3.4 },
     { id: "h8", kind: "normal", type: "jug", x: 0.5, y: 3.8 },
     { id: "h9", kind: "normal", type: "jug", x: -0.2, y: 4.5 },
-    { id: "h10", kind: "rest", type: "jug", x: 0.6, y: 5.0 },
+    { id: "h10", kind: "normal", type: "jug", x: 0.6, y: 5.0 },
     { id: "h11", kind: "normal", type: "jug", x: -0.2, y: 5.6 },
     { id: "h12", kind: "normal", type: "jug", x: 0.4, y: 6.2 },
     { id: "h13", kind: "normal", type: "jug", x: -0.4, y: 6.8 },

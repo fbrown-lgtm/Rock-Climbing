@@ -373,7 +373,8 @@ let stamina = maxStamina;
 const normalMoveCost = 5;    // stamina used by a normal move
 const longMoveCost = 8;      // stamina used by a long move
 const longMoveDistance = 1.1; // a move is "long" if the limb travels farther than this
-const drainTime = 1000;       // lose 1 stamina every 1000 milliseconds (1 per second)
+const drainTime = 1000;       // the drain timer ticks every 1000 milliseconds (once a second)
+const drainSpeedUpTime = 75;  // every 75 seconds of climbing, the drain goes up by 1 per second
 
 const staminaText = document.getElementById("stamina-text");
 const staminaFill = document.getElementById("stamina-fill");
@@ -410,6 +411,19 @@ let isFinished = false;
 let moveCount = 0;
 let climbStartTime = null;
 
+// How much stamina the timer takes each second right now:
+// 1 for the first 75 seconds, 2 for the next 75, then 3, and so on.
+// Math.floor rounds down, so 80 seconds / 75 = 1.06... becomes 1.
+const drainText = document.getElementById("drain-text");
+
+function drainPerSecond() {
+  if (climbStartTime === null) {
+    return 1; // the climb hasn't started yet
+  }
+  const secondsClimbing = (Date.now() - climbStartTime) / 1000;
+  return 1 + Math.floor(secondsClimbing / drainSpeedUpTime);
+}
+
 // Start the timer, but only the first time this is called.
 function startStaminaTimer() {
   if (staminaTimer !== null) {
@@ -418,10 +432,11 @@ function startStaminaTimer() {
   climbStartTime = Date.now(); // the climb starts with the first move
   staminaTimer = setInterval(function () {
     addClimbSecond(); // one more second of climbing for the account (part 20)
+    drainText.textContent = "Drain: " + drainPerSecond() + "/s";
     if (isResting) {
-      return; // no stamina is lost while resting
+      return; // no stamina is lost while resting (but the clock keeps going)
     }
-    loseStamina(1);
+    loseStamina(drainPerSecond());
   }, drainTime);
 }
 
@@ -885,21 +900,55 @@ function dropLimb() {
   controls.enabled = true; // the camera can turn again
 }
 
-// 15. Resting. If either hand is on the rest hold, the Rest button
-//     gives back exactly 10 stamina, 1 point at a time, over 3 seconds
-//     (never above 100). Stamina doesn't drain while resting.
-const restAmount = 10;
-const restStepTime = 300; // add 1 stamina every 300 milliseconds (10 x 0.3 = 3 seconds)
+// 15. Resting. Press Rest anywhere. The game scores your position
+//     (see restScore below) and, over 3 seconds, gives back that much
+//     stamina, or takes it away if the score is below 0.
+//     Each position (the same 4 holds) can be rested on only twice per climb.
+//     Stamina doesn't drain while resting.
+const restTime = 3000;      // a rest always takes 3000 milliseconds (3 seconds)
+const maxRestScore = 10;    // the best a rest can give
+const maxRestsPerPosition = 2;
 let isResting = false;
 let restTimer = null;
+let restCounts = {};        // how many times each position has been rested on
 
 const restButton = document.getElementById("rest-button");
 
-// Is either hand on the rest hold? Returns true or false.
-function isAtRestHold() {
+// How good is each hold type for a hand, and for a foot?
+const handRestScore = { jug: 4, pocket: 2, sloper: 0, crimp: -2 };
+const footRestScore = { jug: 1, pocket: 0, sloper: 1, crimp: 0 };
+
+// Score the climber's position for resting. Can be below 0. Never above 10.
+function restScore() {
   const leftHandHold = findHold(climber.leftHand);
   const rightHandHold = findHold(climber.rightHand);
-  return leftHandHold.kind === "rest" || rightHandHold.kind === "rest";
+  const lowerHandY = Math.min(leftHandHold.y, rightHandHold.y);
+
+  // The hands: what kind of hold each one is on.
+  let score = handRestScore[leftHandHold.type] + handRestScore[rightHandHold.type];
+
+  const feet = [findHold(climber.leftFoot), findHold(climber.rightFoot)];
+  for (const foot of feet) {
+    // The foot's hold.
+    score = score + footRestScore[foot.type];
+
+    // The foot's position: stretched out (1 m or more below the lower hand) is good,
+    // scrunched up (at or above the lower hand) is bad, in between is a little bad.
+    if (foot.y <= lowerHandY - 1) {
+      score = score + 1;
+    } else if (foot.y >= lowerHandY) {
+      score = score - 2;
+    } else {
+      score = score - 1;
+    }
+  }
+
+  return Math.min(score, maxRestScore);
+}
+
+// A name for the current position, like "h5 h6 h3 h4", so we can count rests there.
+function positionName() {
+  return climber.leftHand + " " + climber.rightHand + " " + climber.leftFoot + " " + climber.rightFoot;
 }
 
 function rest() {
@@ -910,34 +959,58 @@ function rest() {
     statusText.textContent = "Out of stamina!";
     return;
   }
-  if (isAtRestHold() === false) {
-    statusText.textContent = "This isn't a good rest spot.";
+
+  const score = restScore();
+  if (score === 0) {
+    statusText.textContent = "This isn't a good rest spot (score 0).";
     return;
   }
 
+  const here = positionName();
+  if (restCounts[here] === undefined) {
+    restCounts[here] = 0;
+  }
+  if (restCounts[here] >= maxRestsPerPosition) {
+    statusText.textContent = "You've already rested here twice.";
+    return;
+  }
+  restCounts[here] = restCounts[here] + 1;
+
   isResting = true;
   restButton.disabled = true;
-  statusText.textContent = "Resting...";
+  if (score > 0) {
+    statusText.textContent = "Resting... (score +" + score + ")";
+  } else {
+    statusText.textContent = "Bad rest spot! (score " + score + ")";
+  }
 
-  // Count how many points this rest has given back so far.
-  let pointsGained = 0;
+  // Math.abs makes a number positive (-4 becomes 4): how many 1-point steps to take.
+  const steps = Math.abs(score);
+  let stepsDone = 0;
 
-  // Every restStepTime milliseconds, add 1 stamina, until the rest has given 10.
+  // Spread the steps over 3 seconds: 4 steps means one every 750 milliseconds.
   restTimer = setInterval(function () {
-    if (stamina < maxStamina) {
-      stamina = stamina + 1;
-      updateStaminaBar();
+    if (score > 0) {
+      if (stamina < maxStamina) {
+        stamina = stamina + 1;
+        updateStaminaBar();
+      }
+    } else {
+      loseStamina(1); // this can make you fall if stamina reaches 0
+      if (isFalling) {
+        return; // the fall already stopped the rest
+      }
     }
-    pointsGained = pointsGained + 1;
+    stepsDone = stepsDone + 1;
 
-    if (pointsGained === restAmount) {
+    if (stepsDone === steps) {
       // The rest is finished.
       clearInterval(restTimer);
       isResting = false;
       restButton.disabled = false;
-      statusText.textContent = "Rested. Stamina is now " + stamina + ".";
+      statusText.textContent = "Rest done. Stamina is now " + stamina + ".";
     }
-  }, restStepTime);
+  }, restTime / steps);
 }
 
 restButton.addEventListener("click", rest);
@@ -982,10 +1055,12 @@ function restartFrom(holds) {
   isFalling = false;
   isDropping = false;
 
-  // Stop any rest that was happening.
+  // Stop any rest that was happening, and forget where you've rested.
   clearInterval(restTimer);
   isResting = false;
   restButton.disabled = false;
+  restCounts = {};
+  drainText.textContent = "Drain: 1/s"; // the drain starts slow again
 
   // No limb selected.
   selectedLimb = null;
@@ -1374,7 +1449,8 @@ function saveAccount() {
   localStorage.setItem(saveKey, JSON.stringify(account));
 }
 
-const account = loadAccount();
+// "let", not "const", because Reset account replaces it with a new empty one.
+let account = loadAccount();
 
 // --- Recording climbs. Practice mode counts for nothing, so each of
 //     these stops right away in practice mode. ---
@@ -1642,6 +1718,29 @@ function showAccount() {
 document.getElementById("account-button").addEventListener("click", showAccount);
 document.getElementById("account-back").addEventListener("click", function () {
   accountScreen.style.display = "none";
+});
+
+// The red Reset account button opens the "Are you sure?" pop-up.
+// Only "Yes, erase everything" in the pop-up actually erases the account.
+const resetAccountButton = document.getElementById("reset-account");
+const confirmPopup = document.getElementById("confirm-popup");
+
+resetAccountButton.addEventListener("click", function () {
+  confirmPopup.style.display = "block"; // show the pop-up
+});
+
+document.getElementById("confirm-cancel").addEventListener("click", function () {
+  confirmPopup.style.display = "none"; // hide it, and nothing is erased
+});
+
+document.getElementById("confirm-yes").addEventListener("click", function () {
+  // Start a brand-new account, save it, and redraw.
+  account = makeNewAccount();
+  saveAccount();
+  confirmPopup.style.display = "none";
+  showAccount();    // the stats are all zero now
+  showRouteCards(); // no more Liked or Completed on the cards
+  menuMessage.textContent = "Your account was reset.";
 });
 
 // Grade buttons: remember the grade, highlight that button, redraw the cards.

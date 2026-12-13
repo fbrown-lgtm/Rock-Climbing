@@ -14,14 +14,15 @@ The Account screen summarizes total ascents, ascents at 5.6, 5.9, and 5.12, like
 
 ## Movement and stamina rules
 
-Each route describes the coordinates, kind (start, normal, rest, finish), and type (jug, pocket, sloper, crimp) of every hold. The climber stores one hold ID for each limb: left hand, right hand, left foot, and right foot. When the player drops a limb on the wall, the game checks these rules in order:
+Each route describes the coordinates, kind (start, normal, finish), and type (jug, pocket, sloper, crimp) of every hold. The climber stores one hold ID for each limb: left hand, right hand, left foot, and right foot. When the player drops a limb on the wall, the game checks these rules in order:
 
 1. There is a hold within 0.3 units of where the limb was dropped (otherwise "No hold there.").
 2. The hold is within 1.2 units of where the climber's body (the middle of the four limbs) would be after the move (otherwise "Too far to reach."). Two limbs may share a hold.
 3. After the move, neither foot is higher than the higher hand; the same height is OK (otherwise "Feet can't go above your hands.").
 4. The move has enough remaining stamina.
 5. If every check passes, the limb moves and the game subtracts 5 stamina for a normal move or 8 for a long move (the limb travels more than 1.1 units), plus 1 for a pocket, 2 for a sloper, or 3 for a crimp. The game also subtracts 1 stamina every second, starting with the first move.
-6. When either hand is on the rest hold (hidden among the normal holds), the player can rest. Over 3 seconds the game restores exactly 10 stamina, 1 point every 0.3 seconds, capped at 200, and stamina does not drain during the rest.
+6. The player can rest anywhere. The game scores the position: each hand on a jug +4, pocket +2, sloper 0, crimp -2; each foot on a jug or sloper +1, pocket or crimp 0; each foot at least 1 m below the lower hand +1, at or above the lower hand -2, in between -1; the total is capped at +10. Over 3 seconds the game gives back that many stamina points (or takes them away if the score is negative), capped at 200, and stamina does not drain during the rest. A score of 0 does nothing, and each position (the same four holds) can be rested on at most twice per climb.
+6b. The drain is 1 stamina per second at first and goes up by 1 every 75 seconds of climbing (counted from the first move, including rests).
 7. If stamina reaches zero, the climber falls to the mat. Normal mode restarts the route from the ground; practice mode restarts from the latest checkpoint with full stamina.
 8. If either hand is on the finish hold, the route is complete and the result is saved (normal mode only).
 
