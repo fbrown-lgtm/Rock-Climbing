@@ -840,10 +840,67 @@ renderer.domElement.addEventListener("pointermove", function (event) {
     return; // the laser missed the sheet (camera looking away from the wall)
   }
 
+  // Keep the cube in reach, and stretch the body toward it.
+  const pulledBack = stretchToward(draggingLimb, dragPoint);
   const marker = limbMarkers[draggingLimb];
   marker.position.copy(dragPoint);
-  redrawLine(draggingLimb);
+  for (const limb of limbNames) {
+    redrawLine(limb); // the body moved, so every line needs redrawing
+  }
+
+  // If the cube was stopped at the edge of its reach, stop our dot there too,
+  // so it stays on the cube. (Same screen math as pickUpWithKey in part 14.)
+  if (pulledBack && cursorIsOn) {
+    const spot = marker.position.clone().project(camera);
+    const box = renderer.domElement.getBoundingClientRect();
+    cursorX = keepBetween((spot.x + 1) / 2 * box.width, 0, box.width);
+    cursorY = keepBetween((1 - spot.y) / 2 * box.height, 0, box.height);
+    drawGameCursor();
+  }
 });
+
+// While a limb is dragged, the body moves to where it would be if that limb
+// were on the cube: the middle of the other three holds and the cube.
+// The cube can't go more than maxReach (1.2) from that stretched body.
+//
+// The math: the body is (the other three + the cube) / 4. Working that out,
+// "the cube is at most 1.2 from the body" turns into "the cube is at most
+// 1.2 x 4/3 = 1.6 from the middle of the other three holds".
+// So we keep the cube inside that circle, then put the body in place.
+// (spot is changed here, so the caller's cube spot gets pulled back too.)
+// Gives back true if the cube had to be pulled back, false if not.
+function stretchToward(limb, spot) {
+  // Add up the other three limbs' holds.
+  let othersX = 0;
+  let othersY = 0;
+  for (const name of limbNames) {
+    if (name !== limb) {
+      const hold = findHold(climber[name]);
+      othersX = othersX + hold.x;
+      othersY = othersY + hold.y;
+    }
+  }
+
+  // The middle of the other three, and how far the cube may go from it.
+  const middleX = othersX / 3;
+  const middleY = othersY / 3;
+  const limit = maxReach * 4 / 3;
+
+  // Too far? Pull the cube back along the same direction to the edge of the circle.
+  const dx = spot.x - middleX;
+  const dy = spot.y - middleY;
+  const distance = Math.sqrt(dx * dx + dy * dy);
+  let pulledBack = false;
+  if (distance > limit) {
+    spot.x = middleX + dx / distance * limit;
+    spot.y = middleY + dy / distance * limit;
+    pulledBack = true;
+  }
+
+  // The stretched body: the average of the other three and the cube.
+  body.position.set((othersX + spot.x) / 4, (othersY + spot.y) / 4, 0.5);
+  return pulledBack;
+}
 
 // Mouse let go: drop the limb, unless it was picked up with a number key
 // (that kind is dropped by the next click instead, in pointerdown).
@@ -1382,6 +1439,9 @@ climbAgainButton.addEventListener("click", function () {
 // Glide the camera a little closer to the climber's body every frame.
 // The camera and its target move by the same amount, so the angle and zoom stay the same.
 function followClimber(seconds) {
+  if (draggingLimb !== null) {
+    return; // hold the camera still while a limb is dragged (the body is stretching)
+  }
   // What fraction of the way to go this frame (never more than all of it).
   let amount = followSpeed * seconds;
   if (amount > 1) {
