@@ -1,14 +1,26 @@
-/* Page background and text */
+/* Page text. margin: 0 removes the gap around the page's edge,
+   and overflow: hidden stops scroll bars from appearing. */
 body {
-  background-color: #f2f2f2;
+  margin: 0;
+  overflow: hidden;
   font-family: Arial, sans-serif;
   text-align: center;
 }
 
-/* The stamina bar above the game area */
+/* A see-through white box behind HUD text, so it's easy to read over the game. */
+.hud-box {
+  background-color: rgba(255, 255, 255, 0.8);
+  border-radius: 6px;
+  padding: 6px 12px;
+}
+
+/* The stamina bar, floating in the top-left corner */
 #stamina-area {
-  margin-bottom: 12px;
+  position: absolute;
+  top: 12px;
+  left: 12px;
   font-size: 18px;
+  z-index: 3;
 }
 
 /* The empty "tank" */
@@ -27,14 +39,45 @@ body {
   background-color: green;
 }
 
-/* The box where the 3D game will appear */
+/* The box where the 3D game appears. position: fixed with top, left, right
+   and bottom all 0 stretches it over the whole window. The HUD, finish screen
+   and cursor are inside it, so they can float on top of the game. */
 #game-area {
-  width: 800px;
-  height: 500px;
-  margin: 0 auto;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
   background-color: #222222;
-  border: 3px solid #555555;
-  position: relative; /* lets the finish screen sit on top of the game */
+}
+
+/* The canvas is "inline" by default, which leaves a tiny gap under it. */
+#game-area canvas {
+  display: block;
+}
+
+/* The row of buttons, floating along the bottom of the window.
+   pointer-events: none lets clicks on the empty parts of the row reach the game.
+   The buttons and boxes inside turn clicks back on. */
+#hud-bottom {
+  position: absolute;
+  bottom: 12px;
+  left: 0;
+  width: 100%;
+  pointer-events: none;
+  z-index: 3;
+}
+
+#hud-bottom button,
+#hud-bottom .hud-box {
+  pointer-events: auto;
+}
+
+/* The key reminders at the end of the button row */
+#key-hints {
+  display: inline-block;
+  margin: 12px 4px 0 12px;
+  font-size: 14px;
 }
 
 /* The climb-complete screen: a dark see-through box covering the game area.
@@ -51,7 +94,7 @@ body {
   background-color: rgba(0, 0, 0, 0.7);
   color: white;
   font-size: 20px;
-  z-index: 1;
+  z-index: 5; /* above the HUD */
 }
 
 /* Our own game cursor: a small white dot with a dark edge.
@@ -67,7 +110,12 @@ body {
   border: 2px solid black;
   transform: translate(-50%, -50%);
   pointer-events: none;
-  z-index: 2;
+  z-index: 6; /* above everything */
+}
+
+/* The dot turns yellow when it's over a button it can click. */
+#game-cursor.over-button {
+  background-color: yellow;
 }
 
 #finish-screen h2 {
@@ -81,7 +129,7 @@ body {
   cursor: pointer;
 }
 
-/* The Reset camera and Reset player buttons under the game area */
+/* The Reset camera and Reset player buttons */
 #reset-camera,
 #reset-player {
   margin-top: 12px;
@@ -129,7 +177,8 @@ body {
 
 /* Practice mode checkbox and Save checkpoint button */
 #practice-area {
-  margin-top: 12px;
+  display: inline-block;
+  margin: 12px 4px 0 12px;
   font-size: 16px;
 }
 
@@ -140,7 +189,15 @@ body {
   cursor: pointer;
 }
 
-/* The status line under the buttons */
+/* The status line, floating at the top middle.
+   left: 50% puts its left edge in the middle, then translateX(-50%)
+   slides it back by half its width so its center is in the middle. */
 #status {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
   font-size: 18px;
+  z-index: 3;
 }

@@ -6,17 +6,7 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <h1>Summit Sequence</h1>
-
-  <!-- The stamina bar: the inner box's width shows how much stamina is left. -->
-  <div id="stamina-area">
-    <span id="stamina-text">Stamina: 200</span>
-    <div id="stamina-bar">
-      <div id="stamina-fill"></div>
-    </div>
-  </div>
-
-  <!-- The 3D climbing wall will be drawn inside this box (step 3). -->
+  <!-- The 3D game fills the whole window. Everything else floats on top of it. -->
   <div id="game-area">
     <!-- Our own cursor: a dot that the game moves. Hidden until you click the game. -->
     <div id="game-cursor"></div>
@@ -29,34 +19,48 @@
       <p id="finish-note"></p>
       <button id="climb-again">Climb again</button>
     </div>
+
+    <!-- Top left: the stamina bar. The inner box's width shows how much stamina is left. -->
+    <div id="stamina-area" class="hud-box">
+      <span id="stamina-text">Stamina: 200</span>
+      <div id="stamina-bar">
+        <div id="stamina-fill"></div>
+      </div>
+    </div>
+
+    <!-- Top middle: the status line, short messages for the player. -->
+    <p id="status" class="hud-box">Choose a limb to move.</p>
+
+    <!-- Along the bottom: all the buttons. -->
+    <div id="hud-bottom">
+      <!-- Puts the camera back where it started. -->
+      <button id="reset-camera">Reset camera</button>
+
+      <!-- Puts the climber back on the start holds with full stamina. -->
+      <button id="reset-player">Reset player</button>
+
+      <!-- Buttons to choose which limb to move. -->
+      <span id="limb-buttons">
+        <button id="button-rightHand" class="limb-button">Right hand (1)</button>
+        <button id="button-leftHand" class="limb-button">Left hand (2)</button>
+        <button id="button-rightFoot" class="limb-button">Right foot (3)</button>
+        <button id="button-leftFoot" class="limb-button">Left foot (4)</button>
+        <button id="rest-button">Rest (E)</button>
+      </span>
+
+      <!-- Practice mode: save checkpoints, and falls go back to the latest one. -->
+      <span id="practice-area" class="hud-box">
+        <label>
+          <input type="checkbox" id="practice-mode">
+          Practice mode
+        </label>
+        <button id="save-checkpoint" disabled>Save checkpoint</button>
+      </span>
+
+      <!-- Reminders for the keys that have no button. -->
+      <span id="key-hints" class="hud-box">F = fullscreen | Esc = get your mouse back</span>
+    </div>
   </div>
-
-  <!-- Puts the camera back where it started. -->
-  <button id="reset-camera">Reset camera</button>
-
-  <!-- Puts the climber back on the start holds with full stamina. -->
-  <button id="reset-player">Reset player</button>
-
-  <!-- Buttons to choose which limb to move. -->
-  <div id="limb-buttons">
-    <button id="button-rightHand" class="limb-button">Right hand (1)</button>
-    <button id="button-leftHand" class="limb-button">Left hand (2)</button>
-    <button id="button-rightFoot" class="limb-button">Right foot (3)</button>
-    <button id="button-leftFoot" class="limb-button">Left foot (4)</button>
-    <button id="rest-button">Rest (E)</button>
-  </div>
-
-  <!-- Practice mode: save checkpoints, and falls go back to the latest one. -->
-  <div id="practice-area">
-    <label>
-      <input type="checkbox" id="practice-mode">
-      Practice mode
-    </label>
-    <button id="save-checkpoint" disabled>Save checkpoint</button>
-  </div>
-
-  <!-- The status line: short messages for the player. -->
-  <p id="status">Choose a limb to move.</p>
 
   <!-- Tells the browser where to download Three.js from when our code asks for "three". -->
   <script type="importmap">

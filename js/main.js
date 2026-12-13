@@ -29,6 +29,36 @@ const renderer = new THREE.WebGLRenderer();
 renderer.setSize(gameArea.clientWidth, gameArea.clientHeight);
 gameArea.appendChild(renderer.domElement);
 
+// Make the picture match the game area's size. Tell the camera its new shape
+// and the renderer its new size, or the picture would look stretched or small.
+function resizeGame() {
+  camera.aspect = gameArea.clientWidth / gameArea.clientHeight;
+  camera.updateProjectionMatrix(); // the camera must recalculate after a change
+  renderer.setSize(gameArea.clientWidth, gameArea.clientHeight);
+}
+
+// A ResizeObserver watches the game area and calls resizeGame whenever its
+// size changes for ANY reason: resizing the window, going fullscreen, or the
+// CSS changing (Live Server swaps in new CSS without reloading the page).
+const sizeWatcher = new ResizeObserver(resizeGame);
+sizeWatcher.observe(gameArea);
+
+// The F key turns true fullscreen on or off (hides the browser's tabs too).
+// document.fullscreenElement is null when we're NOT fullscreen.
+document.addEventListener("keydown", function (event) {
+  if (event.key !== "f" && event.key !== "F") {
+    return;
+  }
+  if (event.repeat) {
+    return;
+  }
+  if (document.fullscreenElement === null) {
+    document.documentElement.requestFullscreen();
+  } else {
+    document.exitFullscreen();
+  }
+});
+
 // 4. Lights. Without light, 3D objects look black.
 //    Ambient light: soft light that hits everything evenly.
 const ambientLight = new THREE.AmbientLight("white", 0.6);
@@ -403,6 +433,29 @@ let cursorY = 0;
 function drawGameCursor() {
   gameCursor.style.left = cursorX + "px";
   gameCursor.style.top = cursorY + "px";
+
+  // Turn the dot yellow when it's over something it can click.
+  if (clickableUnderDot() !== null) {
+    gameCursor.classList.add("over-button");
+  } else {
+    gameCursor.classList.remove("over-button");
+  }
+}
+
+// Is there a button, checkbox or label under our dot? Gives it back, or null.
+function clickableUnderDot() {
+  const box = renderer.domElement.getBoundingClientRect();
+  const thing = document.elementFromPoint(box.left + cursorX, box.top + cursorY);
+  if (thing === null) {
+    return null;
+  }
+  // closest() looks at the thing and then its parents for a match,
+  // so the text inside a label still counts as the label.
+  const clickable = thing.closest("button, input, label");
+  if (clickable === null || clickable.disabled) {
+    return null; // nothing to click, or a greyed-out button
+  }
+  return clickable;
 }
 
 // Keep a number between a smallest and a biggest value.
@@ -587,6 +640,21 @@ renderer.domElement.addEventListener("pointerdown", function (event) {
     cursorX = event.clientX - box.left;
     cursorY = event.clientY - box.top;
     renderer.domElement.requestPointerLock();
+  }
+
+  // Our dot is over a button or the practice switch: click that instead.
+  if (cursorIsOn) {
+    const thing = clickableUnderDot();
+    if (thing !== null) {
+      // Holding a limb from a number key? Put it back on its hold first.
+      if (draggingLimb !== null) {
+        draggingLimb = null;
+        pickedUpWithKey = false;
+        updateClimber();
+      }
+      thing.click(); // the same as clicking it with the real mouse
+      return;
+    }
   }
 
   if (isResting || isFalling || isFinished) {
@@ -1053,8 +1121,7 @@ function finishClimb() {
     finishNote.textContent = "";
   }
 
-  finishScreen.style.display = "block"; // show the screen
-  document.exitPointerLock(); // give the real cursor back so you can click "Climb again"
+  finishScreen.style.display = "block"; // show the screen (our dot can click "Climb again")
   statusText.textContent = "You reached the top!";
 }
 
