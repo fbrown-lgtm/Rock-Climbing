@@ -328,6 +328,13 @@ function redrawLine(limb) {
         sideX = -sideX;
         sideY = -sideY;
       }
+      // But a knee can't be upside down: if bending outward would put it
+      // lower than the foot, it bends to the other side of the leg instead.
+      const kneeY = joint.position.y + sideY * bend;
+      if (kneeY < end.y) {
+        sideX = -sideX;
+        sideY = -sideY;
+      }
       joint.position.x = joint.position.x + sideX * bend;
       joint.position.y = joint.position.y + sideY * bend;
     }
