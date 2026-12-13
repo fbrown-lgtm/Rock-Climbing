@@ -192,6 +192,20 @@ body {
   cursor: pointer;
 }
 
+/* The Like button sits next to Start Climb */
+.like-button {
+  margin-left: 8px;
+}
+
+/* A liked route's button turns pink */
+.like-button.liked {
+  background-color: #ffccdd;
+}
+
+#menu-message {
+  color: #ffcc66;
+}
+
 #climb-again,
 #back-to-menu {
   margin-top: 12px;

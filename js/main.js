@@ -1274,6 +1274,74 @@ function gameKeysAreOff() {
   return isInMenu || isTyping();
 }
 
+// --- Saving (step 19b) ---
+// The player's account is saved in localStorage: a small storage box the
+// browser keeps for this website, even after you close the tab.
+// localStorage can only hold text, so JSON.stringify turns our object into
+// text to save, and JSON.parse turns the text back into an object.
+const saveKey = "summitSequenceAccount";
+const menuMessage = document.getElementById("menu-message");
+
+// A brand-new, empty account.
+function makeNewAccount() {
+  return {
+    likedRouteIds: [],
+    completedRoutes: {},  // per route: ascents and fastest time (part 2)
+    highPoints: {},       // per route: highest height reached, in meters (part 2)
+    totalAscents: 0,
+    ascentsByDifficulty: { "5.6": 0, "5.9": 0, "5.12": 0 },
+    totalFalls: 0,
+    timeClimbed: 0        // in seconds
+  };
+}
+
+// Read the saved account. If there isn't one, or it's broken, start fresh.
+function loadAccount() {
+  const savedText = localStorage.getItem(saveKey);
+  if (savedText === null) {
+    return makeNewAccount(); // nothing saved yet: first time playing
+  }
+
+  // try/catch: if anything inside "try" fails (like JSON.parse on broken text),
+  // the code jumps to "catch" instead of crashing the game.
+  try {
+    const saved = JSON.parse(savedText);
+    if (saved === null || Array.isArray(saved.likedRouteIds) === false) {
+      throw new Error("The saved account is missing its parts.");
+    }
+    return saved;
+  } catch (error) {
+    menuMessage.textContent = "Your saved data couldn't be read, so a fresh account was started.";
+    return makeNewAccount();
+  }
+}
+
+// Write the account into localStorage.
+function saveAccount() {
+  localStorage.setItem(saveKey, JSON.stringify(account));
+}
+
+const account = loadAccount();
+
+// Is this route liked? includes() checks if the id is in the list.
+function isLiked(routeId) {
+  return account.likedRouteIds.includes(routeId);
+}
+
+// Like a route, or un-like it if it's already liked. Then save and redraw.
+function toggleLike(routeId) {
+  if (isLiked(routeId)) {
+    // filter() keeps every id that is NOT this one, so this one is removed.
+    account.likedRouteIds = account.likedRouteIds.filter(function (id) {
+      return id !== routeId;
+    });
+  } else {
+    account.likedRouteIds.push(routeId);
+  }
+  saveAccount();
+  showRouteCards();
+}
+
 // Does this route pass both filters? Gives back true or false.
 function routeMatches(oneRoute) {
   // toLowerCase() so "warm" finds "Warm-Up Wall". includes() checks if one
@@ -1310,9 +1378,23 @@ function showRouteCards() {
       startClimb(oneRoute);
     });
 
+    // The Like button shows a full heart when liked, an empty one when not.
+    const likeButton = document.createElement("button");
+    likeButton.className = "like-button";
+    if (isLiked(oneRoute.id)) {
+      likeButton.textContent = "\u2665 Liked"; // \u2665 is a full heart
+      likeButton.classList.add("liked");
+    } else {
+      likeButton.textContent = "\u2661 Like";  // \u2661 is an empty heart
+    }
+    likeButton.addEventListener("click", function () {
+      toggleLike(oneRoute.id);
+    });
+
     card.appendChild(name);
     card.appendChild(grade);
     card.appendChild(startButton);
+    card.appendChild(likeButton);
     routeList.appendChild(card);
   }
 
