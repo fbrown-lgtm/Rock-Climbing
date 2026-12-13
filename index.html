@@ -12,6 +12,7 @@
     <div id="menu-screen">
       <h1>Summit Sequence</h1>
       <p>Choose a route to climb.</p>
+      <button id="account-button">Account</button>
 
       <!-- Filters: type part of a name, or pick a grade. -->
       <div id="filters">
@@ -21,6 +22,8 @@
         <button class="grade-button" data-grade="5.6">5.6</button>
         <button class="grade-button" data-grade="5.9">5.9</button>
         <button class="grade-button" data-grade="5.12">5.12</button>
+        <label class="filter-check"><input type="checkbox" id="filter-liked"> Liked</label>
+        <label class="filter-check"><input type="checkbox" id="filter-completed"> Completed</label>
       </div>
 
       <!-- Messages about the saved account (empty most of the time). -->
@@ -28,6 +31,13 @@
 
       <div id="route-list"></div>
       <p id="no-routes">No routes match.</p>
+    </div>
+
+    <!-- The Account screen: your saved statistics. JavaScript fills account-stats. -->
+    <div id="account-screen">
+      <h1>Account</h1>
+      <div id="account-stats"></div>
+      <button id="account-back">Back to menu</button>
     </div>
 
     <!-- Our own cursor: a dot that the game moves. Hidden until you click the game. -->

@@ -138,6 +138,47 @@ body {
   overflow-y: auto; /* in a small window, the menu can scroll up and down */
 }
 
+/* The Account screen looks like the menu, but starts hidden and sits above it. */
+#account-screen {
+  display: none;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  padding-top: 40px;
+  box-sizing: border-box;
+  background-color: rgb(20, 20, 20);
+  color: white;
+  font-size: 18px;
+  z-index: 8;
+  overflow-y: auto;
+}
+
+/* The table of results for each route */
+#account-stats table {
+  margin: 16px auto;
+  border-collapse: collapse; /* one line between cells instead of two */
+}
+
+#account-stats th,
+#account-stats td {
+  border: 1px solid #777777;
+  padding: 6px 12px;
+}
+
+#account-button,
+#account-back {
+  padding: 8px 16px;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+/* The Liked and Completed checkboxes in the filter row */
+.filter-check {
+  margin-left: 12px;
+}
+
 #menu-screen h1 {
   font-size: 48px;
   margin-bottom: 8px;

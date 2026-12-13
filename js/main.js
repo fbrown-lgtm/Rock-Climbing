@@ -1263,9 +1263,12 @@ const gradeButtons = document.querySelectorAll(".grade-button");
 const noRoutesText = document.getElementById("no-routes");
 let isInMenu = true; // the page starts on the menu
 
-// The filters: what's typed in the search box, and which grade is picked.
+// The filters: what's typed in the search box, which grade is picked,
+// and whether only liked or only completed routes should show.
 let searchText = "";
 let chosenGrade = "all";
+let onlyLiked = false;
+let onlyCompleted = false;
 
 // Is the player typing in the search box right now?
 // document.activeElement is whatever the keyboard is typing into.
@@ -1388,6 +1391,11 @@ function addClimbSecond() {
   saveAccount();
 }
 
+// Has this route been climbed at least once (in normal mode)?
+function isCompleted(routeId) {
+  return account.completedRoutes[routeId] !== undefined;
+}
+
 // Is this route liked? includes() checks if the id is in the list.
 function isLiked(routeId) {
   return account.likedRouteIds.includes(routeId);
@@ -1413,7 +1421,10 @@ function routeMatches(oneRoute) {
   // piece of text is inside another ("" is inside everything).
   const nameMatches = oneRoute.name.toLowerCase().includes(searchText.toLowerCase());
   const gradeMatches = chosenGrade === "all" || oneRoute.grade === chosenGrade;
-  return nameMatches && gradeMatches;
+  // If the box isn't ticked, every route passes. If it is, the route must be liked/completed.
+  const likedMatches = onlyLiked === false || isLiked(oneRoute.id);
+  const completedMatches = onlyCompleted === false || isCompleted(oneRoute.id);
+  return nameMatches && gradeMatches && likedMatches && completedMatches;
 }
 
 // Make one card for each route that passes the filters:
@@ -1491,6 +1502,100 @@ function showRouteCards() {
 searchBox.addEventListener("input", function () {
   searchText = searchBox.value;
   showRouteCards();
+});
+
+// Liked and Completed checkboxes: remember if they're ticked, then redraw.
+const likedCheckbox = document.getElementById("filter-liked");
+const completedCheckbox = document.getElementById("filter-completed");
+
+likedCheckbox.addEventListener("change", function () {
+  onlyLiked = likedCheckbox.checked;
+  showRouteCards();
+});
+
+completedCheckbox.addEventListener("change", function () {
+  onlyCompleted = completedCheckbox.checked;
+  showRouteCards();
+});
+
+// --- The Account screen ---
+const accountScreen = document.getElementById("account-screen");
+const accountStats = document.getElementById("account-stats");
+
+// Turn seconds into text like "3 min 20 s".
+// Math.floor rounds down, and % gives what's left over after dividing.
+function formatTime(seconds) {
+  const minutes = Math.floor(seconds / 60);
+  const leftOver = seconds % 60;
+  return minutes + " min " + leftOver + " s";
+}
+
+// Add one line of text to the Account screen.
+function addStatLine(text) {
+  const line = document.createElement("p");
+  line.textContent = text;
+  accountStats.appendChild(line);
+}
+
+// Add one row to a table. "cellType" is "th" for the heading row, "td" for the rest.
+function addTableRow(table, cellType, texts) {
+  const row = document.createElement("tr");
+  for (const text of texts) {
+    const cell = document.createElement(cellType);
+    cell.textContent = text;
+    row.appendChild(cell);
+  }
+  table.appendChild(row);
+}
+
+// Fill in the Account screen from the saved account, then show it.
+function showAccount() {
+  accountStats.innerHTML = ""; // clear the old numbers
+
+  addStatLine("Total ascents: " + account.totalAscents);
+  addStatLine("5.6: " + account.ascentsByDifficulty["5.6"] +
+    " | 5.9: " + account.ascentsByDifficulty["5.9"] +
+    " | 5.12: " + account.ascentsByDifficulty["5.12"]);
+  addStatLine("Total falls: " + account.totalFalls);
+  addStatLine("Time climbed: " + formatTime(account.timeClimbed));
+
+  // The names of the liked routes, joined with commas.
+  const likedNames = [];
+  for (const oneRoute of allRoutes) {
+    if (isLiked(oneRoute.id)) {
+      likedNames.push(oneRoute.name);
+    }
+  }
+  if (likedNames.length === 0) {
+    addStatLine("Liked routes: none yet");
+  } else {
+    addStatLine("Liked routes: " + likedNames.join(", "));
+  }
+
+  // A table with one row per route: high point, ascents, fastest time.
+  const table = document.createElement("table");
+  addTableRow(table, "th", ["Route", "High point", "Ascents", "Fastest"]);
+  for (const oneRoute of allRoutes) {
+    let highPoint = "-";
+    if (account.highPoints[oneRoute.id] !== undefined) {
+      highPoint = account.highPoints[oneRoute.id].toFixed(1) + " m";
+    }
+    let ascents = 0;
+    let fastest = "-";
+    if (isCompleted(oneRoute.id)) {
+      ascents = account.completedRoutes[oneRoute.id].ascents;
+      fastest = account.completedRoutes[oneRoute.id].fastestTime + " s";
+    }
+    addTableRow(table, "td", [oneRoute.name + " (" + oneRoute.grade + ")", highPoint, ascents, fastest]);
+  }
+  accountStats.appendChild(table);
+
+  accountScreen.style.display = "block";
+}
+
+document.getElementById("account-button").addEventListener("click", showAccount);
+document.getElementById("account-back").addEventListener("click", function () {
+  accountScreen.style.display = "none";
 });
 
 // Grade buttons: remember the grade, highlight that button, redraw the cards.
