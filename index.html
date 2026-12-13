@@ -8,6 +8,13 @@
 <body>
   <!-- The 3D game fills the whole window. Everything else floats on top of it. -->
   <div id="game-area">
+    <!-- The menu: the first screen. JavaScript fills route-list with one card per route. -->
+    <div id="menu-screen">
+      <h1>Summit Sequence</h1>
+      <p>Choose a route to climb.</p>
+      <div id="route-list"></div>
+    </div>
+
     <!-- Our own cursor: a dot that the game moves. Hidden until you click the game. -->
     <div id="game-cursor"></div>
 
@@ -18,6 +25,7 @@
       <p id="finish-stats"></p>
       <p id="finish-note"></p>
       <button id="climb-again">Climb again</button>
+      <button id="back-to-menu">Back to menu</button>
     </div>
 
     <!-- Top left: the stamina bar. The inner box's width shows how much stamina is left. -->
@@ -33,6 +41,9 @@
 
     <!-- Along the bottom: all the buttons. -->
     <div id="hud-bottom">
+      <!-- Ends the climb and goes back to the route list. -->
+      <button id="menu-button">Menu (M)</button>
+
       <!-- Puts the camera back where it started. -->
       <button id="reset-camera">Reset camera</button>
 

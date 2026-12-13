@@ -5,6 +5,10 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 // Load the route data for the 5.6 route.
 import { warmUpWall } from "../routes/route-5-6.js";
 
+// Every route in the game. The menu shows one card for each.
+// New routes (step 20) get imported above and added to this list.
+const allRoutes = [warmUpWall];
+
 // Find the box on the page where the game should appear.
 const gameArea = document.getElementById("game-area");
 
@@ -90,30 +94,44 @@ scene.add(floor);
 //    and normal holds use the route's color.
 //    The front of the wall is at z = 0.15 (half of its 0.3 thickness),
 //    so the holds sit there, sticking out of the wall.
-const route = warmUpWall;
+//    "route" is the route being climbed. It changes when you pick one in the menu.
+let route = allRoutes[0];
 
 // We save every hold's ball in this list, so other code can find them later.
 const holdMeshes = [];
 
-for (const hold of route.holds) {
-  let color = route.holdColor;
-  let size = 0.15;
-
-  if (hold.kind === "start") {
-    color = "green";
-  } else if (hold.kind === "finish") {
-    color = "red";
-    size = 0.22;
+// Take away the old route's balls and make new ones for "route".
+function buildHolds() {
+  // Remove the old balls. dispose() frees the memory their shape and color used.
+  for (const oldMesh of holdMeshes) {
+    scene.remove(oldMesh);
+    oldMesh.geometry.dispose();
+    oldMesh.material.dispose();
   }
+  holdMeshes.length = 0; // empty the list
 
-  const holdShape = new THREE.SphereGeometry(size);
-  const holdMaterial = new THREE.MeshStandardMaterial({ color: color });
-  const holdMesh = new THREE.Mesh(holdShape, holdMaterial);
-  holdMesh.position.set(hold.x, hold.y, 0.15);
-  holdMesh.userData.holdId = hold.id; // remember which hold this ball is
-  scene.add(holdMesh);
-  holdMeshes.push(holdMesh);
+  for (const hold of route.holds) {
+    let color = route.holdColor;
+    let size = 0.15;
+
+    if (hold.kind === "start") {
+      color = "green";
+    } else if (hold.kind === "finish") {
+      color = "red";
+      size = 0.22;
+    }
+
+    const holdShape = new THREE.SphereGeometry(size);
+    const holdMaterial = new THREE.MeshStandardMaterial({ color: color });
+    const holdMesh = new THREE.Mesh(holdShape, holdMaterial);
+    holdMesh.position.set(hold.x, hold.y, 0.15);
+    holdMesh.userData.holdId = hold.id; // remember which hold this ball is
+    scene.add(holdMesh);
+    holdMeshes.push(holdMesh);
+  }
 }
+
+buildHolds(); // build the first route's holds right away
 
 // 8. The climber's data: which hold each limb is on, by hold id.
 //    It starts as a copy of the route's start positions.
@@ -297,6 +315,9 @@ document.addEventListener("keydown", function (event) {
   const limb = limbKeys[event.key];
   if (limb === undefined) {
     return; // not one of our keys
+  }
+  if (gameKeysAreOff()) {
+    return; // the menu is open (see part 20)
   }
   if (event.repeat) {
     return; // holding the key down sends it again and again, so ignore the extras
@@ -876,6 +897,9 @@ document.addEventListener("keydown", function (event) {
   if (event.key !== "r" && event.key !== "R") {
     return; // not the rest key
   }
+  if (gameKeysAreOff()) {
+    return; // the menu is open (see part 20)
+  }
   if (event.repeat) {
     return; // ignore the extra presses from holding the key down
   }
@@ -954,6 +978,9 @@ resetPlayerButton.addEventListener("click", function () {
 document.addEventListener("keydown", function (event) {
   if (event.key !== "x" && event.key !== "X") {
     return;
+  }
+  if (gameKeysAreOff()) {
+    return; // the menu is open (see part 20)
   }
   if (event.repeat) {
     return; // ignore the extra presses from holding the key down
@@ -1148,6 +1175,9 @@ document.addEventListener("keydown", function (event) {
   if (event.key !== "t" && event.key !== "T") {
     return;
   }
+  if (gameKeysAreOff()) {
+    return; // the menu is open (see part 20)
+  }
   if (event.repeat) {
     return; // ignore the extra presses from holding the key down
   }
@@ -1192,12 +1222,7 @@ function finishClimb() {
 
 // Climb again: hide the screen and start over from the ground.
 climbAgainButton.addEventListener("click", function () {
-  finishScreen.style.display = "none"; // hide the screen
-  isFinished = false;
-  checkpoint = null;
-  updateGhost();
-  resetPressedSinceMove = false;
-  restartFrom(route.startPositions);
+  resetClimb(); // hides the screen and starts over (see part 20)
   statusText.textContent = "Choose a limb to move.";
 });
 
@@ -1220,7 +1245,96 @@ function followClimber(seconds) {
   controls.update();
 }
 
-// 20. The animation loop: redraw the scene again and again (about 60 times a second),
+// 20. The menu: the first screen you see. It lists the routes,
+//     and Start Climb loads one. Menu (M) and Back to menu bring it back.
+const menuScreen = document.getElementById("menu-screen");
+const routeList = document.getElementById("route-list");
+const menuButton = document.getElementById("menu-button");
+const backToMenuButton = document.getElementById("back-to-menu");
+let isInMenu = true; // the page starts on the menu
+
+// Should the game's keys (1-4, R, X, T, M) do nothing right now?
+function gameKeysAreOff() {
+  return isInMenu;
+}
+
+// Make one card for each route: its name, its grade, and a Start Climb button.
+function showRouteCards() {
+  routeList.innerHTML = ""; // clear out any old cards
+
+  for (const oneRoute of allRoutes) {
+    const card = document.createElement("div");
+    card.className = "route-card";
+
+    const name = document.createElement("h3");
+    name.textContent = oneRoute.name;
+
+    const grade = document.createElement("p");
+    grade.textContent = "Grade: " + oneRoute.grade;
+
+    const startButton = document.createElement("button");
+    startButton.textContent = "Start Climb";
+    startButton.addEventListener("click", function () {
+      startClimb(oneRoute);
+    });
+
+    card.appendChild(name);
+    card.appendChild(grade);
+    card.appendChild(startButton);
+    routeList.appendChild(card);
+  }
+}
+
+// Stop whatever the climb was doing and put the climber back at the start,
+// with no checkpoint and no finish screen.
+function resetClimb() {
+  finishScreen.style.display = "none";
+  isFinished = false;
+  checkpoint = null;
+  updateGhost();
+  resetPressedSinceMove = false;
+  restartFrom(route.startPositions);
+}
+
+// Start Climb: hide the menu and load the chosen route.
+function startClimb(chosenRoute) {
+  route = chosenRoute;
+  buildHolds();
+  resetClimb();
+  placeCameraInFront();
+  menuScreen.style.display = "none";
+  isInMenu = false;
+  statusText.textContent = route.name + " (" + route.grade + "). Choose a limb to move.";
+}
+
+// Back to the menu: end the climb and show the route list.
+function showMenu() {
+  document.exitPointerLock(); // the menu uses the real mouse
+  resetClimb();
+  menuScreen.style.display = "block";
+  isInMenu = true;
+}
+
+menuButton.addEventListener("click", showMenu);
+backToMenuButton.addEventListener("click", showMenu);
+
+// The M key opens the menu, like the Menu button.
+document.addEventListener("keydown", function (event) {
+  if (event.key !== "m" && event.key !== "M") {
+    return;
+  }
+  if (gameKeysAreOff()) {
+    return; // already in the menu
+  }
+  if (event.repeat) {
+    return;
+  }
+  showMenu();
+});
+
+showRouteCards();
+
+// 21. The animation loop: redraw the scene again and again (about 60 times a second),
 //     so the picture updates whenever something moves.
 //     Three.js gives "time": how many milliseconds since the page opened.
 let lastTime = null;
