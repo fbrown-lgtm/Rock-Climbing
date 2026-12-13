@@ -429,6 +429,30 @@ let cursorIsOn = false;
 let cursorX = 0;
 let cursorY = 0;
 
+// Turning the camera with our dot: hold the button on empty space and move the mouse.
+let isTurningCamera = false;
+const turnSpeed = 0.008;              // how much the camera turns per pixel of mouse movement
+const cameraSpot = new THREE.Spherical();  // the camera's place as "distance + two angles"
+const cameraOffset = new THREE.Vector3();  // the arrow from the climber to the camera
+
+// Turn the camera around the climber by however far the mouse moved.
+function turnCamera(moveX, moveY) {
+  // Where is the camera compared to the point it circles (the climber)?
+  cameraOffset.subVectors(camera.position, controls.target);
+  cameraSpot.setFromVector3(cameraOffset);
+
+  // theta = the angle around (left/right), phi = the angle from straight up (up/down).
+  cameraSpot.theta = cameraSpot.theta - moveX * turnSpeed;
+  cameraSpot.phi = cameraSpot.phi - moveY * turnSpeed;
+  // Don't go over the top, or under the floor (same limit as the controls).
+  cameraSpot.phi = keepBetween(cameraSpot.phi, 0.1, controls.maxPolarAngle);
+
+  // Put the camera back on its circle at the new angles, looking at the climber.
+  cameraOffset.setFromSpherical(cameraSpot);
+  camera.position.copy(controls.target).add(cameraOffset);
+  camera.lookAt(controls.target);
+}
+
 // Put our dot at cursorX, cursorY.
 function drawGameCursor() {
   gameCursor.style.left = cursorX + "px";
@@ -472,6 +496,7 @@ document.addEventListener("pointerlockchange", function () {
     statusText.textContent = "Game cursor on. Press Esc to get your mouse back.";
   } else {
     cursorIsOn = false;
+    isTurningCamera = false;
     gameCursor.style.display = "none";
     controls.enabled = true;
     // If a limb was being dragged, put it back on its hold.
@@ -658,7 +683,11 @@ renderer.domElement.addEventListener("pointerdown", function (event) {
   }
 
   if (isResting || isFalling || isFinished) {
-    return; // no moving while resting, falling, or finished (the camera can still turn)
+    // No moving limbs now, but our dot can still turn the camera.
+    if (cursorIsOn) {
+      isTurningCamera = true;
+    }
+    return;
   }
 
   // Holding a limb from a number key? This click lets go of it.
@@ -670,7 +699,12 @@ renderer.domElement.addEventListener("pointerdown", function (event) {
   aimLaser(event);
   const hits = raycaster.intersectObjects(markerList);
   if (hits.length === 0) {
-    return; // not on a cube, so the camera controls handle it
+    // Not on a cube. With our dot, this starts turning the camera.
+    // (Without it, the camera controls handle the drag.)
+    if (cursorIsOn) {
+      isTurningCamera = true;
+    }
+    return;
   }
 
   // Two cubes can sit on the same hold. If the limb you picked is one of
@@ -688,6 +722,12 @@ renderer.domElement.addEventListener("pointerdown", function (event) {
 
 // Mouse moving: if we're dragging a limb, move its cube and line with the mouse.
 renderer.domElement.addEventListener("pointermove", function (event) {
+  // Turning the camera? Then the dot stays still and the camera turns instead.
+  if (isTurningCamera) {
+    turnCamera(event.movementX, event.movementY);
+    return;
+  }
+
   // Move our dot by however far the mouse moved, but keep it inside the game area.
   if (cursorIsOn) {
     const box = renderer.domElement.getBoundingClientRect();
@@ -713,6 +753,7 @@ renderer.domElement.addEventListener("pointermove", function (event) {
 // Mouse let go: drop the limb, unless it was picked up with a number key
 // (that kind is dropped by the next click instead, in pointerdown).
 renderer.domElement.addEventListener("pointerup", function () {
+  isTurningCamera = false; // letting go always stops turning
   if (draggingLimb === null) {
     controls.enabled = true; // turn the camera controls back on (for scroll zoom)
     return;
