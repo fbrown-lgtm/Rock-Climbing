@@ -830,9 +830,9 @@ function rest() {
 
 restButton.addEventListener("click", rest);
 
-// The E key rests too (lowercase e, or E with Caps Lock on).
+// The R key rests too (lowercase r, or R with Caps Lock on).
 document.addEventListener("keydown", function (event) {
-  if (event.key !== "e" && event.key !== "E") {
+  if (event.key !== "r" && event.key !== "R") {
     return; // not the rest key
   }
   if (event.repeat) {
@@ -899,13 +899,25 @@ resetPlayerButton.addEventListener("click", function () {
 
   if (practiceMode && checkpoint !== null && resetPressedSinceMove === false) {
     resetPressedSinceMove = true;
-    fall("Letting go...", "Back to your checkpoint. Press Reset player again to start over.", checkpoint);
+    fall("Letting go...", "Back to your checkpoint. Press Reset player (X) again to start over.", checkpoint);
   } else {
     checkpoint = null;
     updateGhost();
     resetPressedSinceMove = false;
     fall("Letting go...", "Player reset.", route.startPositions);
   }
+});
+
+// The X key presses the Reset player button for you, so it runs the exact
+// same code (including the practice-mode double press).
+document.addEventListener("keydown", function (event) {
+  if (event.key !== "x" && event.key !== "X") {
+    return;
+  }
+  if (event.repeat) {
+    return; // ignore the extra presses from holding the key down
+  }
+  resetPlayerButton.click();
 });
 
 // 17. Falling. When stamina reaches 0 (or Reset player is pressed), the
@@ -1087,6 +1099,18 @@ saveCheckpointButton.addEventListener("click", function () {
   resetPressedSinceMove = false;
   updateGhost();
   statusText.textContent = "Checkpoint saved.";
+});
+
+// The T key presses the Save checkpoint button for you. A greyed-out
+// (disabled) button ignores click(), so T does nothing in normal mode.
+document.addEventListener("keydown", function (event) {
+  if (event.key !== "t" && event.key !== "T") {
+    return;
+  }
+  if (event.repeat) {
+    return; // ignore the extra presses from holding the key down
+  }
+  saveCheckpointButton.click();
 });
 
 // 19. Finishing the climb: either hand on the finish hold.
