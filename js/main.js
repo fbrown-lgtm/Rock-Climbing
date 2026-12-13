@@ -411,6 +411,17 @@ let isFinished = false;
 let moveCount = 0;
 let climbStartTime = null;
 
+// Practice mode totals: every move and the whole time since your first move,
+// even across falls and trips back to a checkpoint. They only go back to zero
+// when you really start over (see clearPracticeTotals below).
+let practiceMoves = 0;
+let practiceStartTime = null;
+
+function clearPracticeTotals() {
+  practiceMoves = 0;
+  practiceStartTime = null;
+}
+
 // How much stamina the timer takes each second right now:
 // 1 for the first 75 seconds, 2 for the next 75, then 3, and so on.
 // Math.floor rounds down, so 80 seconds / 75 = 1.06... becomes 1.
@@ -877,6 +888,10 @@ function dropLimb() {
     climber[draggingLimb] = hold.id;
     resetPressedSinceMove = false; // a move happened, so Reset counts from 1 again
     moveCount = moveCount + 1;
+    practiceMoves = practiceMoves + 1;
+    if (practiceStartTime === null) {
+      practiceStartTime = Date.now(); // the first move of the whole practice
+    }
     startStaminaTimer();
     recordHighPoint(); // a new high point? (part 20)
 
@@ -1076,6 +1091,12 @@ function restartFrom(holds) {
   moveCount = 0;
   climbStartTime = null;
 
+  // In normal mode every restart is a fresh start, so the practice totals go too.
+  // In practice mode they keep counting after a fall.
+  if (!practiceMode) {
+    clearPracticeTotals();
+  }
+
   updateHighlights(); // no limb is selected now, so this turns every highlight off
 }
 
@@ -1096,6 +1117,7 @@ resetPlayerButton.addEventListener("click", function () {
     checkpoint = null;
     updateGhost();
     resetPressedSinceMove = false;
+    clearPracticeTotals(); // back to the very start, so start counting again
     fall("Letting go...", "Player reset.", route.startPositions);
   }
 });
@@ -1338,6 +1360,9 @@ function finishClimb() {
 
   // Only normal-mode climbs count as real ascents.
   if (practiceMode) {
+    // Show the whole practice instead of just the last try.
+    const practiceSeconds = Math.round((Date.now() - practiceStartTime) / 1000);
+    finishStats.textContent = "Total practice time: " + practiceSeconds + " seconds | Total moves: " + practiceMoves + " | Stamina left: " + stamina;
     finishNote.textContent = "Practice climb (doesn't count as an ascent)";
   } else {
     recordAscent(seconds); // save it in the account (part 20)
@@ -1763,6 +1788,7 @@ function resetClimb() {
   checkpoint = null;
   updateGhost();
   resetPressedSinceMove = false;
+  clearPracticeTotals(); // Climb again or Menu: a brand new climb
   restartFrom(route.startPositions);
 }
 
