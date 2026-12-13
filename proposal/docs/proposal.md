@@ -2,23 +2,23 @@
 
 ## Finished product
 
-**Summit Sequence** is a small single-player 3D rock-climbing game for players who enjoy planning careful moves. A player opens the menu, searches or filters a short list of climbs by difficulty, liked status, or completed ascents, and selects a route. On the climbing screen, the player sees a 3D climbing wall and can rotate the camera, chooses one of four limbs, and moves that limb to a reachable hold. Stamina decreases over time and when the player moves a limb. The player can try to rest at a valid rest position to recover stamina, then continue toward the top. Reaching the finish hold records an ascent and returns the player to the menu. An account screen shows the number of climbs completed at each difficulty, total ascents, liked routes, and other statistics. The first version will include three small 3D routes graded 5.6, 5.9, and 5.12; camera rotation; menu filters; individual-limb movement; stamina and rests; ascent recording; and saved account data. Detailed character animation, large outdoor environments, sound, achievements, community-built levels, and leaderboards can wait until the core game works.
+**Summit Sequence** is a small single-player 3D rock-climbing game for players who enjoy planning careful moves. A player opens the menu, searches or filters a short list of climbs by difficulty, liked status, or completed ascents, and selects a route. On the climbing screen, the player sees a 3D climbing wall and can rotate the camera, chooses one of four limbs, and moves that limb to a reachable hold. Stamina decreases over time and when the player moves a limb. The player can try to rest at a valid rest position to recover stamina, then continue toward the top. Reaching the finish hold records an ascent and shows a finish screen with a button back to the menu. An account screen shows the number of climbs completed at each difficulty, total ascents, liked routes, and other statistics. The first version will include three small 3D routes graded 5.6, 5.9, and 5.12; camera rotation; menu filters; individual-limb movement; stamina and rests; ascent recording; and saved account data. Detailed character animation, large outdoor environments, sound, achievements, community-built levels, and leaderboards can wait until the core game works.
 
 ## Core rule and saved progress
 
-The main challenge is choosing a safe sequence of moves before stamina runs out. A limb may move only to a usable hold that is within its allowed reach. The climber starts with 100 stamina and loses 1 stamina point every second, plus a small amount for each valid limb move. At a valid rest position, the player can choose to rest and recover a fixed 10 stamina over 3 seconds, without exceeding 100. When stamina reaches zero, the climber falls. In normal mode, the player restarts from the ground; in practice mode, the player restarts from the most recent checkpoint. The climb is complete when either hand reaches the finish hold.
+The main challenge is choosing a safe sequence of moves before stamina runs out. A limb may move only to a usable hold that is within its allowed reach. The climber starts with 200 stamina and loses 1 stamina point every second, plus a small amount for each valid limb move (more for long moves and for harder holds like crimps and slopers). At a valid rest position, the player can choose to rest and recover a fixed 10 stamina over 3 seconds (1 point every 0.3 seconds), without exceeding 200; stamina does not drain while resting. When stamina reaches zero, the climber falls. In normal mode, the player restarts from the ground; in practice mode, the player restarts from the most recent checkpoint. The climb is complete when either hand reaches the finish hold.
 
-The game will save the player's liked routes, completed routes, total ascents, ascents by difficulty, and high point for each completed route. This information will be restored when the game closes and reopens.
+The game will save the player's liked routes, completed routes, total ascents, ascents by difficulty, high point and fastest time for each route, total falls, and time climbed. Only normal-mode climbs count; practice mode does not change any statistics. This information will be restored when the game closes and reopens.
 
 ## Three core user journeys
 
 ### W1 Choose a climb
 
-The player opens the menu, selects the "5.12" difficulty filter, and sees only 5.12 routes. They choose a route and press **Start Climb**. The climbing screen loads the selected route with the climber at the starting holds and stamina at 100.
+The player opens the menu, selects the "5.12" difficulty filter, and sees only 5.12 routes. They choose a route and press **Start Climb**. The climbing screen loads the selected route with the climber at the starting holds and stamina at 200.
 
 ### W2 Complete a climb by managing stamina
 
-The player starts the 5.12 route, selects a limb, and moves it to a reachable hold. They repeat this to make progress, use the rests to regain stamina, and move a hand to the finish hold. The game displays a completion result, records the ascent, and returns the player to the route menu.
+The player starts the 5.12 route, selects a limb, and moves it to a reachable hold. They repeat this to make progress, use the rests to regain stamina, and move a hand to the finish hold. The game displays a completion result, records the ascent, and the player can return to the route menu.
 
 ### W3 Review account progress
 
@@ -28,10 +28,10 @@ After completing a 5.12 climb, the player opens **Account** from the menu. The s
 
 | Check | Starting state | Exact actions | Pass result |
 |---|---|---|---|
-| W1 Filter and start a route | New account with three routes: one 5.6, one 5.9, and one 5.12 | Select the 5.9 filter, choose the visible route, and press Start Climb | Only the 5.9 route is listed; its climbing screen opens with the correct title, starting limb positions, and 100 stamina. |
-| W2 Climb, rest, and finish | New account on the 5.6 route | Make the planned valid moves to a rest position, wait 3 seconds, confirm stamina increases by 10, then move a hand to the finish hold | Each valid move updates the limb position and stamina; the rest increases stamina by exactly 10 without going above 100; the finish screen records one successful ascent. |
+| W1 Filter and start a route | New account with three routes: one 5.6, one 5.9, and one 5.12 | Select the 5.9 filter, choose the visible route, and press Start Climb | Only the 5.9 route is listed; its climbing screen opens with the correct title, starting limb positions, and 200 stamina. |
+| W2 Climb, rest, and finish | New account on the 5.6 route | Make the planned valid moves until a hand is on the rest position, press Rest (R), wait 3 seconds, confirm stamina increases by 10, then move a hand to the finish hold | Each valid move updates the limb position and stamina; the rest increases stamina by exactly 10 without going above 200; the finish screen records one successful ascent. |
 | W3 Like and review a route | New account with one selected 5.6 route | Press Like, complete the route, return to the menu, and open Account | The route is marked liked; Account reports one 5.6 ascent, and one total ascent. |
-| W4 Reject a disallowed move | A climb in progress with a limb on a valid hold and a saved account containing one liked route | Select that limb and click a hold outside its reach or not on a hold| The game explains that the hold is out of reach or not useable. Limb positions, likes, and saved statistics remain unchanged. |
+| W4 Reject a disallowed move | A climb in progress with a limb on a valid hold and a saved account containing one liked route | Drag that limb (or pick it up with its number key) to a hold outside its reach, or to empty wall | The game explains the problem ("Too far to reach." or "No hold there.") and the limb slides back. Limb positions, likes, and saved statistics remain unchanged. |
 | W5 Restore progress | Account with one liked 5.6 route and one recorded 5.6 ascent | Close the game tab, reopen the local game, and open Account and the route menu | The liked route, ascent totals, difficulty totals, and completed-route marker are still accerate. |
 
 ## Technology comparison and choice
@@ -41,7 +41,7 @@ After completing a 5.12 climb, the player opens **Account** from the menu. The s
 | HTML, CSS, JavaScript, and Three.js | Render one 3D wall with clickable hold spheres and move a colored limb marker after a click | Selecting the correct 3D hold and setting up the Three.js module | Use a simplified fixed camera and large, spaced holds while keeping the same movement rules |
 | Godot with GDScript | Create a 3D scene with clickable holds, a movable camera, and a stamina label | Game-engine installation or project-export issues on the Mac | Build the same first route as a browser game with Three.js |
 
-I will use **Codex** as the AI coding assistant and build the game with **HTML, CSS, JavaScript, and Three.js**. It runs locally in a browser on a Mac, needs no account or paid service, and can store small saved data using `localStorage`. Before building the full game, I will make a small page that renders one 3D wall, lets the camera rotate, lets one limb move between two holds, and changes a displayed stamina number. The riskiest part is selecting the intended 3D hold and keeping the saved statistics in sync; the fallback is a fixed camera with larger, more widely spaced holds. I will demo the app by opening the local `index.html` file in a browser.
+I will use **Codex** as the AI coding assistant and build the game with **HTML, CSS, JavaScript, and Three.js**. It runs locally in a browser on a Mac, needs no account or paid service, and can store small saved data using `localStorage`. Before building the full game, I will make a small page that renders one 3D wall, lets the camera rotate, lets one limb move between two holds, and changes a displayed stamina number. The riskiest part is selecting the intended 3D hold and keeping the saved statistics in sync; the fallback is a fixed camera with larger, more widely spaced holds. I will demo the app by opening `index.html` with the VS Code Live Server extension (the game uses JavaScript modules, so double-clicking the file does not work).
 
 ## Build plan
 

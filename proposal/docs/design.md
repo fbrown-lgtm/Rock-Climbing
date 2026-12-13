@@ -8,23 +8,24 @@ Summit Sequence is a small 3D browser game about planning individual hand and fo
 
 The menu lists the available routes. Each route card shows a name, difficulty, completion state, liked state, and ascent count. The player can type a route name or filter by difficulty, liked routes, or completed ascents. Choosing **Start Climb** opens the climbing screen.
 
-The climbing screen shows a 3D wall, route holds, the finish hold, four colored limb markers, the selected limb, camera controls, and the stamina bar. The player selects a limb with one of four buttons, then clicks a reachable hold with the mouse. The player can drag to rotate the camera around the wall and use a reset-camera button. When a limb is selected, reachable holds are highlighted. A short status message explains every rejected move, rest, fall, and completed climb.
+The climbing screen shows a 3D wall, route holds, the finish hold, four colored limb markers, the selected limb, camera controls, and the stamina bar. The game fills the whole browser window, with the stamina bar, status message, and buttons floating on top. The player moves a limb by dragging its colored cube onto a hold, or by pressing its number key (1 right hand, 2 left hand, 3 right foot, 4 left foot), which picks the limb up until the next click. Clicking the game turns on the game's own cursor (a dot); Esc gives the normal mouse back. Dragging on empty space rotates the camera around the climber, the scroll wheel zooms, and there is a reset-camera button. Other keys: R rest, X reset player, T save checkpoint, M menu, F fullscreen. When a limb is selected, reachable holds are highlighted. A short status message explains every rejected move, rest, fall, and completed climb.
 
 The Account screen summarizes total ascents, ascents at 5.6, 5.9, and 5.12, liked routes, completed routes, high points, total falls, time climbed, and fastest completion time.
 
 ## Movement and stamina rules
 
-Each route describes the 3D coordinates and kind of every hold. The climber stores one hold ID for each limb: left hand, right hand, left foot, and right foot. When the player selects a limb and clicks a hold, the game checks these rules in order:
+Each route describes the coordinates, kind (start, normal, rest, finish), and type (jug, pocket, sloper, crimp) of every hold. The climber stores one hold ID for each limb: left hand, right hand, left foot, and right foot. When the player drops a limb on the wall, the game checks these rules in order:
 
-1. The clicked hold belongs to the active route.
-2. The hold is within that limb's allowed reach from its current hold.
-3. The move has enough remaining stamina.
-4. If every check passes, the limb moves and the game subtracts 5 stamina for a normal move or 8 for a longer move. The game also subtracts 1 stamina every second.
-5. At a valid rest position, the player can choose to rest. After 3 seconds, the game restores exactly 10 stamina, capped at 100.
-6. If stamina reaches zero, the climber falls. Normal mode restarts the route from the ground; practice mode restarts from the latest checkpoint.
-7. If either hand is on the finish hold, the route is complete and the result is saved.
+1. There is a hold within 0.3 units of where the limb was dropped (otherwise "No hold there.").
+2. The hold is within 1.2 units of where the climber's body (the middle of the four limbs) would be after the move (otherwise "Too far to reach."). Two limbs may share a hold.
+3. After the move, neither foot is above both the hand-to-hand line and a flat line at the lower hand's height (otherwise "Feet can't go above your hands.").
+4. The move has enough remaining stamina.
+5. If every check passes, the limb moves and the game subtracts 5 stamina for a normal move or 8 for a long move (the limb travels more than 1.1 units), plus 1 for a pocket, 2 for a sloper, or 3 for a crimp. The game also subtracts 1 stamina every second, starting with the first move.
+6. When either hand is on the rest hold (hidden among the normal holds), the player can rest. Over 3 seconds the game restores exactly 10 stamina, 1 point every 0.3 seconds, capped at 200, and stamina does not drain during the rest.
+7. If stamina reaches zero, the climber falls to the mat. Normal mode restarts the route from the ground; practice mode restarts from the latest checkpoint with full stamina.
+8. If either hand is on the finish hold, the route is complete and the result is saved (normal mode only).
 
-For the first version, reach is calculated from the straight-line distance between the old and new 3D hold coordinates. A normal move is within 1.1 wall units; a longer move is over 1.1 and up to 1.5 wall units. This creates a clear, testable rule and avoids needing physics or full-body animation before the core game is reliable.
+Reach is calculated from straight-line distances on the wall: the reach limit uses the distance from the new hold to the body's position after the move, and a move is "long" when the limb travels more than 1.1 units. This creates a clear, testable rule and avoids needing physics or full-body animation before the core game is reliable.
 
 ## Main parts and their responsibilities
 
@@ -41,27 +42,32 @@ The built-in route definitions can be plain JavaScript objects because they are 
 
 ```json
 {
-  "likedRouteIds": ["granite-start"],
+  "likedRouteIds": ["warm-up-wall"],
   "completedRoutes": {
-    "granite-start": {
+    "warm-up-wall": {
       "ascents": 1,
-      "bestStaminaRemaining": 32
+      "fastestTime": 54
     }
+  },
+  "highPoints": {
+    "warm-up-wall": 9.5
   },
   "totalAscents": 1,
   "ascentsByDifficulty": {
     "5.6": 1,
     "5.9": 0,
     "5.12": 0
-  }
+  },
+  "totalFalls": 0,
+  "timeClimbed": 120
 }
 ```
 
-The game will read this object when it starts. If the key is missing or malformed, it will use a new empty account instead of crashing. It will write the updated object after a route is liked or successfully completed.
+The game will read this object when it starts. If the key is missing or malformed, it will use a new empty account instead of crashing. It will write the updated object after a route is liked, a normal-mode climb reaches a new high point, falls, or finishes, and once a second while climbing (to count time climbed).
 
 ## Error handling
 
-An invalid hold click must not change limb positions, stamina, or saved data. The game will show a brief message such as "That hold is out of reach." If saved data cannot be read, the game will show a message that a fresh local account was started; the built-in routes will still remain playable.
+An invalid hold click must not change limb positions, stamina, or saved data. The game will show a brief message such as "Too far to reach." and slide the limb back to its old hold. If saved data cannot be read, the game will show a message that a fresh local account was started; the built-in routes will still remain playable.
 
 ## First prototype boundary
 

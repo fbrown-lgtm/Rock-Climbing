@@ -157,6 +157,7 @@ function buildHolds() {
     const holdMesh = new THREE.Mesh(holdShape, holdMaterial);
     holdMesh.position.set(hold.x, hold.y, 0.15);
     holdMesh.userData.holdId = hold.id; // remember which hold this ball is
+    holdMesh.userData.normalColor = holdMaterial.color.clone(); // its color when not highlighted
     scene.add(holdMesh);
     holdMeshes.push(holdMesh);
   }
@@ -323,6 +324,7 @@ function selectLimb(limb) {
   }
 
   statusText.textContent = "Selected: " + limbLabels[limb];
+  updateHighlights(); // light up the holds this limb can reach (part 14)
 }
 
 // Tell each button to call selectLimb with its own limb when clicked.
@@ -694,6 +696,29 @@ function feetAreLowEnough(limbHolds) {
   return true;
 }
 
+// Light up every hold the selected limb could move to right now.
+// Holds in reach get a little lighter: their color mixed 35% of the way to white.
+// With no limb selected, every hold goes back to its normal color.
+const white = new THREE.Color("white");
+
+function updateHighlights() {
+  for (const holdMesh of holdMeshes) {
+    const hold = findHold(holdMesh.userData.holdId);
+    let inReach = false;
+
+    if (selectedLimb !== null && hold.id !== climber[selectedLimb]) {
+      // The same checks as a real move (stamina doesn't matter here).
+      inReach = canReach(selectedLimb, hold) && feetAreLowEnough(makePretendClimber(selectedLimb, hold));
+    }
+
+    // copy() puts the normal color back. lerp() then mixes it toward white.
+    holdMesh.material.color.copy(holdMesh.userData.normalColor);
+    if (inReach) {
+      holdMesh.material.color.lerp(white, 0.35);
+    }
+  }
+}
+
 // A number key was pressed: jump our dot onto that limb's cube and pick it up.
 function pickUpWithKey(limb) {
   // Same key again: put the limb back on its hold.
@@ -876,6 +901,7 @@ function dropLimb() {
   // Redraw the climber from its data. If the limb didn't move to a new hold,
   // this puts the cube back on its old hold.
   updateClimber();
+  updateHighlights(); // the climber may have moved, so what's in reach changed
 
   draggingLimb = null;
   pickedUpWithKey = false;
@@ -997,6 +1023,8 @@ function restartFrom(holds) {
   // A fresh count of moves and time.
   moveCount = 0;
   climbStartTime = null;
+
+  updateHighlights(); // no limb is selected now, so this turns every highlight off
 }
 
 // The Reset player button makes the climber let go and fall first (part 17).
