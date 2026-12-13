@@ -762,6 +762,22 @@ function rest() {
 
 restButton.addEventListener("click", rest);
 
+// The E key rests too (lowercase e, or E with Caps Lock on).
+document.addEventListener("keydown", function (event) {
+  if (event.key !== "e" && event.key !== "E") {
+    return; // not the rest key
+  }
+  if (event.repeat) {
+    return; // ignore the extra presses from holding the key down
+  }
+  if (draggingLimb !== null) {
+    // A limb in the air isn't holding on, so no resting yet.
+    statusText.textContent = "Let go of the limb first.";
+    return;
+  }
+  rest();
+});
+
 // 16. Restarting: put the climber on a set of holds (the start holds,
 //     or a checkpoint) with full stamina.
 function restartFrom(holds) {
