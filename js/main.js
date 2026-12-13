@@ -277,12 +277,49 @@ for (const limb of limbNames) {
   limbJoints[limb] = joint;
 }
 
+// The body leans (flat on the wall) so its top points at the middle of the
+// two hands and its bottom at the middle of the two feet. It never leans
+// more than this. This is only how it looks: the reach rules still measure
+// from the shoulders and hips as if the body stood straight up.
+const maxBodyLean = 80 * Math.PI / 180; // 80 degrees, in radians
+
+// Work out how much the body leans, given the four limb spots.
+function bodyLeanFor(spots) {
+  const handsX = (spots.leftHand.x + spots.rightHand.x) / 2;
+  const handsY = (spots.leftHand.y + spots.rightHand.y) / 2;
+  const feetX = (spots.leftFoot.x + spots.rightFoot.x) / 2;
+  const feetY = (spots.leftFoot.y + spots.rightFoot.y) / 2;
+  // The angle of the feet-to-hands line, measured from straight up.
+  // Leaning left is a positive angle, leaning right is negative.
+  const lean = Math.atan2(-(handsX - feetX), handsY - feetY);
+  return Math.max(-maxBodyLean, Math.min(maxBodyLean, lean));
+}
+
+// Where a shoulder or hip is when the body leans. Straight up, it's
+// limbJoinHeight above (or below) the middle. Leaning turns that spot
+// around the middle of the body.
+function joinSpot(middle, lean, limb) {
+  const spot = middle.clone();
+  spot.x = spot.x - Math.sin(lean) * limbJoinHeight[limb];
+  spot.y = spot.y + Math.cos(lean) * limbJoinHeight[limb];
+  return spot;
+}
+
 // Redraw one limb so it goes from the body, through its elbow or knee,
 // to that limb's cube.
 function redrawLine(limb) {
-  // Start at the shoulder or hip, not the middle of the body.
-  const start = body.position.clone();
-  start.y = start.y + limbJoinHeight[limb];
+  // Lean the body toward the cubes (the head leans too, since it's
+  // stuck to the body).
+  const lean = bodyLeanFor({
+    leftHand: limbMarkers.leftHand.position,
+    rightHand: limbMarkers.rightHand.position,
+    leftFoot: limbMarkers.leftFoot.position,
+    rightFoot: limbMarkers.rightFoot.position
+  });
+  body.rotation.z = lean;
+
+  // Start at the (leaning) shoulder or hip, not the middle of the body.
+  const start = joinSpot(body.position, lean, limb);
   const end = limbMarkers[limb].position;
   start.z = end.z; // the limb lies flat at the cubes' depth, just in front of the body
   const joint = limbJoints[limb];
@@ -1494,14 +1531,20 @@ function updateGhost() {
 
   const bodySpot = findBodySpot(checkpoint);
   ghostBody.position.set(bodySpot.x, bodySpot.y, 0.5);
+  const ghostLean = bodyLeanFor({
+    leftHand: findHold(checkpoint.leftHand),
+    rightHand: findHold(checkpoint.rightHand),
+    leftFoot: findHold(checkpoint.leftFoot),
+    rightFoot: findHold(checkpoint.rightFoot)
+  });
+  ghostBody.rotation.z = ghostLean; // the ghost leans like the climber did
 
   for (const limb of limbNames) {
     const hold = findHold(checkpoint[limb]);
     ghostMarkers[limb].position.set(hold.x, hold.y, 0.35);
 
     const line = ghostLines[limb];
-    const start = ghostBody.position.clone();
-    start.y = start.y + limbJoinHeight[limb]; // from the shoulder or hip
+    const start = joinSpot(ghostBody.position, ghostLean, limb); // from the shoulder or hip
     line.geometry.setFromPoints([start, ghostMarkers[limb].position]);
     line.geometry.computeBoundingSphere();
   }
