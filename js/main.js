@@ -316,17 +316,66 @@ function redrawLine(limb) {
   line.geometry.computeBoundingSphere(); // tells Three.js where the line is now
 }
 
-// Give this function a set of limb holds (like climber), and it gives back
-// where the body would be: the middle point (the average) of the four limbs.
-function findBodySpot(limbHolds) {
-  let totalX = 0;
-  let totalY = 0;
+// Nudge a body spot until every limb can reach it.
+// limbSpots is a list like [{ limb: "leftHand", x: 1, y: 2 }, ...].
+// Each limb can reach the body if the body is inside a circle: centered on
+// the limb's hold (moved by its join height, because limbs join at the
+// shoulders and hips) with the limb's length as the radius.
+// If the body is outside a circle, we pull it straight back to the edge.
+// Fixing one circle can break another, so we go round them all 30 times.
+// Changes bodySpot. Gives back true if every limb reaches, false if not.
+function fitBodyInReach(bodySpot, limbSpots) {
+  for (let round = 0; round < 30; round = round + 1) {
+    for (const spot of limbSpots) {
+      const centerX = spot.x;
+      const centerY = spot.y - limbJoinHeight[spot.limb];
+      const radius = maxLimbStretch[spot.limb];
+      const dx = bodySpot.x - centerX;
+      const dy = bodySpot.y - centerY;
+      const distance = Math.sqrt(dx * dx + dy * dy);
+      if (distance > radius) {
+        bodySpot.x = centerX + dx / distance * radius;
+        bodySpot.y = centerY + dy / distance * radius;
+      }
+    }
+  }
+
+  // Check: is every limb in reach now? (0.001 of wiggle room for rounding.)
+  for (const spot of limbSpots) {
+    const dx = spot.x - bodySpot.x;
+    const dy = spot.y - (bodySpot.y + limbJoinHeight[spot.limb]);
+    if (Math.sqrt(dx * dx + dy * dy) > maxLimbStretch[spot.limb] + 0.001) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Turn a set of limb holds (like climber) into a list of limb spots.
+function limbSpotsFor(limbHolds) {
+  const limbSpots = [];
   for (const limb of limbNames) {
     const hold = findHold(limbHolds[limb]);
-    totalX = totalX + hold.x;
-    totalY = totalY + hold.y;
+    limbSpots.push({ limb: limb, x: hold.x, y: hold.y });
   }
-  return { x: totalX / 4, y: totalY / 4 };
+  return limbSpots;
+}
+
+// Give this function a set of limb holds (like climber), and it gives back
+// where the body would be. It starts at the middle point (the average) of the
+// four limbs. If a limb can't reach from there, the body pushes off toward it
+// (fitBodyInReach) until it can, or until another limb runs out of length.
+function findBodySpot(limbHolds) {
+  const limbSpots = limbSpotsFor(limbHolds);
+  let totalX = 0;
+  let totalY = 0;
+  for (const spot of limbSpots) {
+    totalX = totalX + spot.x;
+    totalY = totalY + spot.y;
+  }
+  const bodySpot = { x: totalX / 4, y: totalY / 4 };
+  fitBodyInReach(bodySpot, limbSpots);
+  return bodySpot;
 }
 
 // Move the body, cubes, and lines so they match the climber's data.
@@ -745,22 +794,20 @@ function makePretendClimber(limb, hold) {
   return pretendClimber;
 }
 
-// The reach rule: no limb can ever be more than its maxLimbStretch (arms 1.1,
-// legs 1.2) from where it joins the body (its shoulder or hip).
-// When the body moves toward one limb, it moves away from the other three,
-// so this checks all four limbs for a set of limb holds (like climber).
-// While dragging, stretchToward (part 14) already keeps the cube inside this
-// limit, so this check only matters for a hold just past the edge.
+// The reach rule: a set of limb holds is OK if there's a spot for the body
+// where every limb is within its maxLimbStretch (arms 1.1, legs 1.2) of its
+// shoulder or hip. findBodySpot looks for that spot.
+// While dragging, stretchToward (part 14) already keeps the cube in reach,
+// so this check only matters for a hold just past the edge.
 // (maxLimbStretch is with the other climber sizes in part 9.)
-
 function limbsNotOverstretched(limbHolds) {
   const bodySpot = findBodySpot(limbHolds);
   for (const limb of limbNames) {
     const hold = findHold(limbHolds[limb]);
     const dx = hold.x - bodySpot.x;
     const dy = hold.y - (bodySpot.y + limbJoinHeight[limb]); // from the shoulder or hip
-    if (Math.sqrt(dx * dx + dy * dy) > maxLimbStretch[limb]) {
-      return false; // this limb would be stretched too far
+    if (Math.sqrt(dx * dx + dy * dy) > maxLimbStretch[limb] + 0.001) {
+      return false; // no spot for the body works: some limb is stretched too far
     }
   }
   return true;
@@ -925,63 +972,50 @@ renderer.domElement.addEventListener("pointermove", function (event) {
 });
 
 // While a limb is dragged, the body moves to where it would be if that limb
-// were on the cube: the middle of the other three holds and the cube.
-// The cube has to stay where EVERY limb is within its maxLimbStretch
-// of that stretched body, including the three limbs that aren't moving.
-//
-// The math: the body is (the other three + the cube) / 4. Working that out,
-// each limb's limit turns into a circle the cube has to stay inside:
-//   - the dragged limb: within maxLimbStretch x 4/3 of the middle of the other three holds
-//   - each other limb:  within maxLimbStretch x 4 of (4 x that limb's hold - the other three added up)
-// If the cube is outside a circle, we pull it straight back to the edge.
-// Pulling it into one circle can push it out of another, so we go round
-// all the circles a few times. That lands it inside all of them.
+// were on the cube. If the cube is far away, the body pushes off toward it,
+// so the other limbs straighten (a leg can go fully straight at 1.2).
+// When the other limbs can't give any more, the cube stops: it can't go
+// past its own length from the body.
 // (spot is changed here, so the caller's cube spot gets pulled back too.)
 // Gives back true if the cube had to be pulled back, false if not.
 function stretchToward(limb, spot) {
-  // Add up the other three limbs' holds.
-  let othersX = 0;
-  let othersY = 0;
+  // The other three limbs, on their holds.
+  const otherSpots = [];
   for (const name of limbNames) {
     if (name !== limb) {
       const hold = findHold(climber[name]);
-      othersX = othersX + hold.x;
-      othersY = othersY + hold.y;
+      otherSpots.push({ limb: name, x: hold.x, y: hold.y });
     }
   }
+  const cubeSpot = { limb: limb, x: spot.x, y: spot.y };
 
-  // Make the list of circles: { x, y, radius }.
-  const circles = [];
-  // Each limb is measured from its shoulder or hip, which moves the
-  // circle up or down by its join height (see limbJoinHeight).
-  const ownJoin = limbJoinHeight[limb];
-  circles.push({ x: othersX / 3, y: (othersY + 4 * ownJoin) / 3, radius: maxLimbStretch[limb] * 4 / 3 });
-  for (const name of limbNames) {
-    if (name !== limb) {
-      const hold = findHold(climber[name]);
-      const join = limbJoinHeight[name];
-      circles.push({ x: 4 * hold.x - othersX, y: 4 * hold.y - othersY - 4 * join, radius: maxLimbStretch[name] * 4 });
-    }
-  }
+  // Start the body at the average of all four, then push it toward
+  // the cube while keeping the other three in reach. The other three come
+  // last in the list, so they always win: the body never leaves them.
+  const bodySpot = {
+    x: (otherSpots[0].x + otherSpots[1].x + otherSpots[2].x + spot.x) / 4,
+    y: (otherSpots[0].y + otherSpots[1].y + otherSpots[2].y + spot.y) / 4
+  };
+  fitBodyInReach(bodySpot, [cubeSpot].concat(otherSpots));
+  // If the cube is really far, that can't fit everything. One more fit with
+  // just the other three makes sure the body still reaches all of them.
+  fitBodyInReach(bodySpot, otherSpots);
 
-  // Pull the cube inside every circle. 10 rounds is plenty.
+  // Is the cube still too far from its shoulder or hip? Pull it back to full length.
+  const reach = maxLimbStretch[limb];
+  const joinX = bodySpot.x;
+  const joinY = bodySpot.y + limbJoinHeight[limb];
+  const dx = spot.x - joinX;
+  const dy = spot.y - joinY;
+  const distance = Math.sqrt(dx * dx + dy * dy);
   let pulledBack = false;
-  for (let round = 0; round < 10; round = round + 1) {
-    for (const circle of circles) {
-      const dx = spot.x - circle.x;
-      const dy = spot.y - circle.y;
-      const distance = Math.sqrt(dx * dx + dy * dy);
-      if (distance > circle.radius) {
-        // Too far: move it back along the same direction to the edge of the circle.
-        spot.x = circle.x + dx / distance * circle.radius;
-        spot.y = circle.y + dy / distance * circle.radius;
-        pulledBack = true;
-      }
-    }
+  if (distance > reach) {
+    spot.x = joinX + dx / distance * reach;
+    spot.y = joinY + dy / distance * reach;
+    pulledBack = true;
   }
 
-  // The stretched body: the average of the other three and the cube.
-  body.position.set((othersX + spot.x) / 4, (othersY + spot.y) / 4, 0.5);
+  body.position.set(bodySpot.x, bodySpot.y, 0.5);
   return pulledBack;
 }
 
