@@ -652,44 +652,21 @@ function canReach(limb, hold) {
   return distance <= maxReach;
 }
 
-// The feet rule: a foot can't be above BOTH of these lines:
-//   1. the line between the two hands
-//   2. a flat line at the lower hand's height
-// Being exactly on a line is OK. So the highest a foot can go is
-// whichever line is higher at the foot's left/right position (x).
-function highestFootSpot(footX, handA, handB) {
-  // Line 2: the flat line at the lower hand's height.
-  const lowerHandY = Math.min(handA.y, handB.y);
-
-  // If the hands are straight above each other, line 1 goes straight up
-  // and down, so only line 2 matters.
-  if (handA.x === handB.x) {
-    return lowerHandY;
-  }
-
-  // Line 1: how high the hand-to-hand line is at the foot's x.
-  const slope = (handB.y - handA.y) / (handB.x - handA.x);
-  const handLineY = handA.y + slope * (footX - handA.x);
-
-  // The foot can go up to whichever line is higher.
-  if (handLineY > lowerHandY) {
-    return handLineY;
-  } else {
-    return lowerHandY;
-  }
-}
-
+// The feet rule: no foot can be higher than the higher hand.
+// A foot at exactly the same height as the higher hand is OK.
 // Are both feet low enough for these limb holds? Returns true or false.
 function feetAreLowEnough(limbHolds) {
   const leftHandHold = findHold(limbHolds.leftHand);
   const rightHandHold = findHold(limbHolds.rightHand);
   const feet = [findHold(limbHolds.leftFoot), findHold(limbHolds.rightFoot)];
 
+  // Math.max gives back the bigger of the two numbers: the higher hand's height.
+  const higherHandY = Math.max(leftHandHold.y, rightHandHold.y);
+
   for (const foot of feet) {
-    const limit = highestFootSpot(foot.x, leftHandHold, rightHandHold);
     // 0.001 of wiggle room, because computers can make tiny rounding errors
-    // (2.2 might come out as 2.2000000001), and "on the line" should be OK.
-    if (foot.y > limit + 0.001) {
+    // (2.2 might come out as 2.2000000001), and "the same height" should be OK.
+    if (foot.y > higherHandY + 0.001) {
       return false;
     }
   }

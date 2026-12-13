@@ -18,7 +18,7 @@ Each route describes the coordinates, kind (start, normal, rest, finish), and ty
 
 1. There is a hold within 0.3 units of where the limb was dropped (otherwise "No hold there.").
 2. The hold is within 1.2 units of where the climber's body (the middle of the four limbs) would be after the move (otherwise "Too far to reach."). Two limbs may share a hold.
-3. After the move, neither foot is above both the hand-to-hand line and a flat line at the lower hand's height (otherwise "Feet can't go above your hands.").
+3. After the move, neither foot is higher than the higher hand; the same height is OK (otherwise "Feet can't go above your hands.").
 4. The move has enough remaining stamina.
 5. If every check passes, the limb moves and the game subtracts 5 stamina for a normal move or 8 for a long move (the limb travels more than 1.1 units), plus 1 for a pocket, 2 for a sloper, or 3 for a crimp. The game also subtracts 1 stamina every second, starting with the first move.
 6. When either hand is on the rest hold (hidden among the normal holds), the player can rest. Over 3 seconds the game restores exactly 10 stamina, 1 point every 0.3 seconds, capped at 200, and stamina does not drain during the rest.
