@@ -185,6 +185,16 @@ updateClimber();
 // 10. Mouse controls: drag to orbit around the climber, scroll to zoom.
 //     controls.target is the point the camera circles around. It follows
 //     the climber's body (see followClimber in part 18).
+
+// While our game cursor is on (part 14), the camera controls can't handle a
+// click: the browser gives an error. This listener is added BEFORE the controls,
+// so it hears each click first and switches the controls off for that click.
+renderer.domElement.addEventListener("pointerdown", function () {
+  if (cursorIsOn) {
+    controls.enabled = false;
+  }
+});
+
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.maxPolarAngle = Math.PI / 2;  // stop at level with the floor, so the camera can't go under it
 controls.minDistance = 3;              // closest zoom
@@ -243,6 +253,34 @@ for (const limb of limbNames) {
     selectLimb(limb);
   });
 }
+
+// Number keys also pick a limb: 1 = right hand, 2 = left hand,
+// 3 = right foot, 4 = left foot. Any other key is ignored.
+const limbKeys = {
+  "1": "rightHand",
+  "2": "leftHand",
+  "3": "rightFoot",
+  "4": "leftFoot"
+};
+
+document.addEventListener("keydown", function (event) {
+  const limb = limbKeys[event.key];
+  if (limb === undefined) {
+    return; // not one of our keys
+  }
+  if (event.repeat) {
+    return; // holding the key down sends it again and again, so ignore the extras
+  }
+  if (isFalling || isFinished) {
+    return; // no choosing limbs while falling or on the finish screen
+  }
+  selectLimb(limb);
+
+  // With our game cursor on, the key also picks the limb up (see part 14).
+  if (cursorIsOn && isResting === false) {
+    pickUpWithKey(limb);
+  }
+});
 
 // 13. Stamina. The climber starts with full stamina and loses some
 //     every second and with every move.
@@ -348,12 +386,73 @@ const dragPoint = new THREE.Vector3();
 // Which limb is being dragged right now (null = none).
 let draggingLimb = null;
 
-// Aim the laser from the camera through the mouse.
+// true if the limb was picked up with a number key. Then it follows the mouse
+// without holding the button, and the next click drops it.
+let pickedUpWithKey = false;
+
+// Our own game cursor. Clicking the game turns on "Pointer Lock": the browser
+// hides the real cursor and only tells us how far the mouse moved.
+// We add that to cursorX and cursorY (in pixels from the game area's top left)
+// and draw our dot there. Esc turns it off and gives the real cursor back.
+const gameCursor = document.getElementById("game-cursor");
+let cursorIsOn = false;
+let cursorX = 0;
+let cursorY = 0;
+
+// Put our dot at cursorX, cursorY.
+function drawGameCursor() {
+  gameCursor.style.left = cursorX + "px";
+  gameCursor.style.top = cursorY + "px";
+}
+
+// Keep a number between a smallest and a biggest value.
+function keepBetween(number, smallest, biggest) {
+  return Math.min(Math.max(number, smallest), biggest);
+}
+
+// The browser tells us when Pointer Lock turns on or off.
+document.addEventListener("pointerlockchange", function () {
+  if (document.pointerLockElement === renderer.domElement) {
+    cursorIsOn = true;
+    gameCursor.style.display = "block";
+    drawGameCursor();
+    statusText.textContent = "Game cursor on. Press Esc to get your mouse back.";
+  } else {
+    cursorIsOn = false;
+    gameCursor.style.display = "none";
+    controls.enabled = true;
+    // If a limb was being dragged, put it back on its hold.
+    if (draggingLimb !== null) {
+      draggingLimb = null;
+      pickedUpWithKey = false;
+      updateClimber();
+    }
+    if (isFinished === false) {
+      statusText.textContent = "Game cursor off. Click the game to turn it back on.";
+    }
+  }
+});
+
+// The browser can say no, for example if you click again right after pressing Esc.
+document.addEventListener("pointerlockerror", function () {
+  statusText.textContent = "Couldn't turn on the game cursor. Wait a second and click again.";
+});
+
+// Aim the laser from the camera through the mouse (or through our dot).
 function aimLaser(event) {
-  // The Raycaster needs the mouse position as numbers from -1 to 1 across the game area.
   const box = renderer.domElement.getBoundingClientRect();
-  mousePoint.x = ((event.clientX - box.left) / box.width) * 2 - 1;
-  mousePoint.y = -((event.clientY - box.top) / box.height) * 2 + 1;
+
+  // Where is the pointer, in pixels from the game area's top left?
+  let x = event.clientX - box.left;
+  let y = event.clientY - box.top;
+  if (cursorIsOn) {
+    x = cursorX; // the real cursor is hidden, so use our dot
+    y = cursorY;
+  }
+
+  // The Raycaster needs the position as numbers from -1 to 1 across the game area.
+  mousePoint.x = (x / box.width) * 2 - 1;
+  mousePoint.y = -(y / box.height) * 2 + 1;
   raycaster.setFromCamera(mousePoint, camera);
 }
 
@@ -450,10 +549,54 @@ function feetAreLowEnough(limbHolds) {
   return true;
 }
 
+// A number key was pressed: jump our dot onto that limb's cube and pick it up.
+function pickUpWithKey(limb) {
+  // Same key again: put the limb back on its hold.
+  if (draggingLimb === limb && pickedUpWithKey) {
+    draggingLimb = null;
+    pickedUpWithKey = false;
+    updateClimber();
+    statusText.textContent = limbLabels[limb] + " put back.";
+    return;
+  }
+
+  // Holding a different limb? updateClimber puts every cube back on its hold.
+  if (draggingLimb !== null) {
+    updateClimber();
+  }
+
+  draggingLimb = limb;
+  pickedUpWithKey = true;
+
+  // Where is the cube on the screen? project() turns a 3D spot into
+  // numbers from -1 to 1 across the camera's view (the opposite of aimLaser).
+  const spot = limbMarkers[limb].position.clone().project(camera);
+  const box = renderer.domElement.getBoundingClientRect();
+  cursorX = keepBetween((spot.x + 1) / 2 * box.width, 0, box.width);
+  cursorY = keepBetween((1 - spot.y) / 2 * box.height, 0, box.height);
+  drawGameCursor();
+
+  statusText.textContent = "Holding " + limbLabels[limb] + ". Click to let go.";
+}
+
 // Mouse pressed: did it press on a limb's cube?
 renderer.domElement.addEventListener("pointerdown", function (event) {
+  // First click: start our dot where the real cursor is, and ask for Pointer Lock.
+  if (cursorIsOn === false) {
+    const box = renderer.domElement.getBoundingClientRect();
+    cursorX = event.clientX - box.left;
+    cursorY = event.clientY - box.top;
+    renderer.domElement.requestPointerLock();
+  }
+
   if (isResting || isFalling || isFinished) {
     return; // no moving while resting, falling, or finished (the camera can still turn)
+  }
+
+  // Holding a limb from a number key? This click lets go of it.
+  if (draggingLimb !== null && pickedUpWithKey) {
+    dropLimb();
+    return;
   }
 
   aimLaser(event);
@@ -462,13 +605,29 @@ renderer.domElement.addEventListener("pointerdown", function (event) {
     return; // not on a cube, so the camera controls handle it
   }
 
+  // Two cubes can sit on the same hold. If the limb you picked is one of
+  // the cubes under the mouse, grab that one. Otherwise grab the closest.
   draggingLimb = hits[0].object.userData.limb;
+  for (const hit of hits) {
+    if (hit.object.userData.limb === selectedLimb) {
+      draggingLimb = selectedLimb;
+    }
+  }
+  pickedUpWithKey = false; // this limb was grabbed with the mouse button
   selectLimb(draggingLimb);
   controls.enabled = false; // stop the camera from turning while we drag
 });
 
 // Mouse moving: if we're dragging a limb, move its cube and line with the mouse.
 renderer.domElement.addEventListener("pointermove", function (event) {
+  // Move our dot by however far the mouse moved, but keep it inside the game area.
+  if (cursorIsOn) {
+    const box = renderer.domElement.getBoundingClientRect();
+    cursorX = keepBetween(cursorX + event.movementX, 0, box.width);
+    cursorY = keepBetween(cursorY + event.movementY, 0, box.height);
+    drawGameCursor();
+  }
+
   if (draggingLimb === null) {
     return;
   }
@@ -483,11 +642,21 @@ renderer.domElement.addEventListener("pointermove", function (event) {
   redrawLine(draggingLimb);
 });
 
-// Mouse let go: snap the limb onto a nearby hold it can reach, or send it back.
+// Mouse let go: drop the limb, unless it was picked up with a number key
+// (that kind is dropped by the next click instead, in pointerdown).
 renderer.domElement.addEventListener("pointerup", function () {
   if (draggingLimb === null) {
+    controls.enabled = true; // turn the camera controls back on (for scroll zoom)
     return;
   }
+  if (pickedUpWithKey) {
+    return;
+  }
+  dropLimb();
+});
+
+// Drop the limb: snap it onto a nearby hold it can reach, or send it back.
+function dropLimb() {
 
   const marker = limbMarkers[draggingLimb];
   const hold = findClosestHold(marker.position.x, marker.position.y);
@@ -532,8 +701,9 @@ renderer.domElement.addEventListener("pointerup", function () {
   updateClimber();
 
   draggingLimb = null;
+  pickedUpWithKey = false;
   controls.enabled = true; // the camera can turn again
-});
+}
 
 // 15. Resting. If either hand is on the rest hold, the Rest button
 //     gives back exactly 10 stamina, 1 point at a time, over 3 seconds
@@ -678,6 +848,7 @@ function fall(startMessage, endMessage, restartHolds) {
 
   // Cancel anything the player was doing.
   draggingLimb = null;
+  pickedUpWithKey = false;
   controls.enabled = true;
   clearInterval(restTimer);
   isResting = false;
@@ -867,6 +1038,7 @@ function finishClimb() {
   }
 
   finishScreen.style.display = "block"; // show the screen
+  document.exitPointerLock(); // give the real cursor back so you can click "Climb again"
   statusText.textContent = "You reached the top!";
 }
 

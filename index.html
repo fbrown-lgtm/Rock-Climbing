@@ -18,6 +18,9 @@
 
   <!-- The 3D climbing wall will be drawn inside this box (step 3). -->
   <div id="game-area">
+    <!-- Our own cursor: a dot that the game moves. Hidden until you click the game. -->
+    <div id="game-cursor"></div>
+
     <!-- The climb-complete screen. It's hidden until you reach the finish hold. -->
     <div id="finish-screen">
       <h2>Climb complete!</h2>
@@ -36,10 +39,10 @@
 
   <!-- Buttons to choose which limb to move. -->
   <div id="limb-buttons">
-    <button id="button-leftHand" class="limb-button">Left hand</button>
-    <button id="button-rightHand" class="limb-button">Right hand</button>
-    <button id="button-leftFoot" class="limb-button">Left foot</button>
-    <button id="button-rightFoot" class="limb-button">Right foot</button>
+    <button id="button-rightHand" class="limb-button">Right hand (1)</button>
+    <button id="button-leftHand" class="limb-button">Left hand (2)</button>
+    <button id="button-rightFoot" class="limb-button">Right foot (3)</button>
+    <button id="button-leftFoot" class="limb-button">Left foot (4)</button>
     <button id="rest-button">Rest</button>
   </div>
 

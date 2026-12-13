@@ -54,6 +54,22 @@ body {
   z-index: 1;
 }
 
+/* Our own game cursor: a small white dot with a dark edge.
+   transform moves it back by half its size, so its CENTER sits on the spot.
+   pointer-events: none means clicks go through it to the game. */
+#game-cursor {
+  display: none;
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background-color: white;
+  border: 2px solid black;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 2;
+}
+
 #finish-screen h2 {
   font-size: 36px;
 }
