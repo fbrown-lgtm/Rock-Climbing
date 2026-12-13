@@ -221,6 +221,14 @@ body.add(head);
 const limbMarkers = {};
 const limbLines = {};
 const limbJoints = {}; // the elbow and knee balls
+
+// Which side of the limb each elbow and knee is on right now (1 or -1), so
+// they don't jump around (see redrawLine). null = not decided yet.
+let jointSide = { leftHand: null, rightHand: null, leftFoot: null, rightFoot: null };
+
+// A joint only changes sides when the limb is almost straight: when the joint
+// sticks out less than this from the straight line.
+const jointSwitchBend = 0.15;
 const markerList = [];
 
 // Where each limb joins the body: arms at the shoulders (0.3 above the
@@ -301,43 +309,49 @@ function redrawLine(limb) {
     let sideY = dx / distance;
 
     // There are two sides the joint could go. Pick one.
+    // Knees go on the upper side of the hip-to-foot line (sideY above 0),
+    // elbows on the lower side of the shoulder-to-hand line (sideY below 0),
+    // so neither bends backward.
     const outward = limb === "leftHand" || limb === "leftFoot" ? -1 : 1;
     const isArm = limb === "leftHand" || limb === "rightHand";
-    if (isArm) {
-      // Elbows never point up (that would be bending backward).
-      // Pick the side that points down (sideY below 0).
-      if (sideY > 0) {
-        sideX = -sideX;
-        sideY = -sideY;
-      }
-      // When the hand is straight above (or below) the shoulder, "down" is
-      // sideways and could flip from one side to the other. So the more
-      // upright the arm is, the more the elbow points out from the wall,
-      // toward the camera, instead. lean is 1 for a flat arm, 0 for upright.
-      const lean = Math.abs(sideY);
-      const outX = sideX * lean;
-      const outY = sideY * lean;
-      const outZ = 1 - lean;
-      const length = Math.sqrt(outX * outX + outY * outY + outZ * outZ);
-      joint.position.x = joint.position.x + outX / length * bend;
-      joint.position.y = joint.position.y + outY / length * bend;
-      joint.position.z = joint.position.z + outZ / length * bend;
-    } else {
-      // Knees: outward, left knee to the left, right knee to the right.
+    const wantsUp = !isArm;
+    if (Math.abs(sideY) < 0.001) {
+      // The limb is exactly straight up or down, so "upper" and "lower" are
+      // sideways: go outward, left joints to the left, right joints to the right.
       if (sideX * outward < 0) {
         sideX = -sideX;
         sideY = -sideY;
       }
-      // But a knee can't be upside down: if bending outward would put it
-      // lower than the foot, it bends to the other side of the leg instead.
-      const kneeY = joint.position.y + sideY * bend;
-      if (kneeY < end.y) {
-        sideX = -sideX;
-        sideY = -sideY;
-      }
-      joint.position.x = joint.position.x + sideX * bend;
-      joint.position.y = joint.position.y + sideY * bend;
+    } else if ((sideY > 0) !== wantsUp) {
+      sideX = -sideX;
+      sideY = -sideY;
     }
+
+    // But if that joint would land across the body's middle line (a left
+    // joint on the right side, or a right one on the left), it flips to
+    // the other side of the limb instead.
+    const jointX = joint.position.x + sideX * bend;
+    if ((jointX - body.position.x) * outward < 0) {
+      sideX = -sideX;
+      sideY = -sideY;
+    }
+
+    // Sticky joint: the rules above say which side the joint WANTS to be on.
+    // wantedSide is 1 if that's the first right-angle direction (-dy, dx),
+    // or -1 if it's the opposite one.
+    const wantedSide = sideX * -dy + sideY * dx > 0 ? 1 : -1;
+    // The joint only moves to that side if it hasn't got a side yet, or the
+    // limb is almost straight. Otherwise it stays where it is, so it never jumps.
+    if (jointSide[limb] === null || bend < jointSwitchBend) {
+      jointSide[limb] = wantedSide;
+    }
+    sideX = jointSide[limb] * -dy / distance;
+    sideY = jointSide[limb] * dx / distance;
+
+    joint.position.x = joint.position.x + sideX * bend;
+    joint.position.y = joint.position.y + sideY * bend;
+  } else {
+    jointSide[limb] = null; // the limb is fully straight, so the joint can pick again
   }
 
   // The line now has three points: body, joint, cube. That draws two parts.
@@ -843,92 +857,6 @@ function limbsNotOverstretched(limbHolds) {
   return true;
 }
 
-// The arm rule: when you move one hand, the other arm is holding you up.
-// Its forearm has to hang down from the hand to the elbow, like when you
-// hang from a hold. If it hangs at 30 degrees from level or flatter, or the
-// elbow is above the hand, the arm gives out and you fall.
-const forearmHangAngle = 30;
-
-// The other hand: leftHand gives rightHand and rightHand gives leftHand.
-// Feet give null, because the rule is only about hands.
-function otherHand(limb) {
-  if (limb === "leftHand") {
-    return "rightHand";
-  }
-  if (limb === "rightHand") {
-    return "leftHand";
-  }
-  return null;
-}
-
-// The angle of a hand's forearm, going from the hand to the elbow, in
-// degrees, measured from what's drawn: 90 = straight up, 0 = level,
-// -90 = hanging straight down.
-function forearmAngle(hand) {
-  const handSpot = limbMarkers[hand].position;
-  const forearm = limbJoints[hand].position.clone().sub(handSpot);
-  // asin turns "how much of the forearm's length goes up" into an angle.
-  // It gives radians, so * 180 / Math.PI changes that to degrees.
-  return Math.asin(forearm.y / forearm.length()) * 180 / Math.PI;
-}
-
-// Is this hand's arm giving out? It's OK only if the forearm hangs down
-// steeper than 30 degrees below level (below -30 degrees).
-function armGivingOut(hand) {
-  return forearmAngle(hand) >= -forearmHangAngle;
-}
-
-// While a hand is dragged, turn the holding arm's line red if it's past
-// the limit, as a warning. Every other line stays black.
-// If the arm stays red for this long, it gives out and you fall.
-const armSlipTime = 1000; // milliseconds (1 second)
-let redSince = null;      // when the arm turned red, or null if it isn't red
-
-function updateArmWarning() {
-  const holder = draggingLimb === null ? null : otherHand(draggingLimb);
-  let isRed = false;
-  for (const limb of limbNames) {
-    if (limb === holder && armGivingOut(limb)) {
-      limbLines[limb].material.color.set("red");
-      isRed = true;
-    } else {
-      limbLines[limb].material.color.set("black");
-    }
-  }
-
-  if (isRed && redSince === null) {
-    redSince = Date.now(); // it just turned red: start the timer
-    statusText.textContent = "Your arm is slipping!";
-  } else if (!isRed && redSince !== null) {
-    redSince = null; // not red any more, so stop the timer
-    if (draggingLimb !== null) {
-      statusText.textContent = "Arm OK again.";
-    }
-  }
-}
-
-// The arm gave out: count the fall, then fall to the checkpoint or the start.
-function armGaveOut() {
-  recordFall(); // count it in the account, like running out of stamina
-  if (practiceMode && checkpoint !== null) {
-    fall("Your arm gave out!", "Your arm gave out! Back to your checkpoint.", checkpoint);
-  } else {
-    fall("Your arm gave out!", "Your arm gave out! Starting again from the ground.", route.startPositions);
-  }
-}
-
-// Called by the animation loop every frame (part 21).
-// Has the arm been red for a whole second? Then it gives out right now.
-function checkArmSlip() {
-  if (redSince === null || isFalling) {
-    return;
-  }
-  if (Date.now() - redSince >= armSlipTime) {
-    redSince = null;
-    armGaveOut(); // fall() also lets go of the limb you were dragging
-  }
-}
-
 // The feet rule: no foot can be higher than the higher hand.
 // A foot at exactly the same height as the higher hand is OK.
 // Are both feet low enough for these limb holds? Returns true or false.
@@ -957,7 +885,6 @@ function pickUpWithKey(limb) {
     draggingLimb = null;
     pickedUpWithKey = false;
     updateClimber();
-    updateArmWarning(); // nothing is held now, so no red warning
     statusText.textContent = limbLabels[limb] + " put back.";
     return;
   }
@@ -1076,7 +1003,6 @@ renderer.domElement.addEventListener("pointermove", function (event) {
   for (const limb of limbNames) {
     redrawLine(limb); // the body moved, so every line needs redrawing
   }
-  updateArmWarning(); // red line if the other arm would give out
 
   // If the cube was stopped at the edge of its reach, stop our dot there too,
   // so it stays on the cube. (Same screen math as pickUpWithKey in part 14.)
@@ -1153,7 +1079,6 @@ renderer.domElement.addEventListener("pointerup", function () {
 
 // Drop the limb: snap it onto a nearby hold it can reach, or send it back.
 function dropLimb() {
-  let movedHand = null; // set below if a hand moves to a new hold
 
   const marker = limbMarkers[draggingLimb];
   const hold = findClosestHold(marker.position.x, marker.position.y);
@@ -1179,9 +1104,6 @@ function dropLimb() {
     statusText.textContent = message + ")";
 
     climber[draggingLimb] = hold.id;
-    if (otherHand(draggingLimb) !== null) {
-      movedHand = draggingLimb; // it's a hand, so the arm rule is checked below
-    }
     resetPressedSinceMove = false; // a move happened, so Reset counts from 1 again
     moveCount = moveCount + 1;
     practiceMoves = practiceMoves + 1;
@@ -1205,16 +1127,10 @@ function dropLimb() {
   // this puts the cube back on its old hold.
   updateClimber();
 
-  // The arm rule: after a hand moves, is the other arm giving out?
-  // (Not if the climb just finished, or you're already falling from no stamina.)
-  if (movedHand !== null && !isFinished && !isFalling && armGivingOut(otherHand(movedHand))) {
-    armGaveOut();
-  }
 
   draggingLimb = null;
   pickedUpWithKey = false;
   controls.enabled = true; // the camera can turn again
-  updateArmWarning(); // nothing is dragged now, so every line goes back to black
 }
 
 // 15. Resting. Press Rest anywhere. The game scores your position
@@ -1354,6 +1270,9 @@ document.addEventListener("keydown", function (event) {
 // 16. Restarting: put the climber on a set of holds (the start holds,
 //     or a checkpoint) with full stamina.
 function restartFrom(holds) {
+  // Starting again: the elbows and knees can pick their sides fresh.
+  jointSide = { leftHand: null, rightHand: null, leftFoot: null, rightFoot: null };
+
   // Limbs onto those holds.
   climber.leftHand = holds.leftHand;
   climber.rightHand = holds.rightHand;
@@ -1461,7 +1380,6 @@ function fall(startMessage, endMessage, restartHolds) {
 
   // Cancel anything the player was doing.
   draggingLimb = null;
-  updateArmWarning(); // no red warning line while falling
   pickedUpWithKey = false;
   controls.enabled = true;
   clearInterval(restTimer);
@@ -2163,7 +2081,6 @@ function animate(time) {
   }
 
   followClimber(seconds);
-  checkArmSlip(); // red arm for 1 second? Then fall.
 
   renderer.render(scene, camera);
 }
