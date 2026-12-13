@@ -683,6 +683,24 @@ function canReach(limb, hold) {
   return distance <= maxReach;
 }
 
+// The stretch rule: no limb can ever be more than 1.4 from the body.
+// When the body moves toward one limb, it moves away from the other three,
+// so this checks all four limbs for a set of limb holds (like climber).
+const maxLimbStretch = 1.4;
+
+function limbsNotOverstretched(limbHolds) {
+  const bodySpot = findBodySpot(limbHolds);
+  for (const limb of limbNames) {
+    const hold = findHold(limbHolds[limb]);
+    const dx = hold.x - bodySpot.x;
+    const dy = hold.y - bodySpot.y;
+    if (Math.sqrt(dx * dx + dy * dy) > maxLimbStretch) {
+      return false; // this limb would be stretched too far
+    }
+  }
+  return true;
+}
+
 // The feet rule: no foot can be higher than the higher hand.
 // A foot at exactly the same height as the higher hand is OK.
 // Are both feet low enough for these limb holds? Returns true or false.
@@ -716,7 +734,8 @@ function updateHighlights() {
 
     if (selectedLimb !== null && hold.id !== climber[selectedLimb]) {
       // The same checks as a real move (stamina doesn't matter here).
-      inReach = canReach(selectedLimb, hold) && feetAreLowEnough(makePretendClimber(selectedLimb, hold));
+      const pretendClimber = makePretendClimber(selectedLimb, hold);
+      inReach = canReach(selectedLimb, hold) && limbsNotOverstretched(pretendClimber) && feetAreLowEnough(pretendClimber);
     }
 
     // copy() puts the normal color back. lerp() then mixes it toward white.
@@ -934,6 +953,8 @@ function dropLimb() {
     statusText.textContent = "Selected: " + limbLabels[draggingLimb];
   } else if (canReach(draggingLimb, hold) === false) {
     statusText.textContent = "Too far to reach.";
+  } else if (limbsNotOverstretched(makePretendClimber(draggingLimb, hold)) === false) {
+    statusText.textContent = "Another limb can't stretch that far.";
   } else if (feetAreLowEnough(makePretendClimber(draggingLimb, hold)) === false) {
     statusText.textContent = "Feet can't go above your hands.";
   } else if (stamina < moveCost(draggingLimb, hold)) {
