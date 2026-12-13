@@ -53,6 +53,9 @@ document.addEventListener("keydown", function (event) {
   if (event.key !== "f" && event.key !== "F") {
     return;
   }
+  if (isTyping()) {
+    return; // typing an "f" in the search box shouldn't go fullscreen
+  }
   if (event.repeat) {
     return;
   }
@@ -1251,18 +1254,47 @@ const menuScreen = document.getElementById("menu-screen");
 const routeList = document.getElementById("route-list");
 const menuButton = document.getElementById("menu-button");
 const backToMenuButton = document.getElementById("back-to-menu");
+const searchBox = document.getElementById("route-search");
+const gradeButtons = document.querySelectorAll(".grade-button");
+const noRoutesText = document.getElementById("no-routes");
 let isInMenu = true; // the page starts on the menu
+
+// The filters: what's typed in the search box, and which grade is picked.
+let searchText = "";
+let chosenGrade = "all";
+
+// Is the player typing in the search box right now?
+// document.activeElement is whatever the keyboard is typing into.
+function isTyping() {
+  return document.activeElement === searchBox;
+}
 
 // Should the game's keys (1-4, R, X, T, M) do nothing right now?
 function gameKeysAreOff() {
-  return isInMenu;
+  return isInMenu || isTyping();
 }
 
-// Make one card for each route: its name, its grade, and a Start Climb button.
+// Does this route pass both filters? Gives back true or false.
+function routeMatches(oneRoute) {
+  // toLowerCase() so "warm" finds "Warm-Up Wall". includes() checks if one
+  // piece of text is inside another ("" is inside everything).
+  const nameMatches = oneRoute.name.toLowerCase().includes(searchText.toLowerCase());
+  const gradeMatches = chosenGrade === "all" || oneRoute.grade === chosenGrade;
+  return nameMatches && gradeMatches;
+}
+
+// Make one card for each route that passes the filters:
+// its name, its grade, and a Start Climb button.
 function showRouteCards() {
   routeList.innerHTML = ""; // clear out any old cards
+  let cardsShown = 0;
 
   for (const oneRoute of allRoutes) {
+    if (routeMatches(oneRoute) === false) {
+      continue; // skip this route and go on to the next one
+    }
+    cardsShown = cardsShown + 1;
+
     const card = document.createElement("div");
     card.className = "route-card";
 
@@ -1283,6 +1315,32 @@ function showRouteCards() {
     card.appendChild(startButton);
     routeList.appendChild(card);
   }
+
+  // No cards? Say so.
+  if (cardsShown === 0) {
+    noRoutesText.style.display = "block";
+  } else {
+    noRoutesText.style.display = "none";
+  }
+}
+
+// Typing in the search box: remember the text and redraw the cards.
+// The "input" event happens every time the text changes.
+searchBox.addEventListener("input", function () {
+  searchText = searchBox.value;
+  showRouteCards();
+});
+
+// Grade buttons: remember the grade, highlight that button, redraw the cards.
+for (const button of gradeButtons) {
+  button.addEventListener("click", function () {
+    chosenGrade = button.dataset.grade; // reads the button's data-grade
+    for (const other of gradeButtons) {
+      other.classList.remove("selected");
+    }
+    button.classList.add("selected");
+    showRouteCards();
+  });
 }
 
 // Stop whatever the climb was doing and put the climber back at the start,

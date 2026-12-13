@@ -12,7 +12,19 @@
     <div id="menu-screen">
       <h1>Summit Sequence</h1>
       <p>Choose a route to climb.</p>
+
+      <!-- Filters: type part of a name, or pick a grade. -->
+      <div id="filters">
+        <input type="text" id="route-search" placeholder="Search routes...">
+        <!-- data-grade is our own label on each button, so the code knows which grade it means. -->
+        <button class="grade-button selected" data-grade="all">All</button>
+        <button class="grade-button" data-grade="5.6">5.6</button>
+        <button class="grade-button" data-grade="5.9">5.9</button>
+        <button class="grade-button" data-grade="5.12">5.12</button>
+      </div>
+
       <div id="route-list"></div>
+      <p id="no-routes">No routes match.</p>
     </div>
 
     <!-- Our own cursor: a dot that the game moves. Hidden until you click the game. -->

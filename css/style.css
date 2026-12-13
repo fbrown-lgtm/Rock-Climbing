@@ -142,6 +142,35 @@ body {
   margin-bottom: 8px;
 }
 
+/* The search box and grade buttons */
+#filters {
+  margin: 16px 0;
+}
+
+#route-search {
+  padding: 8px;
+  font-size: 16px;
+  width: 220px;
+  margin-right: 12px;
+}
+
+.grade-button {
+  padding: 8px 14px;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+/* The grade that is picked right now */
+.grade-button.selected {
+  background-color: #333333;
+  color: white;
+}
+
+/* Shown only when no route matches the filters */
+#no-routes {
+  display: none;
+}
+
 /* One card per route. inline-block lets several cards sit side by side. */
 .route-card {
   display: inline-block;
