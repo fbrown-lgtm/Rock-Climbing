@@ -195,10 +195,26 @@ const limbColors = {
   rightFoot: "white"
 };
 
-const bodyShape = new THREE.CapsuleGeometry(0.2, 0.5);
+// How big the climber is. 1 = the old size, 0.8 = 80%. Everything about the
+// climber is multiplied by this: the body, cubes, joints, limb lengths and reach.
+const climberSize = 0.8;
+
+// The torso: a capsule 0.15 wide (radius) with a 0.7 middle, so it's taller
+// and thinner than before. Its whole height is 0.7 + 0.15 + 0.15 = 1.0 (x climberSize).
+const torsoRadius = 0.15 * climberSize;
+const torsoMiddle = 0.7 * climberSize;
+const torsoHalfHeight = torsoMiddle / 2 + torsoRadius;
+const bodyShape = new THREE.CapsuleGeometry(torsoRadius, torsoMiddle);
 const bodyMaterial = new THREE.MeshStandardMaterial({ color: "gray" });
 const body = new THREE.Mesh(bodyShape, bodyMaterial);
 scene.add(body);
+
+// The head: a ball sitting on top of the torso. body.add() makes it part of
+// the body, so it moves whenever the body moves (we never move it ourselves).
+const headRadius = 0.13 * climberSize;
+const head = new THREE.Mesh(new THREE.SphereGeometry(headRadius), bodyMaterial);
+head.position.y = torsoHalfHeight + headRadius; // just above the top of the torso
+body.add(head);
 
 // We save each cube and line by limb name, so other code can find them later.
 // markerList is a plain list of the four cubes, used to check if the mouse grabbed one.
@@ -207,12 +223,31 @@ const limbLines = {};
 const limbJoints = {}; // the elbow and knee balls
 const markerList = [];
 
-// Each limb has two parts (upper and lower), each this long.
-// Two parts together make 1.4, the longest a limb can stretch.
-const limbPartLength = 0.7;
+// Where each limb joins the body: arms at the shoulders (0.3 above the
+// body's middle), legs at the hips (0.3 below). The reach rule and the
+// drawing both measure from these spots.
+const limbJoinHeight = {
+  leftHand: 0.3 * climberSize,
+  rightHand: 0.3 * climberSize,
+  leftFoot: -0.3 * climberSize,
+  rightFoot: -0.3 * climberSize
+};
+
+// The longest each limb can stretch, from its shoulder or hip.
+// Legs are longer than arms, like real people. At climberSize 0.8:
+// arms 1.375 x 0.8 = 1.1, legs 1.5 x 0.8 = 1.2.
+const maxLimbStretch = {
+  leftHand: 1.375 * climberSize,
+  rightHand: 1.375 * climberSize,
+  leftFoot: 1.5 * climberSize,
+  rightFoot: 1.5 * climberSize
+};
+
+// Each limb has two equal parts (upper and lower), so each part is half
+// the limb's longest stretch: 0.55 for arms, 0.6 for legs.
 
 for (const limb of limbNames) {
-  const markerShape = new THREE.BoxGeometry(0.2, 0.2, 0.2);
+  const markerShape = new THREE.BoxGeometry(0.2 * climberSize, 0.2 * climberSize, 0.2 * climberSize);
   const markerMaterial = new THREE.MeshStandardMaterial({ color: limbColors[limb] });
   const marker = new THREE.Mesh(markerShape, markerMaterial);
   marker.userData.limb = limb; // remember which limb this cube is
@@ -227,7 +262,7 @@ for (const limb of limbNames) {
   limbLines[limb] = line;
 
   // A small gray ball for the elbow (hands) or knee (feet).
-  const jointShape = new THREE.SphereGeometry(0.06);
+  const jointShape = new THREE.SphereGeometry(0.06 * climberSize);
   const jointMaterial = new THREE.MeshStandardMaterial({ color: "gray" });
   const joint = new THREE.Mesh(jointShape, jointMaterial);
   scene.add(joint);
@@ -237,9 +272,12 @@ for (const limb of limbNames) {
 // Redraw one limb so it goes from the body, through its elbow or knee,
 // to that limb's cube.
 function redrawLine(limb) {
-  const start = body.position;
+  // Start at the shoulder or hip, not the middle of the body.
+  const start = body.position.clone();
+  start.y = start.y + limbJoinHeight[limb];
   const end = limbMarkers[limb].position;
   const joint = limbJoints[limb];
+  const partLength = maxLimbStretch[limb] / 2; // upper arm / thigh length
 
   // Start the joint halfway between the body and the cube.
   joint.position.addVectors(start, end).multiplyScalar(0.5);
@@ -251,11 +289,11 @@ function redrawLine(limb) {
 
   // If the limb isn't fully stretched, it bends. The two parts and the
   // straight line from body to cube make a triangle with two equal sides
-  // (0.7 each). Pythagoras gives how far the joint sits out from the middle:
-  //   bend = square root of (0.7 x 0.7 - half the distance x half the distance)
+  // (partLength each). Pythagoras gives how far the joint sits out from the middle:
+  //   bend = square root of (partLength x partLength - half the distance x half the distance)
   const half = distance / 2;
-  if (distance > 0.001 && half < limbPartLength) {
-    const bend = Math.sqrt(limbPartLength * limbPartLength - half * half);
+  if (distance > 0.001 && half < partLength) {
+    const bend = Math.sqrt(partLength * partLength - half * half);
 
     // A direction at a right angle to the limb: swap dx and dy, flip one sign.
     let sideX = -dy / distance;
@@ -707,20 +745,21 @@ function makePretendClimber(limb, hold) {
   return pretendClimber;
 }
 
-// The reach rule: no limb can ever be more than 1.4 from the body.
+// The reach rule: no limb can ever be more than its maxLimbStretch (arms 1.1,
+// legs 1.2) from where it joins the body (its shoulder or hip).
 // When the body moves toward one limb, it moves away from the other three,
 // so this checks all four limbs for a set of limb holds (like climber).
 // While dragging, stretchToward (part 14) already keeps the cube inside this
 // limit, so this check only matters for a hold just past the edge.
-const maxLimbStretch = 1.4;
+// (maxLimbStretch is with the other climber sizes in part 9.)
 
 function limbsNotOverstretched(limbHolds) {
   const bodySpot = findBodySpot(limbHolds);
   for (const limb of limbNames) {
     const hold = findHold(limbHolds[limb]);
     const dx = hold.x - bodySpot.x;
-    const dy = hold.y - bodySpot.y;
-    if (Math.sqrt(dx * dx + dy * dy) > maxLimbStretch) {
+    const dy = hold.y - (bodySpot.y + limbJoinHeight[limb]); // from the shoulder or hip
+    if (Math.sqrt(dx * dx + dy * dy) > maxLimbStretch[limb]) {
       return false; // this limb would be stretched too far
     }
   }
@@ -887,13 +926,13 @@ renderer.domElement.addEventListener("pointermove", function (event) {
 
 // While a limb is dragged, the body moves to where it would be if that limb
 // were on the cube: the middle of the other three holds and the cube.
-// The cube has to stay where EVERY limb is within maxLimbStretch (1.4)
+// The cube has to stay where EVERY limb is within its maxLimbStretch
 // of that stretched body, including the three limbs that aren't moving.
 //
 // The math: the body is (the other three + the cube) / 4. Working that out,
 // each limb's limit turns into a circle the cube has to stay inside:
-//   - the dragged limb: within 1.4 x 4/3 of the middle of the other three holds
-//   - each other limb:  within 1.4 x 4 of (4 x that limb's hold - the other three added up)
+//   - the dragged limb: within maxLimbStretch x 4/3 of the middle of the other three holds
+//   - each other limb:  within maxLimbStretch x 4 of (4 x that limb's hold - the other three added up)
 // If the cube is outside a circle, we pull it straight back to the edge.
 // Pulling it into one circle can push it out of another, so we go round
 // all the circles a few times. That lands it inside all of them.
@@ -913,11 +952,15 @@ function stretchToward(limb, spot) {
 
   // Make the list of circles: { x, y, radius }.
   const circles = [];
-  circles.push({ x: othersX / 3, y: othersY / 3, radius: maxLimbStretch * 4 / 3 });
+  // Each limb is measured from its shoulder or hip, which moves the
+  // circle up or down by its join height (see limbJoinHeight).
+  const ownJoin = limbJoinHeight[limb];
+  circles.push({ x: othersX / 3, y: (othersY + 4 * ownJoin) / 3, radius: maxLimbStretch[limb] * 4 / 3 });
   for (const name of limbNames) {
     if (name !== limb) {
       const hold = findHold(climber[name]);
-      circles.push({ x: 4 * hold.x - othersX, y: 4 * hold.y - othersY, radius: maxLimbStretch * 4 });
+      const join = limbJoinHeight[name];
+      circles.push({ x: 4 * hold.x - othersX, y: 4 * hold.y - othersY - 4 * join, radius: maxLimbStretch[name] * 4 });
     }
   }
 
@@ -1287,9 +1330,9 @@ function updateFall(seconds) {
   const drop = fallSpeed * seconds;
 
   // Move the body and the four cubes down, and check if they've all landed.
-  let everythingLanded = moveDown(body, drop, 0.45);
+  let everythingLanded = moveDown(body, drop, torsoHalfHeight); // half the torso's height
   for (const limb of limbNames) {
-    const landed = moveDown(limbMarkers[limb], drop, 0.1);
+    const landed = moveDown(limbMarkers[limb], drop, 0.1 * climberSize); // half a cube
     if (landed === false) {
       everythingLanded = false;
     }
@@ -1320,19 +1363,22 @@ const saveCheckpointButton = document.getElementById("save-checkpoint");
 // It isn't in markerList, so the mouse can't grab it.
 const ghostOpacity = 0.35; // 0 = invisible, 1 = solid
 
-const ghostBody = new THREE.Mesh(
-  new THREE.CapsuleGeometry(0.2, 0.5),
-  new THREE.MeshStandardMaterial({ color: "gray", transparent: true, opacity: ghostOpacity })
-);
+const ghostMaterial = new THREE.MeshStandardMaterial({ color: "gray", transparent: true, opacity: ghostOpacity });
+const ghostBody = new THREE.Mesh(new THREE.CapsuleGeometry(torsoRadius, torsoMiddle), ghostMaterial);
 ghostBody.visible = false;
 scene.add(ghostBody);
+
+// The ghost's head, part of the ghost body (hiding the body hides it too).
+const ghostHead = new THREE.Mesh(new THREE.SphereGeometry(headRadius), ghostMaterial);
+ghostHead.position.y = torsoHalfHeight + headRadius;
+ghostBody.add(ghostHead);
 
 const ghostMarkers = {};
 const ghostLines = {};
 
 for (const limb of limbNames) {
   const marker = new THREE.Mesh(
-    new THREE.BoxGeometry(0.2, 0.2, 0.2),
+    new THREE.BoxGeometry(0.2 * climberSize, 0.2 * climberSize, 0.2 * climberSize),
     new THREE.MeshStandardMaterial({ color: limbColors[limb], transparent: true, opacity: ghostOpacity })
   );
   marker.visible = false;
@@ -1372,7 +1418,9 @@ function updateGhost() {
     ghostMarkers[limb].position.set(hold.x, hold.y, 0.35);
 
     const line = ghostLines[limb];
-    line.geometry.setFromPoints([ghostBody.position, ghostMarkers[limb].position]);
+    const start = ghostBody.position.clone();
+    start.y = start.y + limbJoinHeight[limb]; // from the shoulder or hip
+    line.geometry.setFromPoints([start, ghostMarkers[limb].position]);
     line.geometry.computeBoundingSphere();
   }
 
