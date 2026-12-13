@@ -648,7 +648,12 @@ function findClosestHold(x, y) {
 
 // The reach rule: after a move, every limb must be within maxReach units
 // of the body's middle point. This also stops the limbs spreading too far apart.
-const maxReach = 1.2;
+const maxReach = 1.3;
+
+// While dragging, the cube can only be pulled 1.2 from the body (what you see).
+// The real rule above is a bit bigger (1.3), so a hold just past the edge of
+// your stretch can still be grabbed when you let go.
+const dragReach = 1.2;
 
 // Pretend a limb has moved: copy the climber, then change that one limb.
 // The real climber doesn't change.
@@ -861,7 +866,7 @@ renderer.domElement.addEventListener("pointermove", function (event) {
 
 // While a limb is dragged, the body moves to where it would be if that limb
 // were on the cube: the middle of the other three holds and the cube.
-// The cube can't go more than maxReach (1.2) from that stretched body.
+// The cube can't go more than dragReach (1.2) from that stretched body.
 //
 // The math: the body is (the other three + the cube) / 4. Working that out,
 // "the cube is at most 1.2 from the body" turns into "the cube is at most
@@ -884,7 +889,7 @@ function stretchToward(limb, spot) {
   // The middle of the other three, and how far the cube may go from it.
   const middleX = othersX / 3;
   const middleY = othersY / 3;
-  const limit = maxReach * 4 / 3;
+  const limit = dragReach * 4 / 3;
 
   // Too far? Pull the cube back along the same direction to the edge of the circle.
   const dx = spot.x - middleX;
