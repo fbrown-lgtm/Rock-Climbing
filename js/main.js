@@ -204,7 +204,12 @@ scene.add(body);
 // markerList is a plain list of the four cubes, used to check if the mouse grabbed one.
 const limbMarkers = {};
 const limbLines = {};
+const limbJoints = {}; // the elbow and knee balls
 const markerList = [];
+
+// Each limb has two parts (upper and lower), each this long.
+// Two parts together make 1.4, the longest a limb can stretch.
+const limbPartLength = 0.7;
 
 for (const limb of limbNames) {
   const markerShape = new THREE.BoxGeometry(0.2, 0.2, 0.2);
@@ -220,12 +225,56 @@ for (const limb of limbNames) {
   const line = new THREE.Line(lineShape, lineMaterial);
   scene.add(line);
   limbLines[limb] = line;
+
+  // A small gray ball for the elbow (hands) or knee (feet).
+  const jointShape = new THREE.SphereGeometry(0.06);
+  const jointMaterial = new THREE.MeshStandardMaterial({ color: "gray" });
+  const joint = new THREE.Mesh(jointShape, jointMaterial);
+  scene.add(joint);
+  limbJoints[limb] = joint;
 }
 
-// Redraw one limb's line so it goes from the body to that limb's cube.
+// Redraw one limb so it goes from the body, through its elbow or knee,
+// to that limb's cube.
 function redrawLine(limb) {
+  const start = body.position;
+  const end = limbMarkers[limb].position;
+  const joint = limbJoints[limb];
+
+  // Start the joint halfway between the body and the cube.
+  joint.position.addVectors(start, end).multiplyScalar(0.5);
+
+  // How far is it from the body to the cube (on the wall)?
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const distance = Math.sqrt(dx * dx + dy * dy);
+
+  // If the limb isn't fully stretched, it bends. The two parts and the
+  // straight line from body to cube make a triangle with two equal sides
+  // (0.7 each). Pythagoras gives how far the joint sits out from the middle:
+  //   bend = square root of (0.7 x 0.7 - half the distance x half the distance)
+  const half = distance / 2;
+  if (distance > 0.001 && half < limbPartLength) {
+    const bend = Math.sqrt(limbPartLength * limbPartLength - half * half);
+
+    // A direction at a right angle to the limb: swap dx and dy, flip one sign.
+    let sideX = -dy / distance;
+    let sideY = dx / distance;
+
+    // Bend outward: left limbs toward the left (x below 0), right limbs toward the right.
+    const outward = limb === "leftHand" || limb === "leftFoot" ? -1 : 1;
+    if (sideX * outward < 0) {
+      sideX = -sideX;
+      sideY = -sideY;
+    }
+
+    joint.position.x = joint.position.x + sideX * bend;
+    joint.position.y = joint.position.y + sideY * bend;
+  }
+
+  // The line now has three points: body, joint, cube. That draws two parts.
   const line = limbLines[limb];
-  line.geometry.setFromPoints([body.position, limbMarkers[limb].position]);
+  line.geometry.setFromPoints([start, joint.position, end]);
   line.geometry.computeBoundingSphere(); // tells Three.js where the line is now
 }
 
@@ -324,7 +373,6 @@ function selectLimb(limb) {
   }
 
   statusText.textContent = "Selected: " + limbLabels[limb];
-  updateHighlights(); // light up the holds this limb can reach (part 14)
 }
 
 // Tell each button to call selectLimb with its own limb when clicked.
@@ -646,15 +694,6 @@ function findClosestHold(x, y) {
   return closestHold;
 }
 
-// The reach rule: after a move, every limb must be within maxReach units
-// of the body's middle point. This also stops the limbs spreading too far apart.
-const maxReach = 1.3;
-
-// While dragging, the cube can only be pulled 1.2 from the body (what you see).
-// The real rule above is a bit bigger (1.3), so a hold just past the edge of
-// your stretch can still be grabbed when you let go.
-const dragReach = 1.2;
-
 // Pretend a limb has moved: copy the climber, then change that one limb.
 // The real climber doesn't change.
 function makePretendClimber(limb, hold) {
@@ -668,24 +707,11 @@ function makePretendClimber(limb, hold) {
   return pretendClimber;
 }
 
-// Can this limb move to this hold? Returns true or false.
-function canReach(limb, hold) {
-  const pretendClimber = makePretendClimber(limb, hold);
-
-  // Where would the body be after that move?
-  const bodySpot = findBodySpot(pretendClimber);
-
-  // How far would the new hold be from the body?
-  const dx = hold.x - bodySpot.x;
-  const dy = hold.y - bodySpot.y;
-  const distance = Math.sqrt(dx * dx + dy * dy);
-
-  return distance <= maxReach;
-}
-
-// The stretch rule: no limb can ever be more than 1.4 from the body.
+// The reach rule: no limb can ever be more than 1.4 from the body.
 // When the body moves toward one limb, it moves away from the other three,
 // so this checks all four limbs for a set of limb holds (like climber).
+// While dragging, stretchToward (part 14) already keeps the cube inside this
+// limit, so this check only matters for a hold just past the edge.
 const maxLimbStretch = 1.4;
 
 function limbsNotOverstretched(limbHolds) {
@@ -720,30 +746,6 @@ function feetAreLowEnough(limbHolds) {
     }
   }
   return true;
-}
-
-// Light up every hold the selected limb could move to right now.
-// Holds in reach get a little lighter: their color mixed 35% of the way to white.
-// With no limb selected, every hold goes back to its normal color.
-const white = new THREE.Color("white");
-
-function updateHighlights() {
-  for (const holdMesh of holdMeshes) {
-    const hold = findHold(holdMesh.userData.holdId);
-    let inReach = false;
-
-    if (selectedLimb !== null && hold.id !== climber[selectedLimb]) {
-      // The same checks as a real move (stamina doesn't matter here).
-      const pretendClimber = makePretendClimber(selectedLimb, hold);
-      inReach = canReach(selectedLimb, hold) && limbsNotOverstretched(pretendClimber) && feetAreLowEnough(pretendClimber);
-    }
-
-    // copy() puts the normal color back. lerp() then mixes it toward white.
-    holdMesh.material.color.copy(holdMesh.userData.normalColor);
-    if (inReach) {
-      holdMesh.material.color.lerp(white, 0.35);
-    }
-  }
 }
 
 // A number key was pressed: jump our dot onto that limb's cube and pick it up.
@@ -885,12 +887,16 @@ renderer.domElement.addEventListener("pointermove", function (event) {
 
 // While a limb is dragged, the body moves to where it would be if that limb
 // were on the cube: the middle of the other three holds and the cube.
-// The cube can't go more than dragReach (1.2) from that stretched body.
+// The cube has to stay where EVERY limb is within maxLimbStretch (1.4)
+// of that stretched body, including the three limbs that aren't moving.
 //
 // The math: the body is (the other three + the cube) / 4. Working that out,
-// "the cube is at most 1.2 from the body" turns into "the cube is at most
-// 1.2 x 4/3 = 1.6 from the middle of the other three holds".
-// So we keep the cube inside that circle, then put the body in place.
+// each limb's limit turns into a circle the cube has to stay inside:
+//   - the dragged limb: within 1.4 x 4/3 of the middle of the other three holds
+//   - each other limb:  within 1.4 x 4 of (4 x that limb's hold - the other three added up)
+// If the cube is outside a circle, we pull it straight back to the edge.
+// Pulling it into one circle can push it out of another, so we go round
+// all the circles a few times. That lands it inside all of them.
 // (spot is changed here, so the caller's cube spot gets pulled back too.)
 // Gives back true if the cube had to be pulled back, false if not.
 function stretchToward(limb, spot) {
@@ -905,20 +911,30 @@ function stretchToward(limb, spot) {
     }
   }
 
-  // The middle of the other three, and how far the cube may go from it.
-  const middleX = othersX / 3;
-  const middleY = othersY / 3;
-  const limit = dragReach * 4 / 3;
+  // Make the list of circles: { x, y, radius }.
+  const circles = [];
+  circles.push({ x: othersX / 3, y: othersY / 3, radius: maxLimbStretch * 4 / 3 });
+  for (const name of limbNames) {
+    if (name !== limb) {
+      const hold = findHold(climber[name]);
+      circles.push({ x: 4 * hold.x - othersX, y: 4 * hold.y - othersY, radius: maxLimbStretch * 4 });
+    }
+  }
 
-  // Too far? Pull the cube back along the same direction to the edge of the circle.
-  const dx = spot.x - middleX;
-  const dy = spot.y - middleY;
-  const distance = Math.sqrt(dx * dx + dy * dy);
+  // Pull the cube inside every circle. 10 rounds is plenty.
   let pulledBack = false;
-  if (distance > limit) {
-    spot.x = middleX + dx / distance * limit;
-    spot.y = middleY + dy / distance * limit;
-    pulledBack = true;
+  for (let round = 0; round < 10; round = round + 1) {
+    for (const circle of circles) {
+      const dx = spot.x - circle.x;
+      const dy = spot.y - circle.y;
+      const distance = Math.sqrt(dx * dx + dy * dy);
+      if (distance > circle.radius) {
+        // Too far: move it back along the same direction to the edge of the circle.
+        spot.x = circle.x + dx / distance * circle.radius;
+        spot.y = circle.y + dy / distance * circle.radius;
+        pulledBack = true;
+      }
+    }
   }
 
   // The stretched body: the average of the other three and the cube.
@@ -951,10 +967,8 @@ function dropLimb() {
   } else if (hold.id === climber[draggingLimb]) {
     // Dropped back on the same hold, so it isn't a move and costs nothing.
     statusText.textContent = "Selected: " + limbLabels[draggingLimb];
-  } else if (canReach(draggingLimb, hold) === false) {
-    statusText.textContent = "Too far to reach.";
   } else if (limbsNotOverstretched(makePretendClimber(draggingLimb, hold)) === false) {
-    statusText.textContent = "Another limb can't stretch that far.";
+    statusText.textContent = "That hold is just out of reach.";
   } else if (feetAreLowEnough(makePretendClimber(draggingLimb, hold)) === false) {
     statusText.textContent = "Feet can't go above your hands.";
   } else if (stamina < moveCost(draggingLimb, hold)) {
@@ -991,7 +1005,6 @@ function dropLimb() {
   // Redraw the climber from its data. If the limb didn't move to a new hold,
   // this puts the cube back on its old hold.
   updateClimber();
-  updateHighlights(); // the climber may have moved, so what's in reach changed
 
   draggingLimb = null;
   pickedUpWithKey = false;
@@ -1179,8 +1192,6 @@ function restartFrom(holds) {
   if (!practiceMode) {
     clearPracticeTotals();
   }
-
-  updateHighlights(); // no limb is selected now, so this turns every highlight off
 }
 
 // The Reset player button makes the climber let go and fall first (part 17).
