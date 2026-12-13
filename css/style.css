@@ -135,6 +135,7 @@ body {
   color: white;
   font-size: 18px;
   z-index: 7;
+  overflow-y: auto; /* in a small window, the menu can scroll up and down */
 }
 
 #menu-screen h1 {
@@ -200,6 +201,12 @@ body {
 /* A liked route's button turns pink */
 .like-button.liked {
   background-color: #ffccdd;
+}
+
+/* Your results on a route card, in smaller grey text */
+.route-results {
+  font-size: 14px;
+  color: #555555;
 }
 
 #menu-message {

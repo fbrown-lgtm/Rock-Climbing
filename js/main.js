@@ -387,6 +387,7 @@ function startStaminaTimer() {
   }
   climbStartTime = Date.now(); // the climb starts with the first move
   staminaTimer = setInterval(function () {
+    addClimbSecond(); // one more second of climbing for the account (part 20)
     if (isResting) {
       return; // no stamina is lost while resting
     }
@@ -401,6 +402,7 @@ function loseStamina(amount) {
     stamina = 0;
     clearInterval(staminaTimer); // stop the timer
     updateStaminaBar();
+    recordFall(); // count it in the account (part 20)
     // In practice mode with a checkpoint, go back to it. Otherwise, the start.
     if (practiceMode && checkpoint !== null) {
       fall("You fell!", "You fell! Back to your checkpoint.", checkpoint);
@@ -818,6 +820,7 @@ function dropLimb() {
     resetPressedSinceMove = false; // a move happened, so Reset counts from 1 again
     moveCount = moveCount + 1;
     startStaminaTimer();
+    recordHighPoint(); // a new high point? (part 20)
 
     if (handOnFinish()) {
       // Reaching the top counts, even if it uses your last bit of stamina.
@@ -1216,7 +1219,8 @@ function finishClimb() {
   if (practiceMode) {
     finishNote.textContent = "Practice climb (doesn't count as an ascent)";
   } else {
-    finishNote.textContent = "";
+    recordAscent(seconds); // save it in the account (part 20)
+    finishNote.textContent = "Ascent recorded! Ascents on this route: " + account.completedRoutes[route.id].ascents;
   }
 
   finishScreen.style.display = "block"; // show the screen (our dot can click "Climb again")
@@ -1323,6 +1327,67 @@ function saveAccount() {
 
 const account = loadAccount();
 
+// --- Recording climbs. Practice mode counts for nothing, so each of
+//     these stops right away in practice mode. ---
+
+// A climb reached the top: count the ascent and maybe a new fastest time.
+function recordAscent(seconds) {
+  if (practiceMode) {
+    return;
+  }
+
+  // The first ascent of a route needs a new record for it.
+  if (account.completedRoutes[route.id] === undefined) {
+    account.completedRoutes[route.id] = { ascents: 0, fastestTime: null };
+  }
+  const record = account.completedRoutes[route.id];
+  record.ascents = record.ascents + 1;
+  if (record.fastestTime === null || seconds < record.fastestTime) {
+    record.fastestTime = seconds;
+  }
+
+  account.totalAscents = account.totalAscents + 1;
+  // A grade nobody has climbed yet starts at 0.
+  if (account.ascentsByDifficulty[route.grade] === undefined) {
+    account.ascentsByDifficulty[route.grade] = 0;
+  }
+  account.ascentsByDifficulty[route.grade] = account.ascentsByDifficulty[route.grade] + 1;
+
+  saveAccount();
+}
+
+// After a move: if either hand is higher than ever before on this route, save it.
+// A hold's y is its height in meters (the floor is at 0).
+function recordHighPoint() {
+  if (practiceMode) {
+    return;
+  }
+  const height = Math.max(findHold(climber.leftHand).y, findHold(climber.rightHand).y);
+  const oldBest = account.highPoints[route.id];
+  if (oldBest === undefined || height > oldBest) {
+    account.highPoints[route.id] = height;
+    saveAccount();
+  }
+}
+
+// Ran out of stamina (Reset player doesn't count as a fall).
+function recordFall() {
+  if (practiceMode) {
+    return;
+  }
+  account.totalFalls = account.totalFalls + 1;
+  saveAccount();
+}
+
+// Called once a second by the stamina timer while you climb.
+function addClimbSecond() {
+  if (practiceMode) {
+    return;
+  }
+  account.timeClimbed = account.timeClimbed + 1;
+  saveAccount();
+}
+
 // Is this route liked? includes() checks if the id is in the list.
 function isLiked(routeId) {
   return account.likedRouteIds.includes(routeId);
@@ -1372,6 +1437,20 @@ function showRouteCards() {
     const grade = document.createElement("p");
     grade.textContent = "Grade: " + oneRoute.grade;
 
+    // Your results on this route, if you have any.
+    const results = document.createElement("p");
+    results.className = "route-results";
+    const record = account.completedRoutes[oneRoute.id];
+    const highPoint = account.highPoints[oneRoute.id];
+    if (record !== undefined) {
+      // toFixed(1) shows one number after the dot, like 9.5
+      results.textContent = "\u2713 Completed | Ascents: " + record.ascents + " | Fastest: " + record.fastestTime + " s";
+    } else if (highPoint !== undefined) {
+      results.textContent = "High point: " + highPoint.toFixed(1) + " m";
+    } else {
+      results.textContent = "Not tried yet";
+    }
+
     const startButton = document.createElement("button");
     startButton.textContent = "Start Climb";
     startButton.addEventListener("click", function () {
@@ -1393,6 +1472,7 @@ function showRouteCards() {
 
     card.appendChild(name);
     card.appendChild(grade);
+    card.appendChild(results);
     card.appendChild(startButton);
     card.appendChild(likeButton);
     routeList.appendChild(card);
@@ -1451,6 +1531,7 @@ function startClimb(chosenRoute) {
 function showMenu() {
   document.exitPointerLock(); // the menu uses the real mouse
   resetClimb();
+  showRouteCards(); // redraw the cards, so they show your newest results
   menuScreen.style.display = "block";
   isInMenu = true;
 }
