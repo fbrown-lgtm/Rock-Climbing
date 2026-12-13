@@ -873,14 +873,52 @@ function armGivingOut(hand) {
 
 // While a hand is dragged, turn the holding arm's line red if it's past
 // the limit, as a warning. Every other line stays black.
+// If the arm stays red for this long, it gives out and you fall.
+const armSlipTime = 1000; // milliseconds (1 second)
+let redSince = null;      // when the arm turned red, or null if it isn't red
+
 function updateArmWarning() {
   const holder = draggingLimb === null ? null : otherHand(draggingLimb);
+  let isRed = false;
   for (const limb of limbNames) {
     if (limb === holder && armGivingOut(limb)) {
       limbLines[limb].material.color.set("red");
+      isRed = true;
     } else {
       limbLines[limb].material.color.set("black");
     }
+  }
+
+  if (isRed && redSince === null) {
+    redSince = Date.now(); // it just turned red: start the timer
+    statusText.textContent = "Your arm is slipping!";
+  } else if (!isRed && redSince !== null) {
+    redSince = null; // not red any more, so stop the timer
+    if (draggingLimb !== null) {
+      statusText.textContent = "Arm OK again.";
+    }
+  }
+}
+
+// The arm gave out: count the fall, then fall to the checkpoint or the start.
+function armGaveOut() {
+  recordFall(); // count it in the account, like running out of stamina
+  if (practiceMode && checkpoint !== null) {
+    fall("Your arm gave out!", "Your arm gave out! Back to your checkpoint.", checkpoint);
+  } else {
+    fall("Your arm gave out!", "Your arm gave out! Starting again from the ground.", route.startPositions);
+  }
+}
+
+// Called by the animation loop every frame (part 21).
+// Has the arm been red for a whole second? Then it gives out right now.
+function checkArmSlip() {
+  if (redSince === null || isFalling) {
+    return;
+  }
+  if (Date.now() - redSince >= armSlipTime) {
+    redSince = null;
+    armGaveOut(); // fall() also lets go of the limb you were dragging
   }
 }
 
@@ -1163,12 +1201,7 @@ function dropLimb() {
   // The arm rule: after a hand moves, is the other arm giving out?
   // (Not if the climb just finished, or you're already falling from no stamina.)
   if (movedHand !== null && !isFinished && !isFalling && armGivingOut(otherHand(movedHand))) {
-    recordFall(); // count it in the account, like running out of stamina
-    if (practiceMode && checkpoint !== null) {
-      fall("Your arm gave out!", "Your arm gave out! Back to your checkpoint.", checkpoint);
-    } else {
-      fall("Your arm gave out!", "Your arm gave out! Starting again from the ground.", route.startPositions);
-    }
+    armGaveOut();
   }
 
   draggingLimb = null;
@@ -2123,6 +2156,7 @@ function animate(time) {
   }
 
   followClimber(seconds);
+  checkArmSlip(); // red arm for 1 second? Then fall.
 
   renderer.render(scene, camera);
 }
