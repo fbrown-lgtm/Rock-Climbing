@@ -493,13 +493,13 @@ for (const limb of limbNames) {
   });
 }
 
-// Number keys also pick a limb: 1 = right hand, 2 = left hand,
-// 3 = right foot, 4 = left foot. Any other key is ignored.
+// Number keys also pick a limb: 1 = left hand, 2 = right hand,
+// 3 = left foot, 4 = right foot. Any other key is ignored.
 const limbKeys = {
-  "1": "rightHand",
-  "2": "leftHand",
-  "3": "rightFoot",
-  "4": "leftFoot"
+  "1": "leftHand",
+  "2": "rightHand",
+  "3": "leftFoot",
+  "4": "rightFoot"
 };
 
 document.addEventListener("keydown", function (event) {
