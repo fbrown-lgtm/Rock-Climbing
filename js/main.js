@@ -305,6 +305,89 @@ function joinSpot(middle, lean, limb) {
   return spot;
 }
 
+// Sagging: when the body leans, it hangs lower on the wall. "Full sag" is
+// dropping until an arm is almost straight (sagArmStraightness of its full
+// length). How much of the full sag happens depends on the lean, from this
+// table (in between two rows it grows smoothly). It never sags so far that
+// a leg would be overstretched.
+// This is only how it looks; the rules still use the normal body spot.
+const sagTable = [
+  { lean: 0, amount: 0 },    // standing straight: no sag
+  { lean: 10, amount: 0.1 }, // 10 degrees: 10% of full sag
+  { lean: 20, amount: 0.5 }, // 20 degrees: 50%
+  { lean: 30, amount: 1 }    // 30 degrees or more: full sag
+];
+const sagArmStraightness = 0.95; // 95% of the arm's full length
+const sagStep = 0.01; // how far the body drops each try
+
+// How much of the full sag to use (0 to 1) for a lean in degrees.
+function sagAmountFor(leanDegrees) {
+  for (let i = 1; i < sagTable.length; i = i + 1) {
+    const low = sagTable[i - 1];
+    const high = sagTable[i];
+    if (leanDegrees <= high.lean) {
+      // How far between the two rows we are (0 to 1).
+      const between = (leanDegrees - low.lean) / (high.lean - low.lean);
+      return low.amount + between * (high.amount - low.amount);
+    }
+  }
+  return 1; // past the last row: full sag
+}
+
+// How far a limb's spot is from its shoulder or hip, if the body's middle
+// were at height bodyY.
+function limbStretchAt(bodyMesh, bodyY, spots, limb) {
+  const dx = spots[limb].x - bodyMesh.position.x;
+  const dy = spots[limb].y - (bodyY + limbJoinHeight[limb]);
+  return Math.sqrt(dx * dx + dy * dy);
+}
+
+// Move a body (or the ghost's body) down if it leans too far.
+// "spots" has the four limb spots: { leftHand: {x, y}, rightHand: ... }
+function sagBody(bodyMesh, spots) {
+  const leanDegrees = Math.abs(bodyLeanFor(spots)) * 180 / Math.PI;
+  const amount = sagAmountFor(leanDegrees);
+  if (amount === 0) {
+    return; // standing straight: no sag
+  }
+
+  // First find the full sag: drop a little at a time (at most 200 tries =
+  // 2 units) until an arm would be almost straight or any limb overstretched.
+  const startY = bodyMesh.position.y;
+  let fullSagY = startY;
+  for (let i = 0; i < 200; i = i + 1) {
+    const newY = fullSagY - sagStep;
+    let canDrop = true;
+    for (const arm of ["leftHand", "rightHand"]) {
+      if (limbStretchAt(bodyMesh, newY, spots, arm) > sagArmStraightness * maxLimbStretch[arm]) {
+        canDrop = false;
+      }
+    }
+    for (const limb of limbNames) {
+      if (limbStretchAt(bodyMesh, newY, spots, limb) > maxLimbStretch[limb]) {
+        canDrop = false;
+      }
+    }
+    if (canDrop === false) {
+      break;
+    }
+    fullSagY = newY;
+  }
+
+  // Then only drop part of the way, depending on the lean.
+  bodyMesh.position.y = startY - amount * (startY - fullSagY);
+}
+
+// The four holds of a set of limb holds, as spots for bodyLeanFor and sagBody.
+function holdSpotsFor(limbHolds) {
+  return {
+    leftHand: findHold(limbHolds.leftHand),
+    rightHand: findHold(limbHolds.rightHand),
+    leftFoot: findHold(limbHolds.leftFoot),
+    rightFoot: findHold(limbHolds.rightFoot)
+  };
+}
+
 // Redraw one limb so it goes from the body, through its elbow or knee,
 // to that limb's cube.
 function redrawLine(limb) {
@@ -463,6 +546,7 @@ function findBodySpot(limbHolds) {
 function updateClimber() {
   const bodySpot = findBodySpot(climber);
   body.position.set(bodySpot.x, bodySpot.y, 0.5);
+  sagBody(body, holdSpotsFor(climber)); // hang lower if leaning a lot
 
   for (const limb of limbNames) {
     const hold = findHold(climber[limb]);
@@ -1097,6 +1181,11 @@ function stretchToward(limb, spot) {
   }
 
   body.position.set(bodySpot.x, bodySpot.y, 0.5);
+
+  // Hang lower if leaning a lot. Use the cube's spot for this limb.
+  const spots = holdSpotsFor(climber);
+  spots[limb] = { x: spot.x, y: spot.y };
+  sagBody(body, spots);
   return pulledBack;
 }
 
@@ -1531,12 +1620,8 @@ function updateGhost() {
 
   const bodySpot = findBodySpot(checkpoint);
   ghostBody.position.set(bodySpot.x, bodySpot.y, 0.5);
-  const ghostLean = bodyLeanFor({
-    leftHand: findHold(checkpoint.leftHand),
-    rightHand: findHold(checkpoint.rightHand),
-    leftFoot: findHold(checkpoint.leftFoot),
-    rightFoot: findHold(checkpoint.rightFoot)
-  });
+  const ghostLean = bodyLeanFor(holdSpotsFor(checkpoint));
+  sagBody(ghostBody, holdSpotsFor(checkpoint)); // the ghost sags too
   ghostBody.rotation.z = ghostLean; // the ghost leans like the climber did
 
   for (const limb of limbNames) {
