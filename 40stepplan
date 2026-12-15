@@ -1,0 +1,41 @@
+1. Create the project folder structure for HTML, CSS, JavaScript, images, and route data.
+2. Create a basic index.html page with a title and empty game area.
+3. Add Three.js to the project and confirm a blank 3D scene opens in the browser.
+4. Create a camera, lighting, and a simple indoor climbing-gym wall.
+5. Add mouse camera rotation and a reset-camera button.
+6. Create the first 5.6 route using simple colored 3D holds.
+7. Add a start hold, finish hold, and route data for each hold’s position.
+8. Add a simple climber with four visible limb markers: left hand, right hand, left foot, and right foot.
+9. Add four buttons so the player can select which limb to move.
+10. Let the player click a hold to move the selected limb.
+11. Add reach checking to see if a limb is more than 1 units from the body so a limb can move only to nearby usable holds.
+12. Show an error message when the player clicks a hold that is too far away or invalid.
+13. Add a stamina bar starting at 100.
+14. Make stamina decrease by 1 every second and decrease more after each valid limb move.
+15. Add a valid rest position and a Rest button that restores exactly 10 stamina after 3 seconds.
+16. Make the climber fall when stamina reaches zero; restart from the ground in normal mode.
+17. Add practice mode with checkpoints, player can place checkpoint that save there location and limb position, so a fall returns the player to the latest checkpoint.
+18. Detect when either hand reaches the finish hold, then show a climb-complete screen.
+19a. Build the menu add route filters to this menu
+19b. Add likes, account statistics, and localStorage saving to the menu.
+20. Add the 5.9 and 5.12 routes, test W1-W5, have someone else play the game, and fix the most confusing problem they find.
+21. Split main.js into smaller files (climber, holds, stamina, menu) so later steps are easier to find and change.
+22. Add a Settings screen that lists every key (1-4, R, X, T, M, F).
+23. Add a keybind changer: click a key in Settings, press a new key, and save it in localStorage.
+24. Improve stamina: drain more when limbs are stretched far or the body leans a lot (hanging is harder).
+25. Improve stamina: while dragging, show how much stamina the move will cost.
+26. Remove impossible positions part 1: limit how far hands can cross each other, and feet too.
+27. Remove impossible positions part 2: arms and legs can't pass through the body.
+28. Remove impossible positions part 3: playtest for other weird poses and block them one at a time.
+29. Remove impossible positions part 4: re-check that every route can still be climbed, and fix holds if not.
+30. Move more than one limb part 1: hold Shift to pick two limbs at once.
+31. Move more than one limb part 2: move both together as a jump (a "dyno") that costs extra stamina and can miss.
+32. Add new holds: pinch, undercling (only good when pulling up), and volume (a big shape), each with its own look and stamina cost.
+33. 3D wall part 1: build wall panels at angles (slab, straight, overhang).
+34. 3D wall part 2: holds sit on the angled panels, and the climber and dragging follow the wall's angle.
+35. 3D wall part 3: overhangs cost more stamina, and the camera follows around the angles.
+36. Add a route maker: click to place holds, then save the route as a file, to build climbs faster.
+37. Worlds part 1: world data, a world-select screen, and unlocking the next world by finishing climbs.
+38. Worlds part 2: World 1 with 10 climbs (the 3 existing routes plus 7 new ones).
+39. Worlds part 3: World 2 with 10 climbs on the 3D wall, using the new holds.
+40. Add sound effects (grab, fall, finish), have someone else playtest, and fix the most confusing problem they find.
