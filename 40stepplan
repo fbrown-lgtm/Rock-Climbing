@@ -22,10 +22,10 @@
 21. Split main.js into smaller files (climber, holds, stamina, menu) so later steps are easier to find and change.
 22. Add a Settings screen that lists every key (1-4, R, X, T, M, F).
 23. Add a keybind changer: click a key in Settings, press a new key, and save it in localStorage.
-24. Improve stamina: drain more when limbs are stretched far or the body leans a lot (hanging is harder).
+24. Improve stamina: drain more when based on angle and position of body, holds distance. Give more stamina.
 25. Improve stamina: while dragging, show how much stamina the move will cost.
 26. Remove impossible positions part 1: limit how far hands can cross each other, and feet too.
-27. Remove impossible positions part 2: arms and legs can't pass through the body.
+27. Remove impossible positions part 2: arms and legs can't pass through the body. Body has to come away from the wall.
 28. Remove impossible positions part 3: playtest for other weird poses and block them one at a time.
 29. Remove impossible positions part 4: re-check that every route can still be climbed, and fix holds if not.
 30. Move more than one limb part 1: hold Shift to pick two limbs at once.
@@ -36,6 +36,6 @@
 35. 3D wall part 3: overhangs cost more stamina, and the camera follows around the angles.
 36. Add a route maker: click to place holds, then save the route as a file, to build climbs faster.
 37. Worlds part 1: world data, a world-select screen, and unlocking the next world by finishing climbs.
-38. Worlds part 2: World 1 with 10 climbs (the 3 existing routes plus 7 new ones).
-39. Worlds part 3: World 2 with 10 climbs on the 3D wall, using the new holds.
+38. Worlds part 2: World 1 with 10 climbs (the 3 existing routes plus 2 new ones add more later).
+39. Worlds part 3: World 2 with 3 climbs (add more later) on the 3D wall, using the new holds.
 40. Add sound effects (grab, fall, finish), have someone else playtest, and fix the most confusing problem they find.
