@@ -39,6 +39,8 @@ import {
   findBodySpot,
   updateClimber,
   limbsNotOverstretched,
+  limbJoinHeight,
+  maxLimbStretch,
   stretchToward
 } from "./climber.js";
 
@@ -174,7 +176,7 @@ document.addEventListener("keydown", function (event) {
 
 // 13. Stamina. The climber starts with full stamina and loses some
 //     every second and with every move.
-const maxStamina = 200;
+const maxStamina = 250;
 let stamina = maxStamina;
 const normalMoveCost = 5;    // stamina used by a normal move
 const longMoveCost = 8;      // stamina used by a long move
@@ -192,10 +194,10 @@ function updateStaminaBar() {
   staminaText.textContent = "Stamina: " + stamina;
 
   // Change the bar's color when stamina gets low.
-  // Red is checked first, because 15 is also "80 or less".
-  if (stamina <= 40) {
+  // Red is checked first, because 15 is also "100 or less".
+  if (stamina <= 50) {
     staminaFill.style.backgroundColor = "red";
-  } else if (stamina <= 80) {
+  } else if (stamina <= 100) {
     staminaFill.style.backgroundColor = "orange";
   } else {
     staminaFill.style.backgroundColor = "green";
@@ -228,17 +230,79 @@ function clearPracticeTotals() {
   practiceStartTime = null;
 }
 
-// How much stamina the timer takes each second right now:
+// How much stamina the timer takes each second right now (the base drain):
 // 1 for the first 75 seconds, 2 for the next 75, then 3, and so on.
 // Math.floor rounds down, so 80 seconds / 75 = 1.06... becomes 1.
 const drainText = document.getElementById("drain-text");
 
-function drainPerSecond() {
+function baseDrain() {
   if (climbStartTime === null) {
     return 1; // the climb hasn't started yet
   }
   const secondsClimbing = (Date.now() - climbStartTime) / 1000;
   return 1 + Math.floor(secondsClimbing / drainSpeedUpTime);
+}
+
+// A hard position drains more (step 24). It's checked from the holds the
+// limbs are on, so it changes after each move.
+//   Stretched: if 2 or more limbs are past 80% of their full length, +1.
+//   Leaning: past 30 degrees +1, past 60 degrees +2.
+const stretchedPart = 0.8;     // 80% of a limb's full length
+const stretchedLimbsNeeded = 2; // how many limbs must be that stretched
+const leanForPlusOne = 30;     // degrees
+const leanForPlusTwo = 60;     // degrees
+
+// Gives back the extra drain and the reasons for it, like
+// { extra: 2, reasons: ["stretched", "leaning"] }.
+function positionDrain() {
+  let extra = 0;
+  const reasons = [];
+
+  // Stretch: how far each limb is from its shoulder or hip, using the body's
+  // real spot (the same one the reach rule uses, not the sagged drawing).
+  const bodySpot = findBodySpot(climber);
+  let stretchedLimbs = 0;
+  for (const limb of limbNames) {
+    const hold = findHold(climber[limb]);
+    const dx = hold.x - bodySpot.x;
+    const dy = hold.y - (bodySpot.y + limbJoinHeight[limb]);
+    const distance = Math.sqrt(dx * dx + dy * dy);
+    if (distance > stretchedPart * maxLimbStretch[limb]) {
+      stretchedLimbs = stretchedLimbs + 1;
+    }
+  }
+  if (stretchedLimbs >= stretchedLimbsNeeded) {
+    extra = extra + 1;
+    reasons.push("stretched");
+  }
+
+  // Lean: the same lean you see on the screen, in degrees (180 degrees = PI).
+  const leanDegrees = Math.abs(bodyLeanFor(holdSpotsFor(climber))) * 180 / Math.PI;
+  if (leanDegrees > leanForPlusTwo) {
+    extra = extra + 2;
+    reasons.push("leaning a lot");
+  } else if (leanDegrees > leanForPlusOne) {
+    extra = extra + 1;
+    reasons.push("leaning");
+  }
+
+  return { extra: extra, reasons: reasons };
+}
+
+// The whole drain: the base drain plus the extra for a hard position.
+function drainPerSecond() {
+  return baseDrain() + positionDrain().extra;
+}
+
+// Show the drain on the HUD, with the reasons for any extra,
+// like "Drain: 3/s (stretched, leaning)".
+function updateDrainText() {
+  const position = positionDrain();
+  let text = "Drain: " + (baseDrain() + position.extra) + "/s";
+  if (position.reasons.length > 0) {
+    text = text + " (" + position.reasons.join(", ") + ")";
+  }
+  drainText.textContent = text;
 }
 
 // Start the timer, but only the first time this is called.
@@ -249,7 +313,7 @@ function startStaminaTimer() {
   climbStartTime = Date.now(); // the climb starts with the first move
   staminaTimer = setInterval(function () {
     addClimbSecond(); // one more second of climbing for the account (part 20)
-    drainText.textContent = "Drain: " + drainPerSecond() + "/s";
+    updateDrainText();
     if (isResting) {
       return; // no stamina is lost while resting (but the clock keeps going)
     }
@@ -664,6 +728,7 @@ function dropLimb() {
     }
     startStaminaTimer();
     recordHighPoint(); // a new high point? (part 20)
+    updateDrainText(); // the new position might drain more or less (step 24)
 
     if (handOnFinish()) {
       // Reaching the top counts, even if it uses your last bit of stamina.
@@ -848,7 +913,6 @@ function restartFrom(holds) {
   isResting = false;
   restButton.disabled = false;
   restCounts = {};
-  drainText.textContent = "Drain: 1/s"; // the drain starts slow again
 
   // No limb selected.
   selectedLimb = null;
@@ -863,6 +927,7 @@ function restartFrom(holds) {
   // A fresh count of moves and time.
   moveCount = 0;
   climbStartTime = null;
+  updateDrainText(); // the drain starts slow again (plus any extra for the start position)
 
   // In normal mode every restart is a fresh start, so the practice totals go too.
   // In practice mode they keep counting after a fall.

@@ -498,5 +498,7 @@ export {
   findBodySpot,
   updateClimber,
   limbsNotOverstretched,
+  limbJoinHeight,
+  maxLimbStretch,
   stretchToward
 };
