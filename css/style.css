@@ -181,7 +181,8 @@ body {
 #account-button,
 #account-back,
 #settings-button,
-#settings-back {
+#settings-back,
+#reset-keys {
   padding: 8px 16px;
   font-size: 16px;
   cursor: pointer;
@@ -408,4 +409,16 @@ body {
 
 #mouse-list li {
   margin: 6px 0;
+}
+
+/* The Change buttons in the key table */
+.change-key {
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+/* Messages on the Settings screen, like "Rest is now Q." */
+#settings-message {
+  min-height: 1.2em; /* keeps its space even when empty, so nothing jumps */
+  color: #ffd966;
 }

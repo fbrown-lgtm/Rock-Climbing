@@ -14,9 +14,9 @@ import { buildHolds, findHold, holdExtraCost } from "./holds.js";
 import { account, recordAscent, recordHighPoint, recordFall, addClimbSecond } from "./account.js";
 // Load the menu's helpers (menu.js).
 import { isTyping, gameKeysAreOff, showRouteCards, whenStartClimbPressed } from "./menu.js";
-// Load the Settings screen (settings.js). Loading it is enough: it sets up
-// its own buttons, so main.js doesn't need anything from it yet.
-import "./settings.js";
+// Load the keys (settings.js): pressedKeyIs checks if a keydown was the key
+// for an action, since the player can change keys on the Settings screen.
+import { pressedKeyIs, isChoosingKey } from "./settings.js";
 // Load the climber: its data, 3D parts, drawing, and reach math (climber.js).
 import {
   climber,
@@ -45,11 +45,11 @@ import {
 // The F key turns true fullscreen on or off (hides the browser's tabs too).
 // document.fullscreenElement is null when we're NOT fullscreen.
 document.addEventListener("keydown", function (event) {
-  if (event.key !== "f" && event.key !== "F") {
+  if (pressedKeyIs(event, "fullscreen") === false) {
     return;
   }
-  if (isTyping()) {
-    return; // typing an "f" in the search box shouldn't go fullscreen
+  if (isTyping() || isChoosingKey()) {
+    return; // typing in the search box or choosing a key in Settings shouldn't go fullscreen
   }
   if (event.repeat) {
     return;
@@ -135,17 +135,23 @@ for (const limb of limbNames) {
   });
 }
 
-// Number keys also pick a limb: 1 = left hand, 2 = right hand,
-// 3 = left foot, 4 = right foot. Any other key is ignored.
-const limbKeys = {
-  "1": "leftHand",
-  "2": "rightHand",
-  "3": "leftFoot",
-  "4": "rightFoot"
-};
+// Number keys also pick a limb: at the start 1 = left hand, 2 = right hand,
+// 3 = left foot, 4 = right foot (they can be changed in Settings).
+// Any other key is ignored.
+
+// Which limb's key is this? Gives back the limb's name, or undefined if none.
+// (The limb names are also their ids in settings.js.)
+function limbForKey(event) {
+  for (const limb of limbNames) {
+    if (pressedKeyIs(event, limb)) {
+      return limb;
+    }
+  }
+  return undefined;
+}
 
 document.addEventListener("keydown", function (event) {
-  const limb = limbKeys[event.key];
+  const limb = limbForKey(event);
   if (limb === undefined) {
     return; // not one of our keys
   }
@@ -796,7 +802,7 @@ restButton.addEventListener("click", rest);
 
 // The R key rests too (lowercase r, or R with Caps Lock on).
 document.addEventListener("keydown", function (event) {
-  if (event.key !== "r" && event.key !== "R") {
+  if (pressedKeyIs(event, "rest") === false) {
     return; // not the rest key
   }
   if (gameKeysAreOff()) {
@@ -890,7 +896,7 @@ resetPlayerButton.addEventListener("click", function () {
 // The X key presses the Reset player button for you, so it runs the exact
 // same code (including the practice-mode double press).
 document.addEventListener("keydown", function (event) {
-  if (event.key !== "x" && event.key !== "X") {
+  if (pressedKeyIs(event, "resetPlayer") === false) {
     return;
   }
   if (gameKeysAreOff()) {
@@ -1092,7 +1098,7 @@ saveCheckpointButton.addEventListener("click", function () {
 // The T key presses the Save checkpoint button for you. A greyed-out
 // (disabled) button ignores click(), so T does nothing in normal mode.
 document.addEventListener("keydown", function (event) {
-  if (event.key !== "t" && event.key !== "T") {
+  if (pressedKeyIs(event, "saveCheckpoint") === false) {
     return;
   }
   if (gameKeysAreOff()) {
@@ -1215,7 +1221,7 @@ backToMenuButton.addEventListener("click", showMenu);
 
 // The M key opens the menu, like the Menu button.
 document.addEventListener("keydown", function (event) {
-  if (event.key !== "m" && event.key !== "M") {
+  if (pressedKeyIs(event, "menu") === false) {
     return;
   }
   if (gameKeysAreOff()) {

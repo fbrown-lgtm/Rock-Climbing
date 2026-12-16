@@ -1,40 +1,139 @@
-// settings.js: the Settings screen. It shows every key and what it does.
-// The list of keys lives here as data. (In step 23 the game will read its
-// keys from this list, so changing a key here changes it everywhere.)
+// settings.js: the Settings screen and the game's keys. It keeps the list of
+// keys, lets the player change them, and saves them in localStorage. The rest
+// of the game asks this file which key does what (pressedKeyIs / keyFor).
 
-// Every key in the game: what it does ("action") and which key it is ("key").
-// "key" is written the way the browser names it in event.key.
+// Every key in the game. "id" is the name the code uses, "action" is what the
+// player sees, and "key" is the key (written the way the browser names it in
+// event.key, in lowercase). "fixed: true" means it can't be changed.
 const keyBindings = [
-  { action: "Pick up left hand", key: "1" },
-  { action: "Pick up right hand", key: "2" },
-  { action: "Pick up left foot", key: "3" },
-  { action: "Pick up right foot", key: "4" },
-  { action: "Rest", key: "r" },
-  { action: "Reset player", key: "x" },
-  { action: "Save checkpoint (practice mode)", key: "t" },
-  { action: "Menu", key: "m" },
-  { action: "Fullscreen on / off", key: "f" },
-  { action: "Get your mouse back", key: "Escape" }
+  { id: "leftHand", action: "Pick up left hand", key: "1" },
+  { id: "rightHand", action: "Pick up right hand", key: "2" },
+  { id: "leftFoot", action: "Pick up left foot", key: "3" },
+  { id: "rightFoot", action: "Pick up right foot", key: "4" },
+  { id: "rest", action: "Rest", key: "r" },
+  { id: "resetPlayer", action: "Reset player", key: "x" },
+  { id: "saveCheckpoint", action: "Save checkpoint (practice mode)", key: "t" },
+  { id: "menu", action: "Menu", key: "m" },
+  { id: "fullscreen", action: "Fullscreen on / off", key: "f" },
+  // The browser always uses Esc to give the mouse back, so it can't change.
+  { id: "mouseBack", action: "Get your mouse back", key: "Escape", fixed: true }
 ];
+
+// Remember the starting keys, so Reset keys can put them back.
+// (Made from the list above: { leftHand: "1", rightHand: "2", ... })
+const defaultKeys = {};
+for (const binding of keyBindings) {
+  defaultKeys[binding.id] = binding.key;
+}
+
+// --- Finding keys ---
+
+// Find one binding by its id, like "rest".
+function findBinding(id) {
+  for (const binding of keyBindings) {
+    if (binding.id === id) {
+      return binding;
+    }
+  }
+  return null;
+}
+
+// Which key does this action use right now? keyFor("rest") gives "r".
+function keyFor(id) {
+  return findBinding(id).key;
+}
+
+// Was the key in this keydown event the key for this action?
+// toLowerCase() so "R" (Shift or Caps Lock) counts the same as "r".
+function pressedKeyIs(event, id) {
+  return event.key.toLowerCase() === keyFor(id).toLowerCase();
+}
 
 // How a key looks on the screen: "r" shows as "R", "Escape" as "Esc".
 function keyName(key) {
   if (key === "Escape") {
     return "Esc";
   }
+  if (key === " ") {
+    return "Space";
+  }
   return key.toUpperCase();
 }
 
+// --- Saving the keys ---
+// The keys are saved by themselves, separate from the account,
+// so Reset account doesn't change them.
+const keysSaveKey = "summitSequenceKeys";
+
+function saveKeys() {
+  const saved = {};
+  for (const binding of keyBindings) {
+    saved[binding.id] = binding.key;
+  }
+  localStorage.setItem(keysSaveKey, JSON.stringify(saved));
+}
+
+// Load the saved keys, if there are any. Anything missing or broken
+// just keeps its default key.
+function loadKeys() {
+  const savedText = localStorage.getItem(keysSaveKey);
+  if (savedText === null) {
+    return; // nothing saved yet: use the defaults
+  }
+  try {
+    const saved = JSON.parse(savedText);
+    for (const binding of keyBindings) {
+      if (binding.fixed !== true && typeof saved[binding.id] === "string") {
+        binding.key = saved[binding.id];
+      }
+    }
+  } catch (error) {
+    // Broken saved text: keep the default keys.
+  }
+}
+
+// --- Showing the current keys on the game's buttons ---
+
+// Put the current key in a button's label, like "Rest (R)".
+function labelButton(buttonId, text, id) {
+  document.getElementById(buttonId).textContent = text + " (" + keyName(keyFor(id)) + ")";
+}
+
+function updateKeyLabels() {
+  labelButton("button-leftHand", "Left hand", "leftHand");
+  labelButton("button-rightHand", "Right hand", "rightHand");
+  labelButton("button-leftFoot", "Left foot", "leftFoot");
+  labelButton("button-rightFoot", "Right foot", "rightFoot");
+  labelButton("rest-button", "Rest", "rest");
+  labelButton("reset-player", "Reset player", "resetPlayer");
+  labelButton("save-checkpoint", "Save checkpoint", "saveCheckpoint");
+  labelButton("menu-button", "Menu", "menu");
+  document.getElementById("key-hints").textContent =
+    keyName(keyFor("fullscreen")) + " = fullscreen | Esc = get your mouse back";
+}
+
+// --- The Settings screen ---
+
 const settingsScreen = document.getElementById("settings-screen");
 const keyTable = document.getElementById("key-table");
+const settingsMessage = document.getElementById("settings-message");
 
-// Fill in the key table from keyBindings, then show the Settings screen.
-function showSettings() {
+// The id of the action waiting for a new key, or null if none is.
+let waitingForKey = null;
+
+// Is the Settings screen waiting for a key right now? (main.js uses this so
+// pressing F to choose a key doesn't also go fullscreen.)
+function isChoosingKey() {
+  return waitingForKey !== null;
+}
+
+// Fill in the key table from keyBindings.
+function drawKeyTable() {
   keyTable.innerHTML = ""; // clear the old rows
 
   // The heading row.
   const headingRow = document.createElement("tr");
-  for (const heading of ["Action", "Key"]) {
+  for (const heading of ["Action", "Key", ""]) {
     const cell = document.createElement("th");
     cell.textContent = heading;
     headingRow.appendChild(cell);
@@ -47,19 +146,105 @@ function showSettings() {
     const actionCell = document.createElement("td");
     actionCell.textContent = binding.action;
     const keyCell = document.createElement("td");
-    keyCell.textContent = keyName(binding.key);
+    const buttonCell = document.createElement("td");
+
+    if (binding.id === waitingForKey) {
+      keyCell.textContent = "Press a key...";
+    } else {
+      keyCell.textContent = keyName(binding.key);
+    }
+
+    // Every key but the fixed one gets a Change button.
+    if (binding.fixed !== true) {
+      const changeButton = document.createElement("button");
+      changeButton.textContent = "Change";
+      changeButton.className = "change-key";
+      changeButton.addEventListener("click", function () {
+        waitingForKey = binding.id;
+        settingsMessage.textContent = "Press the new key for " + binding.action + " (Esc to cancel).";
+        changeButton.blur(); // so pressing Space or Enter doesn't click the button again
+        drawKeyTable();
+      });
+      buttonCell.appendChild(changeButton);
+    }
+
     row.appendChild(actionCell);
     row.appendChild(keyCell);
+    row.appendChild(buttonCell);
     keyTable.appendChild(row);
   }
+}
 
+// A key was pressed while waiting: use it as the new key.
+document.addEventListener("keydown", function (event) {
+  if (waitingForKey === null) {
+    return; // not choosing a key right now
+  }
+  event.preventDefault(); // stop the key doing anything else on the page
+
+  if (event.key === "Escape") {
+    waitingForKey = null;
+    settingsMessage.textContent = "No change.";
+    drawKeyTable();
+    return;
+  }
+  // Only keys that type one character (letters, numbers, symbols, Space).
+  // Keys like Shift, Tab, or the arrows have longer names, like "Shift".
+  if (event.key.length !== 1) {
+    settingsMessage.textContent = "That key can't be used. Try a letter, number, or symbol.";
+    return;
+  }
+
+  const newKey = event.key.toLowerCase();
+  const binding = findBinding(waitingForKey);
+  const oldKey = binding.key;
+
+  // If another action already uses the new key, the two swap keys.
+  let message = binding.action + " is now " + keyName(newKey) + ".";
+  for (const other of keyBindings) {
+    if (other !== binding && other.key === newKey) {
+      other.key = oldKey;
+      message = message + " " + other.action + " was using it, so it's now " + keyName(oldKey) + ".";
+    }
+  }
+  binding.key = newKey;
+
+  waitingForKey = null;
+  settingsMessage.textContent = message;
+  saveKeys();
+  drawKeyTable();
+  updateKeyLabels();
+});
+
+// Show the Settings screen.
+function showSettings() {
+  waitingForKey = null;
+  settingsMessage.textContent = "";
+  drawKeyTable();
   settingsScreen.style.display = "block";
 }
 
 document.getElementById("settings-button").addEventListener("click", showSettings);
 document.getElementById("settings-back").addEventListener("click", function () {
+  waitingForKey = null; // leaving stops any change that wasn't finished
   settingsScreen.style.display = "none";
 });
 
-// Share these with the other files (step 23 will use keyBindings).
-export { keyBindings, showSettings };
+// Reset keys: every key goes back to its starting key.
+document.getElementById("reset-keys").addEventListener("click", function () {
+  for (const binding of keyBindings) {
+    binding.key = defaultKeys[binding.id];
+  }
+  waitingForKey = null;
+  saveKeys();
+  drawKeyTable();
+  updateKeyLabels();
+  settingsMessage.textContent = "All keys are back to the starting keys.";
+});
+
+// When the game loads: use the saved keys, and show them on the buttons.
+loadKeys();
+updateKeyLabels();
+
+// Share these with the other files.
+export { keyBindings, keyFor, pressedKeyIs, isChoosingKey, showSettings };
