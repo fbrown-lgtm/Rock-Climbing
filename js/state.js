@@ -1,0 +1,22 @@
+// state.js: values that more than one file needs to read AND change.
+// A file can't change a "let" variable that lives in another file, so these
+// live together in one object, "game". Any file can import it and write
+// things like game.route = someRoute, and every other file sees the change.
+
+// Load the route data for each route.
+import { warmUpWall } from "../routes/route-5-6.js";
+import { pocketLine } from "../routes/route-5-9.js";
+import { crimpTower } from "../routes/route-5-12.js";
+
+// Every route in the game. The menu shows one card for each.
+// New routes get imported above and added to this list.
+export const allRoutes = [warmUpWall, pocketLine, crimpTower];
+
+export const game = {
+  // The route being climbed. It changes when you pick one in the menu.
+  route: allRoutes[0],
+  // Is practice mode on? (The practice checkbox in main.js changes it.)
+  practiceMode: false,
+  // Is the menu showing? The page starts on the menu.
+  isInMenu: true
+};

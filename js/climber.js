@@ -1,0 +1,502 @@
+// climber.js: the climber. It keeps which hold each limb is on, builds the
+// body, head, limbs, elbows, and knees, and draws them in the right place
+// (leaning and sagging too). It also has the reach math: where the body
+// goes, and whether a set of holds is too far apart to reach.
+
+// Load the Three.js library (the import map in index.html says where it comes from).
+import * as THREE from "three";
+import { scene } from "./scene.js";
+import { game } from "./state.js";
+import { findHold } from "./holds.js";
+
+// 8. The climber's data: which hold each limb is on, by hold id.
+//    It starts as a copy of the route's start positions.
+const climber = {
+  leftHand: game.route.startPositions.leftHand,
+  rightHand: game.route.startPositions.rightHand,
+  leftFoot: game.route.startPositions.leftFoot,
+  rightFoot: game.route.startPositions.rightFoot
+};
+
+// 9. The climber's 3D parts: a body, a colored cube for each limb,
+//    and a line from the body to each limb, like a stick figure.
+//    They are created once here. updateClimber() moves them into place.
+const limbNames = ["leftHand", "rightHand", "leftFoot", "rightFoot"];
+const limbColors = {
+  leftHand: "blue",
+  rightHand: "yellow",
+  leftFoot: "purple",
+  rightFoot: "white"
+};
+
+// How big the climber is. 1 = the old size, 0.8 = 80%. Everything about the
+// climber is multiplied by this: the body, cubes, joints, limb lengths and reach.
+const climberSize = 0.8;
+
+// The torso: a capsule 0.15 wide (radius) with a 0.7 middle, so it's taller
+// and thinner than before. Its whole height is 0.7 + 0.15 + 0.15 = 1.0 (x climberSize).
+const torsoRadius = 0.15 * climberSize;
+const torsoMiddle = 0.7 * climberSize;
+const torsoHalfHeight = torsoMiddle / 2 + torsoRadius;
+const bodyShape = new THREE.CapsuleGeometry(torsoRadius, torsoMiddle);
+const bodyMaterial = new THREE.MeshStandardMaterial({ color: "gray" });
+const body = new THREE.Mesh(bodyShape, bodyMaterial);
+scene.add(body);
+
+// The head: a ball sitting on top of the torso. body.add() makes it part of
+// the body, so it moves whenever the body moves (we never move it ourselves).
+const headRadius = 0.13 * climberSize;
+const head = new THREE.Mesh(new THREE.SphereGeometry(headRadius), bodyMaterial);
+head.position.y = torsoHalfHeight + headRadius; // just above the top of the torso
+body.add(head);
+
+// We save each cube and line by limb name, so other code can find them later.
+// markerList is a plain list of the four cubes, used to check if the mouse grabbed one.
+const limbMarkers = {};
+const limbLines = {};
+const limbJoints = {}; // the elbow and knee balls
+
+// Which side of the limb each elbow and knee is on right now (1 or -1), so
+// they don't jump around (see redrawLine). null = not decided yet.
+const jointSide = { leftHand: null, rightHand: null, leftFoot: null, rightFoot: null };
+
+// Forget every joint's side, so they can all pick fresh (used when restarting).
+function resetJointSides() {
+  for (const limb of limbNames) {
+    jointSide[limb] = null;
+  }
+}
+
+// A joint only changes sides when the limb is almost straight: when the joint
+// sticks out less than this from the straight line.
+const jointSwitchBend = 0.15;
+const markerList = [];
+
+// Where each limb joins the body: arms at the shoulders (0.3 above the
+// body's middle), legs at the hips (0.3 below). The reach rule and the
+// drawing both measure from these spots.
+const limbJoinHeight = {
+  leftHand: 0.3 * climberSize,
+  rightHand: 0.3 * climberSize,
+  leftFoot: -0.3 * climberSize,
+  rightFoot: -0.3 * climberSize
+};
+
+// The longest each limb can stretch, from its shoulder or hip.
+// Legs are longer than arms, like real people. At climberSize 0.8:
+// arms 1.375 x 0.8 = 1.1, legs 1.5 x 0.8 = 1.2.
+const maxLimbStretch = {
+  leftHand: 1.375 * climberSize,
+  rightHand: 1.375 * climberSize,
+  leftFoot: 1.5 * climberSize,
+  rightFoot: 1.5 * climberSize
+};
+
+// Each limb has two equal parts (upper and lower), so each part is half
+// the limb's longest stretch: 0.55 for arms, 0.6 for legs.
+
+for (const limb of limbNames) {
+  const markerShape = new THREE.BoxGeometry(0.2 * climberSize, 0.2 * climberSize, 0.2 * climberSize);
+  const markerMaterial = new THREE.MeshStandardMaterial({ color: limbColors[limb] });
+  const marker = new THREE.Mesh(markerShape, markerMaterial);
+  marker.userData.limb = limb; // remember which limb this cube is
+  scene.add(marker);
+  limbMarkers[limb] = marker;
+  markerList.push(marker);
+
+  const lineShape = new THREE.BufferGeometry();
+  const lineMaterial = new THREE.LineBasicMaterial({ color: "black" });
+  const line = new THREE.Line(lineShape, lineMaterial);
+  scene.add(line);
+  limbLines[limb] = line;
+
+  // A small gray ball for the elbow (hands) or knee (feet).
+  const jointShape = new THREE.SphereGeometry(0.06 * climberSize);
+  const jointMaterial = new THREE.MeshStandardMaterial({ color: "gray" });
+  const joint = new THREE.Mesh(jointShape, jointMaterial);
+  scene.add(joint);
+  limbJoints[limb] = joint;
+}
+
+// The body leans (flat on the wall) so its top points at the middle of the
+// two hands and its bottom at the middle of the two feet. It never leans
+// more than this. This is only how it looks: the reach rules still measure
+// from the shoulders and hips as if the body stood straight up.
+const maxBodyLean = 80 * Math.PI / 180; // 80 degrees, in radians
+
+// Work out how much the body leans, given the four limb spots.
+function bodyLeanFor(spots) {
+  const handsX = (spots.leftHand.x + spots.rightHand.x) / 2;
+  const handsY = (spots.leftHand.y + spots.rightHand.y) / 2;
+  const feetX = (spots.leftFoot.x + spots.rightFoot.x) / 2;
+  const feetY = (spots.leftFoot.y + spots.rightFoot.y) / 2;
+  // The angle of the feet-to-hands line, measured from straight up.
+  // Leaning left is a positive angle, leaning right is negative.
+  const lean = Math.atan2(-(handsX - feetX), handsY - feetY);
+  return Math.max(-maxBodyLean, Math.min(maxBodyLean, lean));
+}
+
+// Where a shoulder or hip is when the body leans. Straight up, it's
+// limbJoinHeight above (or below) the middle. Leaning turns that spot
+// around the middle of the body.
+function joinSpot(middle, lean, limb) {
+  const spot = middle.clone();
+  spot.x = spot.x - Math.sin(lean) * limbJoinHeight[limb];
+  spot.y = spot.y + Math.cos(lean) * limbJoinHeight[limb];
+  return spot;
+}
+
+// Sagging: when the body leans, it hangs lower on the wall. "Full sag" is
+// dropping until an arm is almost straight (sagArmStraightness of its full
+// length). How much of the full sag happens depends on the lean, from this
+// table (in between two rows it grows smoothly). It never sags so far that
+// a leg would be overstretched.
+// This is only how it looks; the rules still use the normal body spot.
+const sagTable = [
+  { lean: 0, amount: 0 },    // standing straight: no sag
+  { lean: 10, amount: 0.1 }, // 10 degrees: 10% of full sag
+  { lean: 20, amount: 0.5 }, // 20 degrees: 50%
+  { lean: 30, amount: 1 }    // 30 degrees or more: full sag
+];
+const sagArmStraightness = 0.95; // 95% of the arm's full length
+const sagStep = 0.01; // how far the body drops each try
+
+// How much of the full sag to use (0 to 1) for a lean in degrees.
+function sagAmountFor(leanDegrees) {
+  for (let i = 1; i < sagTable.length; i = i + 1) {
+    const low = sagTable[i - 1];
+    const high = sagTable[i];
+    if (leanDegrees <= high.lean) {
+      // How far between the two rows we are (0 to 1).
+      const between = (leanDegrees - low.lean) / (high.lean - low.lean);
+      return low.amount + between * (high.amount - low.amount);
+    }
+  }
+  return 1; // past the last row: full sag
+}
+
+// How far a limb's spot is from its shoulder or hip, if the body's middle
+// were at height bodyY.
+function limbStretchAt(bodyMesh, bodyY, spots, limb) {
+  const dx = spots[limb].x - bodyMesh.position.x;
+  const dy = spots[limb].y - (bodyY + limbJoinHeight[limb]);
+  return Math.sqrt(dx * dx + dy * dy);
+}
+
+// Move a body (or the ghost's body) down if it leans too far.
+// "spots" has the four limb spots: { leftHand: {x, y}, rightHand: ... }
+function sagBody(bodyMesh, spots) {
+  const leanDegrees = Math.abs(bodyLeanFor(spots)) * 180 / Math.PI;
+  const amount = sagAmountFor(leanDegrees);
+  if (amount === 0) {
+    return; // standing straight: no sag
+  }
+
+  // First find the full sag: drop a little at a time (at most 200 tries =
+  // 2 units) until an arm would be almost straight or any limb overstretched.
+  const startY = bodyMesh.position.y;
+  let fullSagY = startY;
+  for (let i = 0; i < 200; i = i + 1) {
+    const newY = fullSagY - sagStep;
+    let canDrop = true;
+    for (const arm of ["leftHand", "rightHand"]) {
+      if (limbStretchAt(bodyMesh, newY, spots, arm) > sagArmStraightness * maxLimbStretch[arm]) {
+        canDrop = false;
+      }
+    }
+    for (const limb of limbNames) {
+      if (limbStretchAt(bodyMesh, newY, spots, limb) > maxLimbStretch[limb]) {
+        canDrop = false;
+      }
+    }
+    if (canDrop === false) {
+      break;
+    }
+    fullSagY = newY;
+  }
+
+  // Then only drop part of the way, depending on the lean.
+  bodyMesh.position.y = startY - amount * (startY - fullSagY);
+}
+
+// The four holds of a set of limb holds, as spots for bodyLeanFor and sagBody.
+function holdSpotsFor(limbHolds) {
+  return {
+    leftHand: findHold(limbHolds.leftHand),
+    rightHand: findHold(limbHolds.rightHand),
+    leftFoot: findHold(limbHolds.leftFoot),
+    rightFoot: findHold(limbHolds.rightFoot)
+  };
+}
+
+// Redraw one limb so it goes from the body, through its elbow or knee,
+// to that limb's cube.
+function redrawLine(limb) {
+  // Lean the body toward the cubes (the head leans too, since it's
+  // stuck to the body).
+  const lean = bodyLeanFor({
+    leftHand: limbMarkers.leftHand.position,
+    rightHand: limbMarkers.rightHand.position,
+    leftFoot: limbMarkers.leftFoot.position,
+    rightFoot: limbMarkers.rightFoot.position
+  });
+  body.rotation.z = lean;
+
+  // Start at the (leaning) shoulder or hip, not the middle of the body.
+  const start = joinSpot(body.position, lean, limb);
+  const end = limbMarkers[limb].position;
+  start.z = end.z; // the limb lies flat at the cubes' depth, just in front of the body
+  const joint = limbJoints[limb];
+  const partLength = maxLimbStretch[limb] / 2; // upper arm / thigh length
+
+  // Start the joint halfway between the body and the cube.
+  joint.position.addVectors(start, end).multiplyScalar(0.5);
+
+  // How far is it from the body to the cube (on the wall)?
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const distance = Math.sqrt(dx * dx + dy * dy);
+
+  // If the limb isn't fully stretched, it bends. The two parts and the
+  // straight line from body to cube make a triangle with two equal sides
+  // (partLength each). Pythagoras gives how far the joint sits out from the middle:
+  //   bend = square root of (partLength x partLength - half the distance x half the distance)
+  const half = distance / 2;
+  if (distance > 0.001 && half < partLength) {
+    const bend = Math.sqrt(partLength * partLength - half * half);
+
+    // A direction at a right angle to the limb: swap dx and dy, flip one sign.
+    let sideX = -dy / distance;
+    let sideY = dx / distance;
+
+    // There are two sides the joint could go. Pick one.
+    // Knees go on the upper side of the hip-to-foot line (sideY above 0),
+    // elbows on the lower side of the shoulder-to-hand line (sideY below 0),
+    // so neither bends backward.
+    const outward = limb === "leftHand" || limb === "leftFoot" ? -1 : 1;
+    const isArm = limb === "leftHand" || limb === "rightHand";
+    const wantsUp = !isArm;
+    if (Math.abs(sideY) < 0.001) {
+      // The limb is exactly straight up or down, so "upper" and "lower" are
+      // sideways: go outward, left joints to the left, right joints to the right.
+      if (sideX * outward < 0) {
+        sideX = -sideX;
+        sideY = -sideY;
+      }
+    } else if ((sideY > 0) !== wantsUp) {
+      sideX = -sideX;
+      sideY = -sideY;
+    }
+
+    // But if that joint would land across the body's middle line (a left
+    // joint on the right side, or a right one on the left), it flips to
+    // the other side of the limb instead.
+    const jointX = joint.position.x + sideX * bend;
+    if ((jointX - body.position.x) * outward < 0) {
+      sideX = -sideX;
+      sideY = -sideY;
+    }
+
+    // Sticky joint: the rules above say which side the joint WANTS to be on.
+    // wantedSide is 1 if that's the first right-angle direction (-dy, dx),
+    // or -1 if it's the opposite one.
+    const wantedSide = sideX * -dy + sideY * dx > 0 ? 1 : -1;
+    // The joint only moves to that side if it hasn't got a side yet, or the
+    // limb is almost straight. Otherwise it stays where it is, so it never jumps.
+    if (jointSide[limb] === null || bend < jointSwitchBend) {
+      jointSide[limb] = wantedSide;
+    }
+    sideX = jointSide[limb] * -dy / distance;
+    sideY = jointSide[limb] * dx / distance;
+
+    joint.position.x = joint.position.x + sideX * bend;
+    joint.position.y = joint.position.y + sideY * bend;
+  } else {
+    jointSide[limb] = null; // the limb is fully straight, so the joint can pick again
+  }
+
+  // The line now has three points: body, joint, cube. That draws two parts.
+  const line = limbLines[limb];
+  line.geometry.setFromPoints([start, joint.position, end]);
+  line.geometry.computeBoundingSphere(); // tells Three.js where the line is now
+}
+
+// Nudge a body spot until every limb can reach it.
+// limbSpots is a list like [{ limb: "leftHand", x: 1, y: 2 }, ...].
+// Each limb can reach the body if the body is inside a circle: centered on
+// the limb's hold (moved by its join height, because limbs join at the
+// shoulders and hips) with the limb's length as the radius.
+// If the body is outside a circle, we pull it straight back to the edge.
+// Fixing one circle can break another, so we go round them all 30 times.
+// Changes bodySpot. Gives back true if every limb reaches, false if not.
+function fitBodyInReach(bodySpot, limbSpots) {
+  for (let round = 0; round < 30; round = round + 1) {
+    for (const spot of limbSpots) {
+      const centerX = spot.x;
+      const centerY = spot.y - limbJoinHeight[spot.limb];
+      const radius = maxLimbStretch[spot.limb];
+      const dx = bodySpot.x - centerX;
+      const dy = bodySpot.y - centerY;
+      const distance = Math.sqrt(dx * dx + dy * dy);
+      if (distance > radius) {
+        bodySpot.x = centerX + dx / distance * radius;
+        bodySpot.y = centerY + dy / distance * radius;
+      }
+    }
+  }
+
+  // Check: is every limb in reach now? (0.001 of wiggle room for rounding.)
+  for (const spot of limbSpots) {
+    const dx = spot.x - bodySpot.x;
+    const dy = spot.y - (bodySpot.y + limbJoinHeight[spot.limb]);
+    if (Math.sqrt(dx * dx + dy * dy) > maxLimbStretch[spot.limb] + 0.001) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Turn a set of limb holds (like climber) into a list of limb spots.
+function limbSpotsFor(limbHolds) {
+  const limbSpots = [];
+  for (const limb of limbNames) {
+    const hold = findHold(limbHolds[limb]);
+    limbSpots.push({ limb: limb, x: hold.x, y: hold.y });
+  }
+  return limbSpots;
+}
+
+// Give this function a set of limb holds (like climber), and it gives back
+// where the body would be. It starts at the middle point (the average) of the
+// four limbs. If a limb can't reach from there, the body pushes off toward it
+// (fitBodyInReach) until it can, or until another limb runs out of length.
+function findBodySpot(limbHolds) {
+  const limbSpots = limbSpotsFor(limbHolds);
+  let totalX = 0;
+  let totalY = 0;
+  for (const spot of limbSpots) {
+    totalX = totalX + spot.x;
+    totalY = totalY + spot.y;
+  }
+  const bodySpot = { x: totalX / 4, y: totalY / 4 };
+  fitBodyInReach(bodySpot, limbSpots);
+  return bodySpot;
+}
+
+// Move the body, cubes, and lines so they match the climber's data.
+function updateClimber() {
+  const bodySpot = findBodySpot(climber);
+  body.position.set(bodySpot.x, bodySpot.y, 0.5);
+  sagBody(body, holdSpotsFor(climber)); // hang lower if leaning a lot
+
+  for (const limb of limbNames) {
+    const hold = findHold(climber[limb]);
+    const marker = limbMarkers[limb];
+
+    // The cube sits just in front of its hold (z = 0.35), so you can see it.
+    marker.position.set(hold.x, hold.y, 0.35);
+
+    // The line goes from the body to the cube.
+    redrawLine(limb);
+  }
+}
+
+// Put the climber on its start holds.
+updateClimber();
+
+// The reach rule: a set of limb holds is OK if there's a spot for the body
+// where every limb is within its maxLimbStretch (arms 1.1, legs 1.2) of its
+// shoulder or hip. findBodySpot looks for that spot.
+// While dragging, stretchToward (part 14) already keeps the cube in reach,
+// so this check only matters for a hold just past the edge.
+// (maxLimbStretch is with the other climber sizes in part 9.)
+function limbsNotOverstretched(limbHolds) {
+  const bodySpot = findBodySpot(limbHolds);
+  for (const limb of limbNames) {
+    const hold = findHold(limbHolds[limb]);
+    const dx = hold.x - bodySpot.x;
+    const dy = hold.y - (bodySpot.y + limbJoinHeight[limb]); // from the shoulder or hip
+    if (Math.sqrt(dx * dx + dy * dy) > maxLimbStretch[limb] + 0.001) {
+      return false; // no spot for the body works: some limb is stretched too far
+    }
+  }
+  return true;
+}
+
+// While a limb is dragged, the body moves to where it would be if that limb
+// were on the cube. If the cube is far away, the body pushes off toward it,
+// so the other limbs straighten (a leg can go fully straight at 1.2).
+// When the other limbs can't give any more, the cube stops: it can't go
+// past its own length from the body.
+// (spot is changed here, so the caller's cube spot gets pulled back too.)
+// Gives back true if the cube had to be pulled back, false if not.
+function stretchToward(limb, spot) {
+  // The other three limbs, on their holds.
+  const otherSpots = [];
+  for (const name of limbNames) {
+    if (name !== limb) {
+      const hold = findHold(climber[name]);
+      otherSpots.push({ limb: name, x: hold.x, y: hold.y });
+    }
+  }
+  const cubeSpot = { limb: limb, x: spot.x, y: spot.y };
+
+  // Start the body at the average of all four, then push it toward
+  // the cube while keeping the other three in reach. The other three come
+  // last in the list, so they always win: the body never leaves them.
+  const bodySpot = {
+    x: (otherSpots[0].x + otherSpots[1].x + otherSpots[2].x + spot.x) / 4,
+    y: (otherSpots[0].y + otherSpots[1].y + otherSpots[2].y + spot.y) / 4
+  };
+  fitBodyInReach(bodySpot, [cubeSpot].concat(otherSpots));
+  // If the cube is really far, that can't fit everything. One more fit with
+  // just the other three makes sure the body still reaches all of them.
+  fitBodyInReach(bodySpot, otherSpots);
+
+  // Is the cube still too far from its shoulder or hip? Pull it back to full length.
+  const reach = maxLimbStretch[limb];
+  const joinX = bodySpot.x;
+  const joinY = bodySpot.y + limbJoinHeight[limb];
+  const dx = spot.x - joinX;
+  const dy = spot.y - joinY;
+  const distance = Math.sqrt(dx * dx + dy * dy);
+  let pulledBack = false;
+  if (distance > reach) {
+    spot.x = joinX + dx / distance * reach;
+    spot.y = joinY + dy / distance * reach;
+    pulledBack = true;
+  }
+
+  body.position.set(bodySpot.x, bodySpot.y, 0.5);
+
+  // Hang lower if leaning a lot. Use the cube's spot for this limb.
+  const spots = holdSpotsFor(climber);
+  spots[limb] = { x: spot.x, y: spot.y };
+  sagBody(body, spots);
+  return pulledBack;
+}
+
+// Share these with the other files.
+export {
+  climber,
+  limbNames,
+  limbColors,
+  climberSize,
+  torsoRadius,
+  torsoMiddle,
+  torsoHalfHeight,
+  body,
+  headRadius,
+  limbMarkers,
+  resetJointSides,
+  markerList,
+  bodyLeanFor,
+  joinSpot,
+  sagBody,
+  holdSpotsFor,
+  redrawLine,
+  findBodySpot,
+  updateClimber,
+  limbsNotOverstretched,
+  stretchToward
+};

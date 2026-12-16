@@ -1,0 +1,95 @@
+// holds.js: the holds on the wall. It builds the 3D shape for each hold of
+// the route being climbed, finds a hold by its id, and says how much extra
+// stamina each type of hold costs.
+
+// Load the Three.js library (the import map in index.html says where it comes from).
+import * as THREE from "three";
+import { scene } from "./scene.js";
+import { game } from "./state.js";
+
+// 7. The holds: one small ball for each hold in the route's list.
+//    Start holds are green, the finish hold is red and a bit bigger,
+//    and normal holds use the route's color.
+//    The front of the wall is at z = 0.15 (half of its 0.3 thickness),
+//    so the holds sit there, sticking out of the wall.
+//    The route being climbed is game.route (see state.js).
+
+// We save every hold's ball in this list, so other code can find them later.
+const holdMeshes = [];
+
+// Make the 3D shape for one type of hold. "size" is about how big it is.
+function makeHoldShape(type, size) {
+  if (type === "jug") {
+    // A bowl: the bottom half of a ball, open at the top so you can grab into it.
+    // The numbers after "8" say which part of the ball to draw:
+    // all the way around (0 to 2 PI), but only from the middle (PI / 2) down.
+    return new THREE.SphereGeometry(size * 1.2, 16, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
+  } else if (type === "crimp") {
+    // A thin little ledge: wide, very short, and not deep.
+    return new THREE.BoxGeometry(size * 2.4, size * 0.4, size * 1.2);
+  } else if (type === "sloper") {
+    // A big ball, squashed flat against the wall.
+    const sloperShape = new THREE.SphereGeometry(size * 1.5);
+    sloperShape.scale(1, 0.8, 0.5);
+    return sloperShape;
+  } else if (type === "pocket") {
+    // A donut ("torus") facing out from the wall, so it has a hole in the middle.
+    return new THREE.TorusGeometry(size, size * 0.45, 8, 16);
+  } else {
+    return new THREE.SphereGeometry(size); // no type: a plain ball
+  }
+}
+
+// Take away the old route's balls and make new ones for game.route.
+function buildHolds() {
+  // Remove the old balls. dispose() frees the memory their shape and color used.
+  for (const oldMesh of holdMeshes) {
+    scene.remove(oldMesh);
+    oldMesh.geometry.dispose();
+    oldMesh.material.dispose();
+  }
+  holdMeshes.length = 0; // empty the list
+
+  for (const hold of game.route.holds) {
+    let color = game.route.holdColor;
+    let size = 0.15;
+
+    if (hold.kind === "start") {
+      color = "green";
+    } else if (hold.kind === "finish") {
+      color = "red";
+      size = 0.22;
+    }
+
+    const holdShape = makeHoldShape(hold.type, size);
+    // DoubleSide colors both sides of each surface, so we can see inside the jug's bowl.
+    const holdMaterial = new THREE.MeshStandardMaterial({ color: color, side: THREE.DoubleSide });
+    const holdMesh = new THREE.Mesh(holdShape, holdMaterial);
+    holdMesh.position.set(hold.x, hold.y, 0.15);
+    holdMesh.userData.holdId = hold.id; // remember which hold this ball is
+    holdMesh.userData.normalColor = holdMaterial.color.clone(); // its color when not highlighted
+    scene.add(holdMesh);
+    holdMeshes.push(holdMesh);
+  }
+}
+
+// Give this function a hold id (like "h3") and it gives back that hold.
+function findHold(id) {
+  for (const hold of game.route.holds) {
+    if (hold.id === id) {
+      return hold;
+    }
+  }
+  return null; // no hold has that id
+}
+
+// Harder holds cost extra stamina to move onto (step 20).
+const holdExtraCost = {
+  jug: 0,
+  pocket: 1,
+  sloper: 2,
+  crimp: 3
+};
+
+// Share these with the other files.
+export { buildHolds, findHold, holdExtraCost };

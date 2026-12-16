@@ -2,54 +2,42 @@
 import * as THREE from "three";
 // Load the OrbitControls helper, which lets the mouse move the camera.
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-// Load the route data for the 5.6 route.
-import { warmUpWall } from "../routes/route-5-6.js";
-// Load the route data for the 5.9 route.
-import { pocketLine } from "../routes/route-5-9.js";
-// Load the route data for the 5.12 route.
-import { crimpTower } from "../routes/route-5-12.js";
 
-// Every route in the game. The menu shows one card for each.
-// New routes (step 20) get imported above and added to this list.
-const allRoutes = [warmUpWall, pocketLine, crimpTower];
+// Load the 3D world: scene, camera, renderer, lights, wall, and floor (scene.js).
+import { scene, camera, renderer } from "./scene.js";
 
-// Find the box on the page where the game should appear.
-const gameArea = document.getElementById("game-area");
-
-// 1. The scene: the 3D world that will hold the wall, holds, and climber.
-//    Soft grey background so it feels like inside a building.
-const scene = new THREE.Scene();
-scene.background = new THREE.Color("#d9d9d9");
-
-// 2. The camera: the player's eye looking into the scene.
-//    75 = how wide it sees (in degrees), then the box's shape,
-//    then the closest and farthest distances it can see.
-const camera = new THREE.PerspectiveCamera(
-  75,
-  gameArea.clientWidth / gameArea.clientHeight,
-  0.1,
-  1000
-);
-// The camera is placed in front of the climber later, in part 10.
-
-// 3. The renderer: draws what the camera sees onto the page.
-const renderer = new THREE.WebGLRenderer();
-renderer.setSize(gameArea.clientWidth, gameArea.clientHeight);
-gameArea.appendChild(renderer.domElement);
-
-// Make the picture match the game area's size. Tell the camera its new shape
-// and the renderer its new size, or the picture would look stretched or small.
-function resizeGame() {
-  camera.aspect = gameArea.clientWidth / gameArea.clientHeight;
-  camera.updateProjectionMatrix(); // the camera must recalculate after a change
-  renderer.setSize(gameArea.clientWidth, gameArea.clientHeight);
-}
-
-// A ResizeObserver watches the game area and calls resizeGame whenever its
-// size changes for ANY reason: resizing the window, going fullscreen, or the
-// CSS changing (Live Server swaps in new CSS without reloading the page).
-const sizeWatcher = new ResizeObserver(resizeGame);
-sizeWatcher.observe(gameArea);
+// Load the shared values (game.route) and the list of every route (state.js).
+import { game, allRoutes } from "./state.js";
+// Load the holds: building them, finding one by id, and their extra costs (holds.js).
+import { buildHolds, findHold, holdExtraCost } from "./holds.js";
+// Load the account: saving, recording climbs, and the Account screen (account.js).
+import { account, recordAscent, recordHighPoint, recordFall, addClimbSecond } from "./account.js";
+// Load the menu's helpers (menu.js).
+import { isTyping, gameKeysAreOff, showRouteCards, whenStartClimbPressed } from "./menu.js";
+// Load the climber: its data, 3D parts, drawing, and reach math (climber.js).
+import {
+  climber,
+  limbNames,
+  limbColors,
+  climberSize,
+  torsoRadius,
+  torsoMiddle,
+  torsoHalfHeight,
+  body,
+  headRadius,
+  limbMarkers,
+  resetJointSides,
+  markerList,
+  bodyLeanFor,
+  joinSpot,
+  sagBody,
+  holdSpotsFor,
+  redrawLine,
+  findBodySpot,
+  updateClimber,
+  limbsNotOverstretched,
+  stretchToward
+} from "./climber.js";
 
 // The F key turns true fullscreen on or off (hides the browser's tabs too).
 // document.fullscreenElement is null when we're NOT fullscreen.
@@ -70,498 +58,7 @@ document.addEventListener("keydown", function (event) {
   }
 });
 
-// 4. Lights. Without light, 3D objects look black.
-//    Ambient light: soft light that hits everything evenly.
-const ambientLight = new THREE.AmbientLight("white", 0.6);
-scene.add(ambientLight);
-
-//    Directional light: shines from one direction, like a big ceiling lamp.
-const lamp = new THREE.DirectionalLight("white", 1.5);
-lamp.position.set(5, 12, 8);
-scene.add(lamp);
-
-// 5. The climbing wall: a box 6 wide, 10 tall, 0.3 thick (1 unit = about 1 meter).
-//    Its center is at height 5, so the bottom sits on the floor at height 0.
-const wallShape = new THREE.BoxGeometry(6, 10, 0.3);
-const wallMaterial = new THREE.MeshStandardMaterial({ color: "tan" });
-const wall = new THREE.Mesh(wallShape, wallMaterial);
-wall.position.set(0, 5, 0);
-scene.add(wall);
-
-// 6. The floor: a flat 12 by 12 square, like the padded mats in a gym.
-//    A plane starts out standing up, so we tip it back 90 degrees to lie flat.
-const floorShape = new THREE.PlaneGeometry(12, 12);
-const floorMaterial = new THREE.MeshStandardMaterial({ color: "dimgray" });
-const floor = new THREE.Mesh(floorShape, floorMaterial);
-floor.rotation.x = -Math.PI / 2;
-scene.add(floor);
-
-// 7. The holds: one small ball for each hold in the route's list.
-//    Start holds are green, the finish hold is red and a bit bigger,
-//    and normal holds use the route's color.
-//    The front of the wall is at z = 0.15 (half of its 0.3 thickness),
-//    so the holds sit there, sticking out of the wall.
-//    "route" is the route being climbed. It changes when you pick one in the menu.
-let route = allRoutes[0];
-
-// We save every hold's ball in this list, so other code can find them later.
-const holdMeshes = [];
-
-// Make the 3D shape for one type of hold. "size" is about how big it is.
-function makeHoldShape(type, size) {
-  if (type === "jug") {
-    // A bowl: the bottom half of a ball, open at the top so you can grab into it.
-    // The numbers after "8" say which part of the ball to draw:
-    // all the way around (0 to 2 PI), but only from the middle (PI / 2) down.
-    return new THREE.SphereGeometry(size * 1.2, 16, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
-  } else if (type === "crimp") {
-    // A thin little ledge: wide, very short, and not deep.
-    return new THREE.BoxGeometry(size * 2.4, size * 0.4, size * 1.2);
-  } else if (type === "sloper") {
-    // A big ball, squashed flat against the wall.
-    const sloperShape = new THREE.SphereGeometry(size * 1.5);
-    sloperShape.scale(1, 0.8, 0.5);
-    return sloperShape;
-  } else if (type === "pocket") {
-    // A donut ("torus") facing out from the wall, so it has a hole in the middle.
-    return new THREE.TorusGeometry(size, size * 0.45, 8, 16);
-  } else {
-    return new THREE.SphereGeometry(size); // no type: a plain ball
-  }
-}
-
-// Take away the old route's balls and make new ones for "route".
-function buildHolds() {
-  // Remove the old balls. dispose() frees the memory their shape and color used.
-  for (const oldMesh of holdMeshes) {
-    scene.remove(oldMesh);
-    oldMesh.geometry.dispose();
-    oldMesh.material.dispose();
-  }
-  holdMeshes.length = 0; // empty the list
-
-  for (const hold of route.holds) {
-    let color = route.holdColor;
-    let size = 0.15;
-
-    if (hold.kind === "start") {
-      color = "green";
-    } else if (hold.kind === "finish") {
-      color = "red";
-      size = 0.22;
-    }
-
-    const holdShape = makeHoldShape(hold.type, size);
-    // DoubleSide colors both sides of each surface, so we can see inside the jug's bowl.
-    const holdMaterial = new THREE.MeshStandardMaterial({ color: color, side: THREE.DoubleSide });
-    const holdMesh = new THREE.Mesh(holdShape, holdMaterial);
-    holdMesh.position.set(hold.x, hold.y, 0.15);
-    holdMesh.userData.holdId = hold.id; // remember which hold this ball is
-    holdMesh.userData.normalColor = holdMaterial.color.clone(); // its color when not highlighted
-    scene.add(holdMesh);
-    holdMeshes.push(holdMesh);
-  }
-}
-
-buildHolds(); // build the first route's holds right away
-
-// 8. The climber's data: which hold each limb is on, by hold id.
-//    It starts as a copy of the route's start positions.
-const climber = {
-  leftHand: route.startPositions.leftHand,
-  rightHand: route.startPositions.rightHand,
-  leftFoot: route.startPositions.leftFoot,
-  rightFoot: route.startPositions.rightFoot
-};
-
-// Give this function a hold id (like "h3") and it gives back that hold.
-function findHold(id) {
-  for (const hold of route.holds) {
-    if (hold.id === id) {
-      return hold;
-    }
-  }
-  return null; // no hold has that id
-}
-
-// 9. The climber's 3D parts: a body, a colored cube for each limb,
-//    and a line from the body to each limb, like a stick figure.
-//    They are created once here. updateClimber() moves them into place.
-const limbNames = ["leftHand", "rightHand", "leftFoot", "rightFoot"];
-const limbColors = {
-  leftHand: "blue",
-  rightHand: "yellow",
-  leftFoot: "purple",
-  rightFoot: "white"
-};
-
-// How big the climber is. 1 = the old size, 0.8 = 80%. Everything about the
-// climber is multiplied by this: the body, cubes, joints, limb lengths and reach.
-const climberSize = 0.8;
-
-// The torso: a capsule 0.15 wide (radius) with a 0.7 middle, so it's taller
-// and thinner than before. Its whole height is 0.7 + 0.15 + 0.15 = 1.0 (x climberSize).
-const torsoRadius = 0.15 * climberSize;
-const torsoMiddle = 0.7 * climberSize;
-const torsoHalfHeight = torsoMiddle / 2 + torsoRadius;
-const bodyShape = new THREE.CapsuleGeometry(torsoRadius, torsoMiddle);
-const bodyMaterial = new THREE.MeshStandardMaterial({ color: "gray" });
-const body = new THREE.Mesh(bodyShape, bodyMaterial);
-scene.add(body);
-
-// The head: a ball sitting on top of the torso. body.add() makes it part of
-// the body, so it moves whenever the body moves (we never move it ourselves).
-const headRadius = 0.13 * climberSize;
-const head = new THREE.Mesh(new THREE.SphereGeometry(headRadius), bodyMaterial);
-head.position.y = torsoHalfHeight + headRadius; // just above the top of the torso
-body.add(head);
-
-// We save each cube and line by limb name, so other code can find them later.
-// markerList is a plain list of the four cubes, used to check if the mouse grabbed one.
-const limbMarkers = {};
-const limbLines = {};
-const limbJoints = {}; // the elbow and knee balls
-
-// Which side of the limb each elbow and knee is on right now (1 or -1), so
-// they don't jump around (see redrawLine). null = not decided yet.
-let jointSide = { leftHand: null, rightHand: null, leftFoot: null, rightFoot: null };
-
-// A joint only changes sides when the limb is almost straight: when the joint
-// sticks out less than this from the straight line.
-const jointSwitchBend = 0.15;
-const markerList = [];
-
-// Where each limb joins the body: arms at the shoulders (0.3 above the
-// body's middle), legs at the hips (0.3 below). The reach rule and the
-// drawing both measure from these spots.
-const limbJoinHeight = {
-  leftHand: 0.3 * climberSize,
-  rightHand: 0.3 * climberSize,
-  leftFoot: -0.3 * climberSize,
-  rightFoot: -0.3 * climberSize
-};
-
-// The longest each limb can stretch, from its shoulder or hip.
-// Legs are longer than arms, like real people. At climberSize 0.8:
-// arms 1.375 x 0.8 = 1.1, legs 1.5 x 0.8 = 1.2.
-const maxLimbStretch = {
-  leftHand: 1.375 * climberSize,
-  rightHand: 1.375 * climberSize,
-  leftFoot: 1.5 * climberSize,
-  rightFoot: 1.5 * climberSize
-};
-
-// Each limb has two equal parts (upper and lower), so each part is half
-// the limb's longest stretch: 0.55 for arms, 0.6 for legs.
-
-for (const limb of limbNames) {
-  const markerShape = new THREE.BoxGeometry(0.2 * climberSize, 0.2 * climberSize, 0.2 * climberSize);
-  const markerMaterial = new THREE.MeshStandardMaterial({ color: limbColors[limb] });
-  const marker = new THREE.Mesh(markerShape, markerMaterial);
-  marker.userData.limb = limb; // remember which limb this cube is
-  scene.add(marker);
-  limbMarkers[limb] = marker;
-  markerList.push(marker);
-
-  const lineShape = new THREE.BufferGeometry();
-  const lineMaterial = new THREE.LineBasicMaterial({ color: "black" });
-  const line = new THREE.Line(lineShape, lineMaterial);
-  scene.add(line);
-  limbLines[limb] = line;
-
-  // A small gray ball for the elbow (hands) or knee (feet).
-  const jointShape = new THREE.SphereGeometry(0.06 * climberSize);
-  const jointMaterial = new THREE.MeshStandardMaterial({ color: "gray" });
-  const joint = new THREE.Mesh(jointShape, jointMaterial);
-  scene.add(joint);
-  limbJoints[limb] = joint;
-}
-
-// The body leans (flat on the wall) so its top points at the middle of the
-// two hands and its bottom at the middle of the two feet. It never leans
-// more than this. This is only how it looks: the reach rules still measure
-// from the shoulders and hips as if the body stood straight up.
-const maxBodyLean = 80 * Math.PI / 180; // 80 degrees, in radians
-
-// Work out how much the body leans, given the four limb spots.
-function bodyLeanFor(spots) {
-  const handsX = (spots.leftHand.x + spots.rightHand.x) / 2;
-  const handsY = (spots.leftHand.y + spots.rightHand.y) / 2;
-  const feetX = (spots.leftFoot.x + spots.rightFoot.x) / 2;
-  const feetY = (spots.leftFoot.y + spots.rightFoot.y) / 2;
-  // The angle of the feet-to-hands line, measured from straight up.
-  // Leaning left is a positive angle, leaning right is negative.
-  const lean = Math.atan2(-(handsX - feetX), handsY - feetY);
-  return Math.max(-maxBodyLean, Math.min(maxBodyLean, lean));
-}
-
-// Where a shoulder or hip is when the body leans. Straight up, it's
-// limbJoinHeight above (or below) the middle. Leaning turns that spot
-// around the middle of the body.
-function joinSpot(middle, lean, limb) {
-  const spot = middle.clone();
-  spot.x = spot.x - Math.sin(lean) * limbJoinHeight[limb];
-  spot.y = spot.y + Math.cos(lean) * limbJoinHeight[limb];
-  return spot;
-}
-
-// Sagging: when the body leans, it hangs lower on the wall. "Full sag" is
-// dropping until an arm is almost straight (sagArmStraightness of its full
-// length). How much of the full sag happens depends on the lean, from this
-// table (in between two rows it grows smoothly). It never sags so far that
-// a leg would be overstretched.
-// This is only how it looks; the rules still use the normal body spot.
-const sagTable = [
-  { lean: 0, amount: 0 },    // standing straight: no sag
-  { lean: 10, amount: 0.1 }, // 10 degrees: 10% of full sag
-  { lean: 20, amount: 0.5 }, // 20 degrees: 50%
-  { lean: 30, amount: 1 }    // 30 degrees or more: full sag
-];
-const sagArmStraightness = 0.95; // 95% of the arm's full length
-const sagStep = 0.01; // how far the body drops each try
-
-// How much of the full sag to use (0 to 1) for a lean in degrees.
-function sagAmountFor(leanDegrees) {
-  for (let i = 1; i < sagTable.length; i = i + 1) {
-    const low = sagTable[i - 1];
-    const high = sagTable[i];
-    if (leanDegrees <= high.lean) {
-      // How far between the two rows we are (0 to 1).
-      const between = (leanDegrees - low.lean) / (high.lean - low.lean);
-      return low.amount + between * (high.amount - low.amount);
-    }
-  }
-  return 1; // past the last row: full sag
-}
-
-// How far a limb's spot is from its shoulder or hip, if the body's middle
-// were at height bodyY.
-function limbStretchAt(bodyMesh, bodyY, spots, limb) {
-  const dx = spots[limb].x - bodyMesh.position.x;
-  const dy = spots[limb].y - (bodyY + limbJoinHeight[limb]);
-  return Math.sqrt(dx * dx + dy * dy);
-}
-
-// Move a body (or the ghost's body) down if it leans too far.
-// "spots" has the four limb spots: { leftHand: {x, y}, rightHand: ... }
-function sagBody(bodyMesh, spots) {
-  const leanDegrees = Math.abs(bodyLeanFor(spots)) * 180 / Math.PI;
-  const amount = sagAmountFor(leanDegrees);
-  if (amount === 0) {
-    return; // standing straight: no sag
-  }
-
-  // First find the full sag: drop a little at a time (at most 200 tries =
-  // 2 units) until an arm would be almost straight or any limb overstretched.
-  const startY = bodyMesh.position.y;
-  let fullSagY = startY;
-  for (let i = 0; i < 200; i = i + 1) {
-    const newY = fullSagY - sagStep;
-    let canDrop = true;
-    for (const arm of ["leftHand", "rightHand"]) {
-      if (limbStretchAt(bodyMesh, newY, spots, arm) > sagArmStraightness * maxLimbStretch[arm]) {
-        canDrop = false;
-      }
-    }
-    for (const limb of limbNames) {
-      if (limbStretchAt(bodyMesh, newY, spots, limb) > maxLimbStretch[limb]) {
-        canDrop = false;
-      }
-    }
-    if (canDrop === false) {
-      break;
-    }
-    fullSagY = newY;
-  }
-
-  // Then only drop part of the way, depending on the lean.
-  bodyMesh.position.y = startY - amount * (startY - fullSagY);
-}
-
-// The four holds of a set of limb holds, as spots for bodyLeanFor and sagBody.
-function holdSpotsFor(limbHolds) {
-  return {
-    leftHand: findHold(limbHolds.leftHand),
-    rightHand: findHold(limbHolds.rightHand),
-    leftFoot: findHold(limbHolds.leftFoot),
-    rightFoot: findHold(limbHolds.rightFoot)
-  };
-}
-
-// Redraw one limb so it goes from the body, through its elbow or knee,
-// to that limb's cube.
-function redrawLine(limb) {
-  // Lean the body toward the cubes (the head leans too, since it's
-  // stuck to the body).
-  const lean = bodyLeanFor({
-    leftHand: limbMarkers.leftHand.position,
-    rightHand: limbMarkers.rightHand.position,
-    leftFoot: limbMarkers.leftFoot.position,
-    rightFoot: limbMarkers.rightFoot.position
-  });
-  body.rotation.z = lean;
-
-  // Start at the (leaning) shoulder or hip, not the middle of the body.
-  const start = joinSpot(body.position, lean, limb);
-  const end = limbMarkers[limb].position;
-  start.z = end.z; // the limb lies flat at the cubes' depth, just in front of the body
-  const joint = limbJoints[limb];
-  const partLength = maxLimbStretch[limb] / 2; // upper arm / thigh length
-
-  // Start the joint halfway between the body and the cube.
-  joint.position.addVectors(start, end).multiplyScalar(0.5);
-
-  // How far is it from the body to the cube (on the wall)?
-  const dx = end.x - start.x;
-  const dy = end.y - start.y;
-  const distance = Math.sqrt(dx * dx + dy * dy);
-
-  // If the limb isn't fully stretched, it bends. The two parts and the
-  // straight line from body to cube make a triangle with two equal sides
-  // (partLength each). Pythagoras gives how far the joint sits out from the middle:
-  //   bend = square root of (partLength x partLength - half the distance x half the distance)
-  const half = distance / 2;
-  if (distance > 0.001 && half < partLength) {
-    const bend = Math.sqrt(partLength * partLength - half * half);
-
-    // A direction at a right angle to the limb: swap dx and dy, flip one sign.
-    let sideX = -dy / distance;
-    let sideY = dx / distance;
-
-    // There are two sides the joint could go. Pick one.
-    // Knees go on the upper side of the hip-to-foot line (sideY above 0),
-    // elbows on the lower side of the shoulder-to-hand line (sideY below 0),
-    // so neither bends backward.
-    const outward = limb === "leftHand" || limb === "leftFoot" ? -1 : 1;
-    const isArm = limb === "leftHand" || limb === "rightHand";
-    const wantsUp = !isArm;
-    if (Math.abs(sideY) < 0.001) {
-      // The limb is exactly straight up or down, so "upper" and "lower" are
-      // sideways: go outward, left joints to the left, right joints to the right.
-      if (sideX * outward < 0) {
-        sideX = -sideX;
-        sideY = -sideY;
-      }
-    } else if ((sideY > 0) !== wantsUp) {
-      sideX = -sideX;
-      sideY = -sideY;
-    }
-
-    // But if that joint would land across the body's middle line (a left
-    // joint on the right side, or a right one on the left), it flips to
-    // the other side of the limb instead.
-    const jointX = joint.position.x + sideX * bend;
-    if ((jointX - body.position.x) * outward < 0) {
-      sideX = -sideX;
-      sideY = -sideY;
-    }
-
-    // Sticky joint: the rules above say which side the joint WANTS to be on.
-    // wantedSide is 1 if that's the first right-angle direction (-dy, dx),
-    // or -1 if it's the opposite one.
-    const wantedSide = sideX * -dy + sideY * dx > 0 ? 1 : -1;
-    // The joint only moves to that side if it hasn't got a side yet, or the
-    // limb is almost straight. Otherwise it stays where it is, so it never jumps.
-    if (jointSide[limb] === null || bend < jointSwitchBend) {
-      jointSide[limb] = wantedSide;
-    }
-    sideX = jointSide[limb] * -dy / distance;
-    sideY = jointSide[limb] * dx / distance;
-
-    joint.position.x = joint.position.x + sideX * bend;
-    joint.position.y = joint.position.y + sideY * bend;
-  } else {
-    jointSide[limb] = null; // the limb is fully straight, so the joint can pick again
-  }
-
-  // The line now has three points: body, joint, cube. That draws two parts.
-  const line = limbLines[limb];
-  line.geometry.setFromPoints([start, joint.position, end]);
-  line.geometry.computeBoundingSphere(); // tells Three.js where the line is now
-}
-
-// Nudge a body spot until every limb can reach it.
-// limbSpots is a list like [{ limb: "leftHand", x: 1, y: 2 }, ...].
-// Each limb can reach the body if the body is inside a circle: centered on
-// the limb's hold (moved by its join height, because limbs join at the
-// shoulders and hips) with the limb's length as the radius.
-// If the body is outside a circle, we pull it straight back to the edge.
-// Fixing one circle can break another, so we go round them all 30 times.
-// Changes bodySpot. Gives back true if every limb reaches, false if not.
-function fitBodyInReach(bodySpot, limbSpots) {
-  for (let round = 0; round < 30; round = round + 1) {
-    for (const spot of limbSpots) {
-      const centerX = spot.x;
-      const centerY = spot.y - limbJoinHeight[spot.limb];
-      const radius = maxLimbStretch[spot.limb];
-      const dx = bodySpot.x - centerX;
-      const dy = bodySpot.y - centerY;
-      const distance = Math.sqrt(dx * dx + dy * dy);
-      if (distance > radius) {
-        bodySpot.x = centerX + dx / distance * radius;
-        bodySpot.y = centerY + dy / distance * radius;
-      }
-    }
-  }
-
-  // Check: is every limb in reach now? (0.001 of wiggle room for rounding.)
-  for (const spot of limbSpots) {
-    const dx = spot.x - bodySpot.x;
-    const dy = spot.y - (bodySpot.y + limbJoinHeight[spot.limb]);
-    if (Math.sqrt(dx * dx + dy * dy) > maxLimbStretch[spot.limb] + 0.001) {
-      return false;
-    }
-  }
-  return true;
-}
-
-// Turn a set of limb holds (like climber) into a list of limb spots.
-function limbSpotsFor(limbHolds) {
-  const limbSpots = [];
-  for (const limb of limbNames) {
-    const hold = findHold(limbHolds[limb]);
-    limbSpots.push({ limb: limb, x: hold.x, y: hold.y });
-  }
-  return limbSpots;
-}
-
-// Give this function a set of limb holds (like climber), and it gives back
-// where the body would be. It starts at the middle point (the average) of the
-// four limbs. If a limb can't reach from there, the body pushes off toward it
-// (fitBodyInReach) until it can, or until another limb runs out of length.
-function findBodySpot(limbHolds) {
-  const limbSpots = limbSpotsFor(limbHolds);
-  let totalX = 0;
-  let totalY = 0;
-  for (const spot of limbSpots) {
-    totalX = totalX + spot.x;
-    totalY = totalY + spot.y;
-  }
-  const bodySpot = { x: totalX / 4, y: totalY / 4 };
-  fitBodyInReach(bodySpot, limbSpots);
-  return bodySpot;
-}
-
-// Move the body, cubes, and lines so they match the climber's data.
-function updateClimber() {
-  const bodySpot = findBodySpot(climber);
-  body.position.set(bodySpot.x, bodySpot.y, 0.5);
-  sagBody(body, holdSpotsFor(climber)); // hang lower if leaning a lot
-
-  for (const limb of limbNames) {
-    const hold = findHold(climber[limb]);
-    const marker = limbMarkers[limb];
-
-    // The cube sits just in front of its hold (z = 0.35), so you can see it.
-    marker.position.set(hold.x, hold.y, 0.35);
-
-    // The line goes from the body to the cube.
-    redrawLine(limb);
-  }
-}
-
-// Put the climber on its start holds.
-updateClimber();
+buildHolds(); // build the first route's holds right away (holds.js)
 
 // 10. Mouse controls: drag to orbit around the climber, scroll to zoom.
 //     controls.target is the point the camera circles around. It follows
@@ -760,23 +257,15 @@ function loseStamina(amount) {
     updateStaminaBar();
     recordFall(); // count it in the account (part 20)
     // In practice mode with a checkpoint, go back to it. Otherwise, the start.
-    if (practiceMode && checkpoint !== null) {
+    if (game.practiceMode && checkpoint !== null) {
       fall("You fell!", "You fell! Back to your checkpoint.", checkpoint);
     } else {
-      fall("You fell!", "You fell! Starting again from the ground.", route.startPositions);
+      fall("You fell!", "You fell! Starting again from the ground.", game.route.startPositions);
     }
     return;
   }
   updateStaminaBar();
 }
-
-// Harder holds cost extra stamina to move onto (step 20).
-const holdExtraCost = {
-  jug: 0,
-  pocket: 1,
-  sloper: 2,
-  crimp: 3
-};
 
 // Is this a long move? (The limb travels farther than longMoveDistance.)
 function isLongMove(limb, hold) {
@@ -934,7 +423,7 @@ function aimLaser(event) {
 function findClosestHold(x, y) {
   let closestHold = null;
   let closestDistance = 0.3;
-  for (const hold of route.holds) {
+  for (const hold of game.route.holds) {
     const dx = hold.x - x;
     const dy = hold.y - y;
     const distance = Math.sqrt(dx * dx + dy * dy);
@@ -957,25 +446,6 @@ function makePretendClimber(limb, hold) {
   };
   pretendClimber[limb] = hold.id;
   return pretendClimber;
-}
-
-// The reach rule: a set of limb holds is OK if there's a spot for the body
-// where every limb is within its maxLimbStretch (arms 1.1, legs 1.2) of its
-// shoulder or hip. findBodySpot looks for that spot.
-// While dragging, stretchToward (part 14) already keeps the cube in reach,
-// so this check only matters for a hold just past the edge.
-// (maxLimbStretch is with the other climber sizes in part 9.)
-function limbsNotOverstretched(limbHolds) {
-  const bodySpot = findBodySpot(limbHolds);
-  for (const limb of limbNames) {
-    const hold = findHold(limbHolds[limb]);
-    const dx = hold.x - bodySpot.x;
-    const dy = hold.y - (bodySpot.y + limbJoinHeight[limb]); // from the shoulder or hip
-    if (Math.sqrt(dx * dx + dy * dy) > maxLimbStretch[limb] + 0.001) {
-      return false; // no spot for the body works: some limb is stretched too far
-    }
-  }
-  return true;
 }
 
 // The feet rule: no foot can be higher than the higher hand.
@@ -1135,59 +605,6 @@ renderer.domElement.addEventListener("pointermove", function (event) {
     drawGameCursor();
   }
 });
-
-// While a limb is dragged, the body moves to where it would be if that limb
-// were on the cube. If the cube is far away, the body pushes off toward it,
-// so the other limbs straighten (a leg can go fully straight at 1.2).
-// When the other limbs can't give any more, the cube stops: it can't go
-// past its own length from the body.
-// (spot is changed here, so the caller's cube spot gets pulled back too.)
-// Gives back true if the cube had to be pulled back, false if not.
-function stretchToward(limb, spot) {
-  // The other three limbs, on their holds.
-  const otherSpots = [];
-  for (const name of limbNames) {
-    if (name !== limb) {
-      const hold = findHold(climber[name]);
-      otherSpots.push({ limb: name, x: hold.x, y: hold.y });
-    }
-  }
-  const cubeSpot = { limb: limb, x: spot.x, y: spot.y };
-
-  // Start the body at the average of all four, then push it toward
-  // the cube while keeping the other three in reach. The other three come
-  // last in the list, so they always win: the body never leaves them.
-  const bodySpot = {
-    x: (otherSpots[0].x + otherSpots[1].x + otherSpots[2].x + spot.x) / 4,
-    y: (otherSpots[0].y + otherSpots[1].y + otherSpots[2].y + spot.y) / 4
-  };
-  fitBodyInReach(bodySpot, [cubeSpot].concat(otherSpots));
-  // If the cube is really far, that can't fit everything. One more fit with
-  // just the other three makes sure the body still reaches all of them.
-  fitBodyInReach(bodySpot, otherSpots);
-
-  // Is the cube still too far from its shoulder or hip? Pull it back to full length.
-  const reach = maxLimbStretch[limb];
-  const joinX = bodySpot.x;
-  const joinY = bodySpot.y + limbJoinHeight[limb];
-  const dx = spot.x - joinX;
-  const dy = spot.y - joinY;
-  const distance = Math.sqrt(dx * dx + dy * dy);
-  let pulledBack = false;
-  if (distance > reach) {
-    spot.x = joinX + dx / distance * reach;
-    spot.y = joinY + dy / distance * reach;
-    pulledBack = true;
-  }
-
-  body.position.set(bodySpot.x, bodySpot.y, 0.5);
-
-  // Hang lower if leaning a lot. Use the cube's spot for this limb.
-  const spots = holdSpotsFor(climber);
-  spots[limb] = { x: spot.x, y: spot.y };
-  sagBody(body, spots);
-  return pulledBack;
-}
 
 // Mouse let go: drop the limb, unless it was picked up with a number key
 // (that kind is dropped by the next click instead, in pointerdown).
@@ -1397,7 +814,7 @@ document.addEventListener("keydown", function (event) {
 //     or a checkpoint) with full stamina.
 function restartFrom(holds) {
   // Starting again: the elbows and knees can pick their sides fresh.
-  jointSide = { leftHand: null, rightHand: null, leftFoot: null, rightFoot: null };
+  resetJointSides();
 
   // Limbs onto those holds.
   climber.leftHand = holds.leftHand;
@@ -1440,7 +857,7 @@ function restartFrom(holds) {
 
   // In normal mode every restart is a fresh start, so the practice totals go too.
   // In practice mode they keep counting after a fall.
-  if (!practiceMode) {
+  if (!game.practiceMode) {
     clearPracticeTotals();
   }
 }
@@ -1455,7 +872,7 @@ resetPlayerButton.addEventListener("click", function () {
     return; // presses during a fall, or after finishing, don't count
   }
 
-  if (practiceMode && checkpoint !== null && resetPressedSinceMove === false) {
+  if (game.practiceMode && checkpoint !== null && resetPressedSinceMove === false) {
     resetPressedSinceMove = true;
     fall("Letting go...", "Back to your checkpoint. Press Reset player (X) again to start over.", checkpoint);
   } else {
@@ -1463,7 +880,7 @@ resetPlayerButton.addEventListener("click", function () {
     updateGhost();
     resetPressedSinceMove = false;
     clearPracticeTotals(); // back to the very start, so start counting again
-    fall("Letting go...", "Player reset.", route.startPositions);
+    fall("Letting go...", "Player reset.", game.route.startPositions);
   }
 });
 
@@ -1559,7 +976,6 @@ function updateFall(seconds) {
 }
 
 // 18. Practice mode and checkpoints.
-let practiceMode = false;
 let checkpoint = null;               // the saved limb holds (null = no checkpoint yet)
 let resetPressedSinceMove = false;   // was Reset player pressed since the last move?
 
@@ -1641,16 +1057,16 @@ function updateGhost() {
 // Switching back to normal mode starts the climb over, so practice
 // mode can't be used to skip the hard part of a normal climb.
 practiceCheckbox.addEventListener("change", function () {
-  practiceMode = practiceCheckbox.checked;
-  saveCheckpointButton.disabled = !practiceMode; // only clickable in practice mode
+  game.practiceMode = practiceCheckbox.checked;
+  saveCheckpointButton.disabled = !game.practiceMode; // only clickable in practice mode
   checkpoint = null;
   updateGhost();
   resetPressedSinceMove = false;
 
-  if (practiceMode) {
+  if (game.practiceMode) {
     statusText.textContent = "Practice mode: save checkpoints as you climb.";
   } else {
-    fall("Switching to normal mode...", "Normal mode.", route.startPositions);
+    fall("Switching to normal mode...", "Normal mode.", game.route.startPositions);
   }
 });
 
@@ -1707,18 +1123,18 @@ function finishClimb() {
   // How long the climb took, in whole seconds.
   const seconds = Math.round((Date.now() - climbStartTime) / 1000);
 
-  finishRoute.textContent = route.name + " (" + route.grade + ")";
+  finishRoute.textContent = game.route.name + " (" + game.route.grade + ")";
   finishStats.textContent = "Time: " + seconds + " seconds | Moves: " + moveCount + " | Stamina left: " + stamina;
 
   // Only normal-mode climbs count as real ascents.
-  if (practiceMode) {
+  if (game.practiceMode) {
     // Show the whole practice instead of just the last try.
     const practiceSeconds = Math.round((Date.now() - practiceStartTime) / 1000);
     finishStats.textContent = "Total practice time: " + practiceSeconds + " seconds | Total moves: " + practiceMoves + " | Stamina left: " + stamina;
     finishNote.textContent = "Practice climb (doesn't count as an ascent)";
   } else {
     recordAscent(seconds); // save it in the account (part 20)
-    finishNote.textContent = "Ascent recorded! Ascents on this route: " + account.completedRoutes[route.id].ascents;
+    finishNote.textContent = "Ascent recorded! Ascents on this route: " + account.completedRoutes[game.route.id].ascents;
   }
 
   finishScreen.style.display = "block"; // show the screen (our dot can click "Climb again")
@@ -1753,387 +1169,11 @@ function followClimber(seconds) {
   controls.update();
 }
 
-// 20. The menu: the first screen you see. It lists the routes,
-//     and Start Climb loads one. Menu (M) and Back to menu bring it back.
+// 20. Starting a climb and going back to the menu. (The menu screen itself,
+//     with its route cards and filters, is in menu.js.)
 const menuScreen = document.getElementById("menu-screen");
-const routeList = document.getElementById("route-list");
 const menuButton = document.getElementById("menu-button");
 const backToMenuButton = document.getElementById("back-to-menu");
-const searchBox = document.getElementById("route-search");
-const gradeButtons = document.querySelectorAll(".grade-button");
-const noRoutesText = document.getElementById("no-routes");
-let isInMenu = true; // the page starts on the menu
-
-// The filters: what's typed in the search box, which grade is picked,
-// and whether only liked or only completed routes should show.
-let searchText = "";
-let chosenGrade = "all";
-let onlyLiked = false;
-let onlyCompleted = false;
-
-// Is the player typing in the search box right now?
-// document.activeElement is whatever the keyboard is typing into.
-function isTyping() {
-  return document.activeElement === searchBox;
-}
-
-// Should the game's keys (1-4, R, X, T, M) do nothing right now?
-function gameKeysAreOff() {
-  return isInMenu || isTyping();
-}
-
-// --- Saving (step 19b) ---
-// The player's account is saved in localStorage: a small storage box the
-// browser keeps for this website, even after you close the tab.
-// localStorage can only hold text, so JSON.stringify turns our object into
-// text to save, and JSON.parse turns the text back into an object.
-const saveKey = "summitSequenceAccount";
-const menuMessage = document.getElementById("menu-message");
-
-// A brand-new, empty account.
-function makeNewAccount() {
-  return {
-    likedRouteIds: [],
-    completedRoutes: {},  // per route: ascents and fastest time (part 2)
-    highPoints: {},       // per route: highest height reached, in meters (part 2)
-    totalAscents: 0,
-    ascentsByDifficulty: { "5.6": 0, "5.9": 0, "5.12": 0 },
-    totalFalls: 0,
-    timeClimbed: 0        // in seconds
-  };
-}
-
-// Read the saved account. If there isn't one, or it's broken, start fresh.
-function loadAccount() {
-  const savedText = localStorage.getItem(saveKey);
-  if (savedText === null) {
-    return makeNewAccount(); // nothing saved yet: first time playing
-  }
-
-  // try/catch: if anything inside "try" fails (like JSON.parse on broken text),
-  // the code jumps to "catch" instead of crashing the game.
-  try {
-    const saved = JSON.parse(savedText);
-    if (saved === null || Array.isArray(saved.likedRouteIds) === false) {
-      throw new Error("The saved account is missing its parts.");
-    }
-    return saved;
-  } catch (error) {
-    menuMessage.textContent = "Your saved data couldn't be read, so a fresh account was started.";
-    return makeNewAccount();
-  }
-}
-
-// Write the account into localStorage.
-function saveAccount() {
-  localStorage.setItem(saveKey, JSON.stringify(account));
-}
-
-// "let", not "const", because Reset account replaces it with a new empty one.
-let account = loadAccount();
-
-// --- Recording climbs. Practice mode counts for nothing, so each of
-//     these stops right away in practice mode. ---
-
-// A climb reached the top: count the ascent and maybe a new fastest time.
-function recordAscent(seconds) {
-  if (practiceMode) {
-    return;
-  }
-
-  // The first ascent of a route needs a new record for it.
-  if (account.completedRoutes[route.id] === undefined) {
-    account.completedRoutes[route.id] = { ascents: 0, fastestTime: null };
-  }
-  const record = account.completedRoutes[route.id];
-  record.ascents = record.ascents + 1;
-  if (record.fastestTime === null || seconds < record.fastestTime) {
-    record.fastestTime = seconds;
-  }
-
-  account.totalAscents = account.totalAscents + 1;
-  // A grade nobody has climbed yet starts at 0.
-  if (account.ascentsByDifficulty[route.grade] === undefined) {
-    account.ascentsByDifficulty[route.grade] = 0;
-  }
-  account.ascentsByDifficulty[route.grade] = account.ascentsByDifficulty[route.grade] + 1;
-
-  saveAccount();
-}
-
-// After a move: if either hand is higher than ever before on this route, save it.
-// A hold's y is its height in meters (the floor is at 0).
-function recordHighPoint() {
-  if (practiceMode) {
-    return;
-  }
-  const height = Math.max(findHold(climber.leftHand).y, findHold(climber.rightHand).y);
-  const oldBest = account.highPoints[route.id];
-  if (oldBest === undefined || height > oldBest) {
-    account.highPoints[route.id] = height;
-    saveAccount();
-  }
-}
-
-// Ran out of stamina (Reset player doesn't count as a fall).
-function recordFall() {
-  if (practiceMode) {
-    return;
-  }
-  account.totalFalls = account.totalFalls + 1;
-  saveAccount();
-}
-
-// Called once a second by the stamina timer while you climb.
-function addClimbSecond() {
-  if (practiceMode) {
-    return;
-  }
-  account.timeClimbed = account.timeClimbed + 1;
-  saveAccount();
-}
-
-// Has this route been climbed at least once (in normal mode)?
-function isCompleted(routeId) {
-  return account.completedRoutes[routeId] !== undefined;
-}
-
-// Is this route liked? includes() checks if the id is in the list.
-function isLiked(routeId) {
-  return account.likedRouteIds.includes(routeId);
-}
-
-// Like a route, or un-like it if it's already liked. Then save and redraw.
-function toggleLike(routeId) {
-  if (isLiked(routeId)) {
-    // filter() keeps every id that is NOT this one, so this one is removed.
-    account.likedRouteIds = account.likedRouteIds.filter(function (id) {
-      return id !== routeId;
-    });
-  } else {
-    account.likedRouteIds.push(routeId);
-  }
-  saveAccount();
-  showRouteCards();
-}
-
-// Does this route pass both filters? Gives back true or false.
-function routeMatches(oneRoute) {
-  // toLowerCase() so "warm" finds "Warm-Up Wall". includes() checks if one
-  // piece of text is inside another ("" is inside everything).
-  const nameMatches = oneRoute.name.toLowerCase().includes(searchText.toLowerCase());
-  const gradeMatches = chosenGrade === "all" || oneRoute.grade === chosenGrade;
-  // If the box isn't ticked, every route passes. If it is, the route must be liked/completed.
-  const likedMatches = onlyLiked === false || isLiked(oneRoute.id);
-  const completedMatches = onlyCompleted === false || isCompleted(oneRoute.id);
-  return nameMatches && gradeMatches && likedMatches && completedMatches;
-}
-
-// Make one card for each route that passes the filters:
-// its name, its grade, and a Start Climb button.
-function showRouteCards() {
-  routeList.innerHTML = ""; // clear out any old cards
-  let cardsShown = 0;
-
-  for (const oneRoute of allRoutes) {
-    if (routeMatches(oneRoute) === false) {
-      continue; // skip this route and go on to the next one
-    }
-    cardsShown = cardsShown + 1;
-
-    const card = document.createElement("div");
-    card.className = "route-card";
-
-    const name = document.createElement("h3");
-    name.textContent = oneRoute.name;
-
-    const grade = document.createElement("p");
-    grade.textContent = "Grade: " + oneRoute.grade;
-
-    // Your results on this route, if you have any.
-    const results = document.createElement("p");
-    results.className = "route-results";
-    const record = account.completedRoutes[oneRoute.id];
-    const highPoint = account.highPoints[oneRoute.id];
-    if (record !== undefined) {
-      // toFixed(1) shows one number after the dot, like 9.5
-      results.textContent = "\u2713 Completed | Ascents: " + record.ascents + " | Fastest: " + record.fastestTime + " s";
-    } else if (highPoint !== undefined) {
-      results.textContent = "High point: " + highPoint.toFixed(1) + " m";
-    } else {
-      results.textContent = "Not tried yet";
-    }
-
-    const startButton = document.createElement("button");
-    startButton.textContent = "Start Climb";
-    startButton.addEventListener("click", function () {
-      startClimb(oneRoute);
-    });
-
-    // The Like button shows a full heart when liked, an empty one when not.
-    const likeButton = document.createElement("button");
-    likeButton.className = "like-button";
-    if (isLiked(oneRoute.id)) {
-      likeButton.textContent = "\u2665 Liked"; // \u2665 is a full heart
-      likeButton.classList.add("liked");
-    } else {
-      likeButton.textContent = "\u2661 Like";  // \u2661 is an empty heart
-    }
-    likeButton.addEventListener("click", function () {
-      toggleLike(oneRoute.id);
-    });
-
-    card.appendChild(name);
-    card.appendChild(grade);
-    card.appendChild(results);
-    card.appendChild(startButton);
-    card.appendChild(likeButton);
-    routeList.appendChild(card);
-  }
-
-  // No cards? Say so.
-  if (cardsShown === 0) {
-    noRoutesText.style.display = "block";
-  } else {
-    noRoutesText.style.display = "none";
-  }
-}
-
-// Typing in the search box: remember the text and redraw the cards.
-// The "input" event happens every time the text changes.
-searchBox.addEventListener("input", function () {
-  searchText = searchBox.value;
-  showRouteCards();
-});
-
-// Liked and Completed checkboxes: remember if they're ticked, then redraw.
-const likedCheckbox = document.getElementById("filter-liked");
-const completedCheckbox = document.getElementById("filter-completed");
-
-likedCheckbox.addEventListener("change", function () {
-  onlyLiked = likedCheckbox.checked;
-  showRouteCards();
-});
-
-completedCheckbox.addEventListener("change", function () {
-  onlyCompleted = completedCheckbox.checked;
-  showRouteCards();
-});
-
-// --- The Account screen ---
-const accountScreen = document.getElementById("account-screen");
-const accountStats = document.getElementById("account-stats");
-
-// Turn seconds into text like "3 min 20 s".
-// Math.floor rounds down, and % gives what's left over after dividing.
-function formatTime(seconds) {
-  const minutes = Math.floor(seconds / 60);
-  const leftOver = seconds % 60;
-  return minutes + " min " + leftOver + " s";
-}
-
-// Add one line of text to the Account screen.
-function addStatLine(text) {
-  const line = document.createElement("p");
-  line.textContent = text;
-  accountStats.appendChild(line);
-}
-
-// Add one row to a table. "cellType" is "th" for the heading row, "td" for the rest.
-function addTableRow(table, cellType, texts) {
-  const row = document.createElement("tr");
-  for (const text of texts) {
-    const cell = document.createElement(cellType);
-    cell.textContent = text;
-    row.appendChild(cell);
-  }
-  table.appendChild(row);
-}
-
-// Fill in the Account screen from the saved account, then show it.
-function showAccount() {
-  accountStats.innerHTML = ""; // clear the old numbers
-
-  addStatLine("Total ascents: " + account.totalAscents);
-  addStatLine("5.6: " + account.ascentsByDifficulty["5.6"] +
-    " | 5.9: " + account.ascentsByDifficulty["5.9"] +
-    " | 5.12: " + account.ascentsByDifficulty["5.12"]);
-  addStatLine("Total falls: " + account.totalFalls);
-  addStatLine("Time climbed: " + formatTime(account.timeClimbed));
-
-  // The names of the liked routes, joined with commas.
-  const likedNames = [];
-  for (const oneRoute of allRoutes) {
-    if (isLiked(oneRoute.id)) {
-      likedNames.push(oneRoute.name);
-    }
-  }
-  if (likedNames.length === 0) {
-    addStatLine("Liked routes: none yet");
-  } else {
-    addStatLine("Liked routes: " + likedNames.join(", "));
-  }
-
-  // A table with one row per route: high point, ascents, fastest time.
-  const table = document.createElement("table");
-  addTableRow(table, "th", ["Route", "High point", "Ascents", "Fastest"]);
-  for (const oneRoute of allRoutes) {
-    let highPoint = "-";
-    if (account.highPoints[oneRoute.id] !== undefined) {
-      highPoint = account.highPoints[oneRoute.id].toFixed(1) + " m";
-    }
-    let ascents = 0;
-    let fastest = "-";
-    if (isCompleted(oneRoute.id)) {
-      ascents = account.completedRoutes[oneRoute.id].ascents;
-      fastest = account.completedRoutes[oneRoute.id].fastestTime + " s";
-    }
-    addTableRow(table, "td", [oneRoute.name + " (" + oneRoute.grade + ")", highPoint, ascents, fastest]);
-  }
-  accountStats.appendChild(table);
-
-  accountScreen.style.display = "block";
-}
-
-document.getElementById("account-button").addEventListener("click", showAccount);
-document.getElementById("account-back").addEventListener("click", function () {
-  accountScreen.style.display = "none";
-});
-
-// The red Reset account button opens the "Are you sure?" pop-up.
-// Only "Yes, erase everything" in the pop-up actually erases the account.
-const resetAccountButton = document.getElementById("reset-account");
-const confirmPopup = document.getElementById("confirm-popup");
-
-resetAccountButton.addEventListener("click", function () {
-  confirmPopup.style.display = "block"; // show the pop-up
-});
-
-document.getElementById("confirm-cancel").addEventListener("click", function () {
-  confirmPopup.style.display = "none"; // hide it, and nothing is erased
-});
-
-document.getElementById("confirm-yes").addEventListener("click", function () {
-  // Start a brand-new account, save it, and redraw.
-  account = makeNewAccount();
-  saveAccount();
-  confirmPopup.style.display = "none";
-  showAccount();    // the stats are all zero now
-  showRouteCards(); // no more Liked or Completed on the cards
-  menuMessage.textContent = "Your account was reset.";
-});
-
-// Grade buttons: remember the grade, highlight that button, redraw the cards.
-for (const button of gradeButtons) {
-  button.addEventListener("click", function () {
-    chosenGrade = button.dataset.grade; // reads the button's data-grade
-    for (const other of gradeButtons) {
-      other.classList.remove("selected");
-    }
-    button.classList.add("selected");
-    showRouteCards();
-  });
-}
 
 // Stop whatever the climb was doing and put the climber back at the start,
 // with no checkpoint and no finish screen.
@@ -2144,18 +1184,18 @@ function resetClimb() {
   updateGhost();
   resetPressedSinceMove = false;
   clearPracticeTotals(); // Climb again or Menu: a brand new climb
-  restartFrom(route.startPositions);
+  restartFrom(game.route.startPositions);
 }
 
 // Start Climb: hide the menu and load the chosen route.
 function startClimb(chosenRoute) {
-  route = chosenRoute;
+  game.route = chosenRoute;
   buildHolds();
   resetClimb();
   placeCameraInFront();
   menuScreen.style.display = "none";
-  isInMenu = false;
-  statusText.textContent = route.name + " (" + route.grade + "). Choose a limb to move.";
+  game.isInMenu = false;
+  statusText.textContent = game.route.name + " (" + game.route.grade + "). Choose a limb to move.";
 }
 
 // Back to the menu: end the climb and show the route list.
@@ -2164,7 +1204,7 @@ function showMenu() {
   resetClimb();
   showRouteCards(); // redraw the cards, so they show your newest results
   menuScreen.style.display = "block";
-  isInMenu = true;
+  game.isInMenu = true;
 }
 
 menuButton.addEventListener("click", showMenu);
@@ -2184,6 +1224,7 @@ document.addEventListener("keydown", function (event) {
   showMenu();
 });
 
+whenStartClimbPressed(startClimb); // the Start Climb buttons run startClimb
 showRouteCards();
 
 // 21. The animation loop: redraw the scene again and again (about 60 times a second),

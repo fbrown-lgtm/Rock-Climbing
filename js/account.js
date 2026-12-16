@@ -1,0 +1,256 @@
+// account.js: the player's account. It saves and loads it in localStorage,
+// records climbs (ascents, high points, falls, time climbed), keeps likes,
+// and fills in the Account screen.
+
+import { game, allRoutes } from "./state.js";
+import { findHold } from "./holds.js";
+import { climber } from "./climber.js";
+
+// --- Saving (step 19b) ---
+// The player's account is saved in localStorage: a small storage box the
+// browser keeps for this website, even after you close the tab.
+// localStorage can only hold text, so JSON.stringify turns our object into
+// text to save, and JSON.parse turns the text back into an object.
+const saveKey = "summitSequenceAccount";
+const menuMessage = document.getElementById("menu-message");
+
+// A brand-new, empty account.
+function makeNewAccount() {
+  return {
+    likedRouteIds: [],
+    completedRoutes: {},  // per route: ascents and fastest time (part 2)
+    highPoints: {},       // per route: highest height reached, in meters (part 2)
+    totalAscents: 0,
+    ascentsByDifficulty: { "5.6": 0, "5.9": 0, "5.12": 0 },
+    totalFalls: 0,
+    timeClimbed: 0        // in seconds
+  };
+}
+
+// Read the saved account. If there isn't one, or it's broken, start fresh.
+function loadAccount() {
+  const savedText = localStorage.getItem(saveKey);
+  if (savedText === null) {
+    return makeNewAccount(); // nothing saved yet: first time playing
+  }
+
+  // try/catch: if anything inside "try" fails (like JSON.parse on broken text),
+  // the code jumps to "catch" instead of crashing the game.
+  try {
+    const saved = JSON.parse(savedText);
+    if (saved === null || Array.isArray(saved.likedRouteIds) === false) {
+      throw new Error("The saved account is missing its parts.");
+    }
+    return saved;
+  } catch (error) {
+    menuMessage.textContent = "Your saved data couldn't be read, so a fresh account was started.";
+    return makeNewAccount();
+  }
+}
+
+// Write the account into localStorage.
+function saveAccount() {
+  localStorage.setItem(saveKey, JSON.stringify(account));
+}
+
+// "let", not "const", because Reset account replaces it with a new empty one.
+// Other files can read "account", but only this file can replace it.
+let account = loadAccount();
+
+// Reset account: replace the account with a brand-new empty one, and save it.
+function resetAccount() {
+  account = makeNewAccount();
+  saveAccount();
+}
+
+// --- Recording climbs. Practice mode counts for nothing, so each of
+//     these stops right away in practice mode. ---
+
+// A climb reached the top: count the ascent and maybe a new fastest time.
+function recordAscent(seconds) {
+  if (game.practiceMode) {
+    return;
+  }
+
+  // The first ascent of a route needs a new record for it.
+  if (account.completedRoutes[game.route.id] === undefined) {
+    account.completedRoutes[game.route.id] = { ascents: 0, fastestTime: null };
+  }
+  const record = account.completedRoutes[game.route.id];
+  record.ascents = record.ascents + 1;
+  if (record.fastestTime === null || seconds < record.fastestTime) {
+    record.fastestTime = seconds;
+  }
+
+  account.totalAscents = account.totalAscents + 1;
+  // A grade nobody has climbed yet starts at 0.
+  if (account.ascentsByDifficulty[game.route.grade] === undefined) {
+    account.ascentsByDifficulty[game.route.grade] = 0;
+  }
+  account.ascentsByDifficulty[game.route.grade] = account.ascentsByDifficulty[game.route.grade] + 1;
+
+  saveAccount();
+}
+
+// After a move: if either hand is higher than ever before on this route, save it.
+// A hold's y is its height in meters (the floor is at 0).
+function recordHighPoint() {
+  if (game.practiceMode) {
+    return;
+  }
+  const height = Math.max(findHold(climber.leftHand).y, findHold(climber.rightHand).y);
+  const oldBest = account.highPoints[game.route.id];
+  if (oldBest === undefined || height > oldBest) {
+    account.highPoints[game.route.id] = height;
+    saveAccount();
+  }
+}
+
+// Ran out of stamina (Reset player doesn't count as a fall).
+function recordFall() {
+  if (game.practiceMode) {
+    return;
+  }
+  account.totalFalls = account.totalFalls + 1;
+  saveAccount();
+}
+
+// Called once a second by the stamina timer while you climb.
+function addClimbSecond() {
+  if (game.practiceMode) {
+    return;
+  }
+  account.timeClimbed = account.timeClimbed + 1;
+  saveAccount();
+}
+
+// Has this route been climbed at least once (in normal mode)?
+function isCompleted(routeId) {
+  return account.completedRoutes[routeId] !== undefined;
+}
+
+// Is this route liked? includes() checks if the id is in the list.
+function isLiked(routeId) {
+  return account.likedRouteIds.includes(routeId);
+}
+
+// Like a route, or un-like it if it's already liked. Then save.
+// (menu.js redraws the cards after calling this.)
+function toggleLike(routeId) {
+  if (isLiked(routeId)) {
+    // filter() keeps every id that is NOT this one, so this one is removed.
+    account.likedRouteIds = account.likedRouteIds.filter(function (id) {
+      return id !== routeId;
+    });
+  } else {
+    account.likedRouteIds.push(routeId);
+  }
+  saveAccount();
+}
+
+// --- The Account screen ---
+const accountScreen = document.getElementById("account-screen");
+const accountStats = document.getElementById("account-stats");
+
+// Turn seconds into text like "3 min 20 s".
+// Math.floor rounds down, and % gives what's left over after dividing.
+function formatTime(seconds) {
+  const minutes = Math.floor(seconds / 60);
+  const leftOver = seconds % 60;
+  return minutes + " min " + leftOver + " s";
+}
+
+// Add one line of text to the Account screen.
+function addStatLine(text) {
+  const line = document.createElement("p");
+  line.textContent = text;
+  accountStats.appendChild(line);
+}
+
+// Add one row to a table. "cellType" is "th" for the heading row, "td" for the rest.
+function addTableRow(table, cellType, texts) {
+  const row = document.createElement("tr");
+  for (const text of texts) {
+    const cell = document.createElement(cellType);
+    cell.textContent = text;
+    row.appendChild(cell);
+  }
+  table.appendChild(row);
+}
+
+// Fill in the Account screen from the saved account, then show it.
+function showAccount() {
+  accountStats.innerHTML = ""; // clear the old numbers
+
+  addStatLine("Total ascents: " + account.totalAscents);
+  addStatLine("5.6: " + account.ascentsByDifficulty["5.6"] +
+    " | 5.9: " + account.ascentsByDifficulty["5.9"] +
+    " | 5.12: " + account.ascentsByDifficulty["5.12"]);
+  addStatLine("Total falls: " + account.totalFalls);
+  addStatLine("Time climbed: " + formatTime(account.timeClimbed));
+
+  // The names of the liked routes, joined with commas.
+  const likedNames = [];
+  for (const oneRoute of allRoutes) {
+    if (isLiked(oneRoute.id)) {
+      likedNames.push(oneRoute.name);
+    }
+  }
+  if (likedNames.length === 0) {
+    addStatLine("Liked routes: none yet");
+  } else {
+    addStatLine("Liked routes: " + likedNames.join(", "));
+  }
+
+  // A table with one row per route: high point, ascents, fastest time.
+  const table = document.createElement("table");
+  addTableRow(table, "th", ["Route", "High point", "Ascents", "Fastest"]);
+  for (const oneRoute of allRoutes) {
+    let highPoint = "-";
+    if (account.highPoints[oneRoute.id] !== undefined) {
+      highPoint = account.highPoints[oneRoute.id].toFixed(1) + " m";
+    }
+    let ascents = 0;
+    let fastest = "-";
+    if (isCompleted(oneRoute.id)) {
+      ascents = account.completedRoutes[oneRoute.id].ascents;
+      fastest = account.completedRoutes[oneRoute.id].fastestTime + " s";
+    }
+    addTableRow(table, "td", [oneRoute.name + " (" + oneRoute.grade + ")", highPoint, ascents, fastest]);
+  }
+  accountStats.appendChild(table);
+
+  accountScreen.style.display = "block";
+}
+
+document.getElementById("account-button").addEventListener("click", showAccount);
+document.getElementById("account-back").addEventListener("click", function () {
+  accountScreen.style.display = "none";
+});
+
+// The red Reset account button opens the "Are you sure?" pop-up.
+// Only "Yes, erase everything" in the pop-up actually erases the account.
+const resetAccountButton = document.getElementById("reset-account");
+const confirmPopup = document.getElementById("confirm-popup");
+
+resetAccountButton.addEventListener("click", function () {
+  confirmPopup.style.display = "block"; // show the pop-up
+});
+
+document.getElementById("confirm-cancel").addEventListener("click", function () {
+  confirmPopup.style.display = "none"; // hide it, and nothing is erased
+});
+
+// Share these with the other files.
+export {
+  account,
+  recordAscent,
+  recordHighPoint,
+  recordFall,
+  addClimbSecond,
+  isCompleted,
+  isLiked,
+  toggleLike,
+  resetAccount,
+  showAccount
+};
