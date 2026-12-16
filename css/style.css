@@ -422,3 +422,24 @@ body {
   min-height: 1.2em; /* keeps its space even when empty, so nothing jumps */
   color: #ffd966;
 }
+
+/* The move cost shown on the cube while dragging (step 25).
+   pointer-events: none so it never gets in the way of the mouse.
+   translate(-50%, -50%) puts its middle (not its corner) on the cube. */
+#cost-label {
+  display: none;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  color: white;
+  font-size: 18px;
+  font-weight: bold;
+  text-shadow: 0 0 3px black, 0 0 3px black; /* a dark edge so it shows on any color */
+  z-index: 7; /* above the game cursor dot, so the dot doesn't cover the number */
+}
+
+/* Red when the move won't work */
+#cost-label.cant-move {
+  color: #ff3333;
+}
+

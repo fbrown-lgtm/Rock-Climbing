@@ -750,6 +750,54 @@ function dropLimb() {
   controls.enabled = true; // the camera can turn again
 }
 
+// The cost label (step 25): while a limb is dragged over a hold, the cube
+// shows what the move would cost. The number is red if the move won't work.
+const costLabel = document.getElementById("cost-label");
+
+// Would moving this limb to this hold work? (The same checks as dropLimb.)
+function moveWillWork(limb, hold) {
+  const pretendClimber = makePretendClimber(limb, hold);
+  if (limbsNotOverstretched(pretendClimber) === false) {
+    return false; // too far
+  }
+  if (feetAreLowEnough(pretendClimber) === false) {
+    return false; // feet above the hands
+  }
+  if (stamina < moveCost(limb, hold)) {
+    return false; // not enough stamina
+  }
+  return true;
+}
+
+// Called every frame by the animation loop: show, move, or hide the label.
+function updateCostLabel() {
+  if (draggingLimb === null || isFalling || isFinished) {
+    costLabel.style.display = "none"; // nothing is being dragged
+    return;
+  }
+  const marker = limbMarkers[draggingLimb];
+  const hold = findClosestHold(marker.position.x, marker.position.y);
+  if (hold === null || hold.id === climber[draggingLimb]) {
+    costLabel.style.display = "none"; // no hold here, or its own hold (free)
+    return;
+  }
+
+  costLabel.textContent = moveCost(draggingLimb, hold);
+  if (moveWillWork(draggingLimb, hold)) {
+    costLabel.classList.remove("cant-move");
+  } else {
+    costLabel.classList.add("cant-move");
+  }
+
+  // Where is the cube on the screen? project() turns a 3D point into the
+  // camera's view: x and y go from -1 to 1 across the picture.
+  const screenSpot = marker.position.clone().project(camera);
+  const canvas = renderer.domElement;
+  costLabel.style.left = (screenSpot.x + 1) / 2 * canvas.clientWidth + "px";
+  costLabel.style.top = (1 - screenSpot.y) / 2 * canvas.clientHeight + "px";
+  costLabel.style.display = "block";
+}
+
 // 15. Resting. Press Rest anywhere. The game scores your position
 //     (see restScore below) and, over 3 seconds, gives back that much
 //     stamina, or takes it away if the score is below 0.
@@ -1324,6 +1372,7 @@ function animate(time) {
   }
 
   followClimber(seconds);
+  updateCostLabel(); // the move cost on a dragged cube (part 14)
 
   renderer.render(scene, camera);
 }
