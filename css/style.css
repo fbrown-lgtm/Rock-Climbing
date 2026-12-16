@@ -145,8 +145,9 @@ body {
   overflow-y: auto; /* in a small window, the menu can scroll up and down */
 }
 
-/* The Account screen looks like the menu, but starts hidden and sits above it. */
-#account-screen {
+/* The Account and Settings screens look like the menu, but start hidden and sit above it. */
+#account-screen,
+#settings-screen {
   display: none;
   position: absolute;
   top: 0;
@@ -163,19 +164,24 @@ body {
 }
 
 /* The table of results for each route */
-#account-stats table {
+#account-stats table,
+#key-table {
   margin: 16px auto;
   border-collapse: collapse; /* one line between cells instead of two */
 }
 
 #account-stats th,
-#account-stats td {
+#account-stats td,
+#key-table th,
+#key-table td {
   border: 1px solid #777777;
   padding: 6px 12px;
 }
 
 #account-button,
-#account-back {
+#account-back,
+#settings-button,
+#settings-back {
   padding: 8px 16px;
   font-size: 16px;
   cursor: pointer;
@@ -391,4 +397,15 @@ body {
   margin: 0;
   font-size: 18px;
   z-index: 3;
+}
+
+/* The Mouse list on the Settings screen: no bullets, centered */
+#mouse-list {
+  list-style: none;
+  padding: 0;
+  margin-bottom: 20px;
+}
+
+#mouse-list li {
+  margin: 6px 0;
 }

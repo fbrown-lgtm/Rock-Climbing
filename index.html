@@ -13,6 +13,7 @@
       <h1>Summit Sequence</h1>
       <p>Choose a route to climb.</p>
       <button id="account-button">Account</button>
+      <button id="settings-button">Settings</button>
 
       <!-- Filters: type part of a name, or pick a grade. -->
       <div id="filters">
@@ -50,6 +51,22 @@
           <button id="confirm-cancel">Cancel</button>
         </div>
       </div>
+    </div>
+
+    <!-- The Settings screen: every key and what it does. JavaScript (settings.js) fills key-table. -->
+    <div id="settings-screen">
+      <h1>Settings</h1>
+      <h2>Keys</h2>
+      <table id="key-table"></table>
+      <h2>Mouse</h2>
+      <ul id="mouse-list">
+        <li>Click the game to turn on the dot (Esc gives your mouse back).</li>
+        <li>Click to drop a limb you picked up with a key.</li>
+        <li>Drag a limb's cube onto a hold to move it.</li>
+        <li>Drag on empty space to turn the camera.</li>
+        <li>Scroll to zoom in and out.</li>
+      </ul>
+      <button id="settings-back">Back to menu</button>
     </div>
 
     <!-- Our own cursor: a dot that the game moves. Hidden until you click the game. -->

@@ -9,3 +9,4 @@ JavaScript game logic goes here. index.html loads main.js, and main.js loads the
 - `climber.js`: the climber's data and 3D parts, drawing limbs (lean and sag too), and the reach math.
 - `account.js`: saving the account in localStorage, recording climbs, likes, and the Account screen.
 - `menu.js`: the menu screen: route cards, search, grade buttons, and the Liked / Completed filters.
+- `settings.js`: the Settings screen and the list of every key (`keyBindings`).

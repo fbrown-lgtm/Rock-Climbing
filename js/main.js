@@ -14,6 +14,9 @@ import { buildHolds, findHold, holdExtraCost } from "./holds.js";
 import { account, recordAscent, recordHighPoint, recordFall, addClimbSecond } from "./account.js";
 // Load the menu's helpers (menu.js).
 import { isTyping, gameKeysAreOff, showRouteCards, whenStartClimbPressed } from "./menu.js";
+// Load the Settings screen (settings.js). Loading it is enough: it sets up
+// its own buttons, so main.js doesn't need anything from it yet.
+import "./settings.js";
 // Load the climber: its data, 3D parts, drawing, and reach math (climber.js).
 import {
   climber,
