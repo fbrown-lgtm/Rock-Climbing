@@ -5,6 +5,7 @@
 
 import { game, allRoutes } from "./state.js";
 import { account, isCompleted, isLiked, toggleLike, resetAccount, showAccount } from "./account.js";
+import { resetKeys } from "./settings.js";
 
 // 20. The menu: the first screen you see. It lists the routes,
 //     and Start Climb loads one. Menu (M) and Back to menu bring it back.
@@ -160,10 +161,11 @@ const confirmPopup = document.getElementById("confirm-popup");
 document.getElementById("confirm-yes").addEventListener("click", function () {
   // Start a brand-new account, save it, and redraw.
   resetAccount();
+  resetKeys(); // the keys go back to the starting keys too
   confirmPopup.style.display = "none";
   showAccount();    // the stats are all zero now
   showRouteCards(); // no more Liked or Completed on the cards
-  menuMessage.textContent = "Your account was reset.";
+  menuMessage.textContent = "Your account and keys were reset.";
 });
 
 // Share these with the other files.

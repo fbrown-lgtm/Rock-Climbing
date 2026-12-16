@@ -230,8 +230,9 @@ document.getElementById("settings-back").addEventListener("click", function () {
   settingsScreen.style.display = "none";
 });
 
-// Reset keys: every key goes back to its starting key.
-document.getElementById("reset-keys").addEventListener("click", function () {
+// Put every key back to its starting key, save, and update the labels.
+// (The Reset keys button uses this, and so does Reset account in menu.js.)
+function resetKeys() {
   for (const binding of keyBindings) {
     binding.key = defaultKeys[binding.id];
   }
@@ -239,6 +240,11 @@ document.getElementById("reset-keys").addEventListener("click", function () {
   saveKeys();
   drawKeyTable();
   updateKeyLabels();
+}
+
+// Reset keys button: every key goes back to its starting key.
+document.getElementById("reset-keys").addEventListener("click", function () {
+  resetKeys();
   settingsMessage.textContent = "All keys are back to the starting keys.";
 });
 
@@ -247,4 +253,4 @@ loadKeys();
 updateKeyLabels();
 
 // Share these with the other files.
-export { keyBindings, keyFor, pressedKeyIs, isChoosingKey, showSettings };
+export { keyBindings, keyFor, pressedKeyIs, isChoosingKey, showSettings, resetKeys };
