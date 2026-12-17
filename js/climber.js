@@ -429,10 +429,10 @@ function limbsNotOverstretched(limbHolds) {
 // partner a limb is, the more it may cross (crossing over the top or
 // underneath is easier), up to 25% more at crossCurveHeight apart.
 // Feet are the same, starting from maxFootCross.
-const maxHandCross = 0.4;
-const maxFootCross = 0.3;
+const maxHandCross = 0.5;
+const maxFootCross = 0.4;
 const crossCurveHeight = 1;    // how far above or below the curve stops growing
-const crossCurveGrowth = 0.25; // how much more it may cross there: 25% (hands 0.5, feet 0.375)
+const crossCurveGrowth = 0.25; // how much more it may cross there: 25% (hands 0.625, feet 0.5)
 
 // Each limb's partner: the limb it could cross with.
 const crossPartner = {
