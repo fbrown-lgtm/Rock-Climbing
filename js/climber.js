@@ -424,10 +424,15 @@ function limbsNotOverstretched(limbHolds) {
 }
 
 // Crossing (step 26): the left hand is normally left of the right hand.
-// It may cross over to the right a little, but no more than maxHandCross.
-// Feet are the same, with maxFootCross.
-const maxHandCross = 0.3;
-const maxFootCross = 0.2;
+// It may cross over to the right a little: maxHandCross when both hands are
+// at the same height. The limit is a curve: the farther above or below its
+// partner a limb is, the more it may cross (crossing over the top or
+// underneath is easier), up to 25% more at crossCurveHeight apart.
+// Feet are the same, starting from maxFootCross.
+const maxHandCross = 0.4;
+const maxFootCross = 0.3;
+const crossCurveHeight = 1;    // how far above or below the curve stops growing
+const crossCurveGrowth = 0.25; // how much more it may cross there: 25% (hands 0.5, feet 0.375)
 
 // Each limb's partner: the limb it could cross with.
 const crossPartner = {
@@ -437,12 +442,18 @@ const crossPartner = {
   rightFoot: "leftFoot"
 };
 
-// How far this limb may cross its partner.
-function crossLimit(limb) {
+// How far a limb may cross its partner, when it's "heightGap" above or
+// below it. At the same height it's the normal limit; it curves outward,
+// to 25% more at crossCurveHeight apart, and stays there after.
+//   between = 0 at the same height, 1 at crossCurveHeight or more apart.
+//   between * between makes it a curve instead of a straight slant.
+function crossLimit(limb, heightGap) {
+  let limit = maxFootCross;
   if (limb === "leftHand" || limb === "rightHand") {
-    return maxHandCross;
+    limit = maxHandCross;
   }
-  return maxFootCross;
+  const between = Math.min(Math.abs(heightGap) / crossCurveHeight, 1);
+  return limit * (1 + crossCurveGrowth * between * between);
 }
 
 // While dragging: keep the cube from crossing its partner too far.
@@ -450,7 +461,7 @@ function crossLimit(limb) {
 // Gives back true if the cube had to be moved back, false if not.
 function keepFromCrossing(limb, spot) {
   const partnerHold = findHold(climber[crossPartner[limb]]);
-  const limit = crossLimit(limb);
+  const limit = crossLimit(limb, spot.y - partnerHold.y);
   if (limb === "leftHand" || limb === "leftFoot") {
     // A left limb can't go more than "limit" to the right of its partner.
     if (spot.x > partnerHold.x + limit) {
@@ -470,10 +481,16 @@ function keepFromCrossing(limb, spot) {
 // The crossing rule for a set of limb holds (checked on drop too, to be safe).
 // Gives back true if the hands and the feet are crossed no more than allowed.
 function limbsNotCrossedTooFar(limbHolds) {
-  const handCross = findHold(limbHolds.leftHand).x - findHold(limbHolds.rightHand).x;
-  const footCross = findHold(limbHolds.leftFoot).x - findHold(limbHolds.rightFoot).x;
+  const leftHand = findHold(limbHolds.leftHand);
+  const rightHand = findHold(limbHolds.rightHand);
+  const leftFoot = findHold(limbHolds.leftFoot);
+  const rightFoot = findHold(limbHolds.rightFoot);
+  const handCross = leftHand.x - rightHand.x;
+  const footCross = leftFoot.x - rightFoot.x;
+  const handLimit = crossLimit("leftHand", leftHand.y - rightHand.y);
+  const footLimit = crossLimit("leftFoot", leftFoot.y - rightFoot.y);
   // 0.001 of wiggle room for rounding, like the other rules.
-  return handCross <= maxHandCross + 0.001 && footCross <= maxFootCross + 0.001;
+  return handCross <= handLimit + 0.001 && footCross <= footLimit + 0.001;
 }
 
 // While a limb is dragged, the body moves to where it would be if that limb
