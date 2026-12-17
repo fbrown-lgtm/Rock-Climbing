@@ -493,13 +493,57 @@ function limbsNotCrossedTooFar(limbHolds) {
   return handCross <= handLimit + 0.001 && footCross <= footLimit + 0.001;
 }
 
+// The body is solid (step 27): hands and feet can't go inside the torso.
+// For the rules the torso is a box around the body's real spot (not the
+// leaning, sagging drawing): from the hips up to the shoulders, and as wide
+// as the torso plus half a cube on each side.
+const torsoBoxHalfWidth = torsoRadius + 0.1 * climberSize; // 0.12 + 0.08 = 0.2
+
+// Is this spot inside the torso box of a body at bodySpot?
+function insideTorsoBox(bodySpot, spot) {
+  const insideSideways = Math.abs(spot.x - bodySpot.x) < torsoBoxHalfWidth;
+  const insideUpDown = spot.y > bodySpot.y - limbJoinHeight.leftHand &&
+                       spot.y < bodySpot.y + limbJoinHeight.leftHand; // hips to shoulders
+  return insideSideways && insideUpDown;
+}
+
+// While dragging: if the cube is inside the torso box, push it out
+// sideways to the nearest edge. Gives back true if it had to be pushed.
+function keepOutOfTorso(bodySpot, spot) {
+  if (insideTorsoBox(bodySpot, spot) === false) {
+    return false;
+  }
+  if (spot.x < bodySpot.x) {
+    spot.x = bodySpot.x - torsoBoxHalfWidth; // closer to the left edge
+  } else {
+    spot.x = bodySpot.x + torsoBoxHalfWidth; // closer to the right edge
+  }
+  return true;
+}
+
+// The body rule for a set of limb holds (checked on drop, to be safe).
+// Gives back true if no hand or foot is inside the torso box.
+function limbsNotInBody(limbHolds) {
+  const bodySpot = findBodySpot(limbHolds);
+  for (const limb of limbNames) {
+    const hold = findHold(limbHolds[limb]);
+    // 0.001 of wiggle room, so a hold right on the edge is OK.
+    const spot = { x: hold.x + 0.001 * Math.sign(hold.x - bodySpot.x), y: hold.y };
+    if (insideTorsoBox(bodySpot, spot)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // While a limb is dragged, the body moves to where it would be if that limb
 // were on the cube. If the cube is far away, the body pushes off toward it,
 // so the other limbs straighten (a leg can go fully straight at 1.2).
 // When the other limbs can't give any more, the cube stops: it can't go
 // past its own length from the body.
 // (spot is changed here, so the caller's cube spot gets pulled back too.)
-// It also can't cross its partner limb too far (keepFromCrossing).
+// It also can't cross its partner limb too far (keepFromCrossing),
+// or go inside the body (keepOutOfTorso).
 // Gives back true if the cube had to be pulled back, false if not.
 function stretchToward(limb, spot) {
   // First, don't let the cube cross its partner too far (step 26).
@@ -544,6 +588,10 @@ function stretchToward(limb, spot) {
   if (keepFromCrossing(limb, spot)) {
     pulledBack = true;
   }
+  // And it can't go inside the body (step 27).
+  if (keepOutOfTorso(bodySpot, spot)) {
+    pulledBack = true;
+  }
 
   body.position.set(bodySpot.x, bodySpot.y, 0.5);
 
@@ -577,6 +625,7 @@ export {
   updateClimber,
   limbsNotOverstretched,
   limbsNotCrossedTooFar,
+  limbsNotInBody,
   limbJoinHeight,
   maxLimbStretch,
   stretchToward

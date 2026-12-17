@@ -25,7 +25,7 @@
 24. Improve stamina: drain more when based on angle and position of body, holds distance. Give more stamina.
 25. Improve stamina: while dragging, show how much stamina the move will cost.
 26. Remove impossible positions part 1: limit how far hands can cross each other, and feet too.
-27. Remove impossible positions part 2: arms and legs can't pass through the body. Body has to come away from the wall.
+27. Remove impossible positions part 2: arms and legs can't pass through the body.
 28. Remove impossible positions part 3: playtest for other weird poses and block them one at a time.
 29. Remove impossible positions part 4: re-check that every route can still be climbed, and fix holds if not.
 30. Move more than one limb part 1: hold Shift to pick two limbs at once.
