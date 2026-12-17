@@ -39,6 +39,7 @@ import {
   findBodySpot,
   updateClimber,
   limbsNotOverstretched,
+  limbsNotCrossedTooFar,
   limbJoinHeight,
   maxLimbStretch,
   stretchToward
@@ -706,6 +707,12 @@ function dropLimb() {
     statusText.textContent = "Selected: " + limbLabels[draggingLimb];
   } else if (limbsNotOverstretched(makePretendClimber(draggingLimb, hold)) === false) {
     statusText.textContent = "That hold is just out of reach.";
+  } else if (limbsNotCrossedTooFar(makePretendClimber(draggingLimb, hold)) === false) {
+    if (draggingLimb === "leftHand" || draggingLimb === "rightHand") {
+      statusText.textContent = "Your hands can't cross that far.";
+    } else {
+      statusText.textContent = "Your feet can't cross that far.";
+    }
   } else if (feetAreLowEnough(makePretendClimber(draggingLimb, hold)) === false) {
     statusText.textContent = "Feet can't go above your hands.";
   } else if (stamina < moveCost(draggingLimb, hold)) {
@@ -759,6 +766,9 @@ function moveWillWork(limb, hold) {
   const pretendClimber = makePretendClimber(limb, hold);
   if (limbsNotOverstretched(pretendClimber) === false) {
     return false; // too far
+  }
+  if (limbsNotCrossedTooFar(pretendClimber) === false) {
+    return false; // hands or feet crossed too far
   }
   if (feetAreLowEnough(pretendClimber) === false) {
     return false; // feet above the hands

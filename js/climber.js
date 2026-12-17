@@ -423,14 +423,71 @@ function limbsNotOverstretched(limbHolds) {
   return true;
 }
 
+// Crossing (step 26): the left hand is normally left of the right hand.
+// It may cross over to the right a little, but no more than maxHandCross.
+// Feet are the same, with maxFootCross.
+const maxHandCross = 0.3;
+const maxFootCross = 0.2;
+
+// Each limb's partner: the limb it could cross with.
+const crossPartner = {
+  leftHand: "rightHand",
+  rightHand: "leftHand",
+  leftFoot: "rightFoot",
+  rightFoot: "leftFoot"
+};
+
+// How far this limb may cross its partner.
+function crossLimit(limb) {
+  if (limb === "leftHand" || limb === "rightHand") {
+    return maxHandCross;
+  }
+  return maxFootCross;
+}
+
+// While dragging: keep the cube from crossing its partner too far.
+// Only x (sideways) changes, so the cube can still move up and down.
+// Gives back true if the cube had to be moved back, false if not.
+function keepFromCrossing(limb, spot) {
+  const partnerHold = findHold(climber[crossPartner[limb]]);
+  const limit = crossLimit(limb);
+  if (limb === "leftHand" || limb === "leftFoot") {
+    // A left limb can't go more than "limit" to the right of its partner.
+    if (spot.x > partnerHold.x + limit) {
+      spot.x = partnerHold.x + limit;
+      return true;
+    }
+  } else {
+    // A right limb can't go more than "limit" to the left of its partner.
+    if (spot.x < partnerHold.x - limit) {
+      spot.x = partnerHold.x - limit;
+      return true;
+    }
+  }
+  return false;
+}
+
+// The crossing rule for a set of limb holds (checked on drop too, to be safe).
+// Gives back true if the hands and the feet are crossed no more than allowed.
+function limbsNotCrossedTooFar(limbHolds) {
+  const handCross = findHold(limbHolds.leftHand).x - findHold(limbHolds.rightHand).x;
+  const footCross = findHold(limbHolds.leftFoot).x - findHold(limbHolds.rightFoot).x;
+  // 0.001 of wiggle room for rounding, like the other rules.
+  return handCross <= maxHandCross + 0.001 && footCross <= maxFootCross + 0.001;
+}
+
 // While a limb is dragged, the body moves to where it would be if that limb
 // were on the cube. If the cube is far away, the body pushes off toward it,
 // so the other limbs straighten (a leg can go fully straight at 1.2).
 // When the other limbs can't give any more, the cube stops: it can't go
 // past its own length from the body.
 // (spot is changed here, so the caller's cube spot gets pulled back too.)
+// It also can't cross its partner limb too far (keepFromCrossing).
 // Gives back true if the cube had to be pulled back, false if not.
 function stretchToward(limb, spot) {
+  // First, don't let the cube cross its partner too far (step 26).
+  let pulledBack = keepFromCrossing(limb, spot);
+
   // The other three limbs, on their holds.
   const otherSpots = [];
   for (const name of limbNames) {
@@ -460,10 +517,14 @@ function stretchToward(limb, spot) {
   const dx = spot.x - joinX;
   const dy = spot.y - joinY;
   const distance = Math.sqrt(dx * dx + dy * dy);
-  let pulledBack = false;
   if (distance > reach) {
     spot.x = joinX + dx / distance * reach;
     spot.y = joinY + dy / distance * reach;
+    pulledBack = true;
+  }
+  // Pulling it back toward the shoulder or hip could make it cross again,
+  // so check crossing one more time.
+  if (keepFromCrossing(limb, spot)) {
     pulledBack = true;
   }
 
@@ -498,6 +559,7 @@ export {
   findBodySpot,
   updateClimber,
   limbsNotOverstretched,
+  limbsNotCrossedTooFar,
   limbJoinHeight,
   maxLimbStretch,
   stretchToward
