@@ -65,7 +65,15 @@ function resetJointSides() {
   for (const limb of limbNames) {
     jointSide[limb] = null;
   }
+  snapLeanNextTime = true; // and let the body jump straight to its lean
 }
+
+// Smooth turning: the body turns toward the lean it wants, but never faster
+// than this (in radians per second; 2 x pi = one full turn = 360 degrees).
+// So a big change in lean is a quick spin, not an instant flip.
+const leanTurnSpeed = 2 * Math.PI;
+let lastLeanTime = null;      // when the body last turned (in milliseconds)
+let snapLeanNextTime = true;  // true = skip the smooth turn once (when restarting)
 
 // A joint only changes sides when the limb is almost straight: when the joint
 // sticks out less than this from the straight line.
@@ -125,7 +133,9 @@ for (const limb of limbNames) {
 const maxBodyLean = 80 * Math.PI / 180; // 80 degrees, in radians
 
 // Work out how much the body leans, given the four limb spots.
-function bodyLeanFor(spots) {
+// previousLean (optional) is how the body leans right now. It makes the lean
+// "sticky" (see the end of this function).
+function bodyLeanFor(spots, previousLean) {
   const handsX = (spots.leftHand.x + spots.rightHand.x) / 2;
   const handsY = (spots.leftHand.y + spots.rightHand.y) / 2;
   const feetX = (spots.leftFoot.x + spots.rightFoot.x) / 2;
@@ -133,6 +143,17 @@ function bodyLeanFor(spots) {
   // The angle of the feet-to-hands line, measured from straight up.
   // Leaning left is a positive angle, leaning right is negative.
   const lean = Math.atan2(-(handsX - feetX), handsY - feetY);
+
+  // Sticky lean: past the limit (hands far below the feet), the body stays
+  // leaning the way it already was. Without this, when the hands go straight
+  // below the feet, a tiny move would flip it from 80 degrees left to 80
+  // degrees right in one frame.
+  if (Math.abs(lean) > maxBodyLean && previousLean !== undefined && previousLean !== 0) {
+    if (previousLean > 0) {
+      return maxBodyLean;
+    }
+    return -maxBodyLean;
+  }
   return Math.max(-maxBodyLean, Math.min(maxBodyLean, lean));
 }
 
@@ -229,6 +250,26 @@ function holdSpotsFor(limbHolds) {
   };
 }
 
+// Turn the body toward wantedLean, but only as far as leanTurnSpeed allows
+// in the time since it last turned. (redrawLine runs 4 times in a row, once
+// per limb; the 2nd to 4th times almost no time has passed, so they barely turn.)
+function turnBodyToward(wantedLean) {
+  const now = performance.now();
+  if (snapLeanNextTime || lastLeanTime === null) {
+    body.rotation.z = wantedLean;
+    snapLeanNextTime = false;
+    lastLeanTime = now;
+    return;
+  }
+  // Seconds since the last turn, but never more than 0.1 (if the tab was hidden).
+  const seconds = Math.min((now - lastLeanTime) / 1000, 0.1);
+  lastLeanTime = now;
+
+  const maxTurn = leanTurnSpeed * seconds;
+  const change = wantedLean - body.rotation.z;
+  body.rotation.z = body.rotation.z + Math.max(-maxTurn, Math.min(maxTurn, change));
+}
+
 // Redraw one limb so it goes from the body, through its elbow or knee,
 // to that limb's cube.
 function redrawLine(limb) {
@@ -239,11 +280,11 @@ function redrawLine(limb) {
     rightHand: limbMarkers.rightHand.position,
     leftFoot: limbMarkers.leftFoot.position,
     rightFoot: limbMarkers.rightFoot.position
-  });
-  body.rotation.z = lean;
+  }, body.rotation.z);
+  turnBodyToward(lean);
 
   // Start at the (leaning) shoulder or hip, not the middle of the body.
-  const start = joinSpot(body.position, lean, limb);
+  const start = joinSpot(body.position, body.rotation.z, limb);
   const end = limbMarkers[limb].position;
   start.z = end.z; // the limb lies flat at the cubes' depth, just in front of the body
   const joint = limbJoints[limb];
@@ -478,19 +519,15 @@ function keepFromCrossing(limb, spot) {
   return false;
 }
 
-// The crossing rule for a set of limb holds (checked on drop too, to be safe).
-// Gives back true if the hands and the feet are crossed no more than allowed.
-function limbsNotCrossedTooFar(limbHolds) {
-  const leftHand = findHold(limbHolds.leftHand);
-  const rightHand = findHold(limbHolds.rightHand);
-  const leftFoot = findHold(limbHolds.leftFoot);
-  const rightFoot = findHold(limbHolds.rightFoot);
-  const handCross = leftHand.x - rightHand.x;
-  const footCross = leftFoot.x - rightFoot.x;
-  const handLimit = crossLimit("leftHand", leftHand.y - rightHand.y);
-  const footLimit = crossLimit("leftFoot", leftFoot.y - rightFoot.y);
+// The crossing rule, checked on drop: is the dragged cube (at spot) inside
+// the crossing line? The drag already stops the cube at the line, so this is
+// just to be safe. We check the CUBE, not the hold, so a hold just past the
+// line can still be grabbed if the stopped cube is touching it.
+function cubeNotCrossedTooFar(limb, spot) {
+  const testSpot = spot.clone(); // a copy, so the real cube doesn't move
+  keepFromCrossing(limb, testSpot);
   // 0.001 of wiggle room for rounding, like the other rules.
-  return handCross <= handLimit + 0.001 && footCross <= footLimit + 0.001;
+  return Math.abs(testSpot.x - spot.x) < 0.001;
 }
 
 // The body is solid (step 27): hands and feet can't go inside the torso.
@@ -624,7 +661,7 @@ export {
   findBodySpot,
   updateClimber,
   limbsNotOverstretched,
-  limbsNotCrossedTooFar,
+  cubeNotCrossedTooFar,
   limbsNotInBody,
   limbJoinHeight,
   maxLimbStretch,

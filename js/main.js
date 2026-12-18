@@ -39,7 +39,7 @@ import {
   findBodySpot,
   updateClimber,
   limbsNotOverstretched,
-  limbsNotCrossedTooFar,
+  cubeNotCrossedTooFar,
   limbsNotInBody,
   limbJoinHeight,
   maxLimbStretch,
@@ -768,7 +768,7 @@ function dropLimb() {
     statusText.textContent = "That hold is just out of reach.";
   } else if (limbsNotInBody(makePretendClimber(draggingLimb, hold)) === false) {
     statusText.textContent = "Your body is in the way.";
-  } else if (limbsNotCrossedTooFar(makePretendClimber(draggingLimb, hold)) === false) {
+  } else if (cubeNotCrossedTooFar(draggingLimb, marker.position) === false) {
     if (draggingLimb === "leftHand" || draggingLimb === "rightHand") {
       statusText.textContent = "Your hands can't cross that far.";
     } else {
@@ -840,8 +840,8 @@ function moveWillWork(limb, hold) {
   if (limbsNotInBody(pretendClimber) === false) {
     return false; // a hand or foot inside the body
   }
-  if (limbsNotCrossedTooFar(pretendClimber) === false) {
-    return false; // hands or feet crossed too far
+  if (cubeNotCrossedTooFar(limb, limbMarkers[limb].position) === false) {
+    return false; // the cube is crossed too far (the hold itself may be a bit past the line)
   }
   if (feetAreLowEnough(pretendClimber) === false) {
     return false; // feet above the hands
@@ -1490,6 +1490,12 @@ function animate(time) {
 
   followClimber(seconds);
   updateCostLabel(); // the move cost on a dragged cube (part 14)
+
+  // Redraw the limbs every frame, so the body keeps turning smoothly toward
+  // its lean even when the mouse is still (see turnBodyToward in climber.js).
+  for (const limb of limbNames) {
+    redrawLine(limb);
+  }
 
   renderer.render(scene, camera);
 }
