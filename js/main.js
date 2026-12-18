@@ -305,6 +305,7 @@ function updateDrainText() {
     text = text + " (" + position.reasons.join(", ") + ")";
   }
   drainText.textContent = text;
+  updatePositionText(); // the position value changes at the same times (after moves)
 }
 
 // Start the timer, but only the first time this is called.
@@ -330,16 +331,48 @@ function loseStamina(amount) {
     stamina = 0;
     clearInterval(staminaTimer); // stop the timer
     updateStaminaBar();
-    recordFall(); // count it in the account (part 20)
-    // In practice mode with a checkpoint, go back to it. Otherwise, the start.
-    if (game.practiceMode && checkpoint !== null) {
-      fall("You fell!", "You fell! Back to your checkpoint.", checkpoint);
-    } else {
-      fall("You fell!", "You fell! Starting again from the ground.", game.route.startPositions);
-    }
+    fallAndCount("You fell!");
     return;
   }
   updateStaminaBar();
+}
+
+// A real fall (out of stamina, or a position too bad to hold): count it in
+// the account, then fall. In practice mode with a checkpoint, go back to
+// it. Otherwise, back to the start.
+function fallAndCount(startMessage) {
+  clearInterval(staminaTimer); // no more draining while falling
+  recordFall(); // count it in the account (part 20)
+  if (game.practiceMode && checkpoint !== null) {
+    fall(startMessage, "You fell! Back to your checkpoint.", checkpoint);
+  } else {
+    fall(startMessage, "You fell! Starting again from the ground.", game.route.startPositions);
+  }
+}
+
+// The position value: a position scoring fallScore or lower can't be held.
+const fallScore = -4;
+
+// Is this position (four limb holds) too bad to hold on?
+function positionTooLow(limbHolds) {
+  return restScore(limbHolds) <= fallScore;
+}
+
+// Show the position value on the HUD, like "Position: +3".
+const positionText = document.getElementById("position-text");
+
+function updatePositionText() {
+  const score = restScore(climber);
+  let sign = "";
+  if (score > 0) {
+    sign = "+"; // show +3 for positive scores (negative ones already have a -)
+  }
+  positionText.textContent = "Position: " + sign + score;
+  if (score <= fallScore + 1) {
+    positionText.style.color = "red"; // one point from falling (or worse)
+  } else {
+    positionText.style.color = "";    // back to the normal color
+  }
 }
 
 // Is this a long move? (The limb travels farther than longMoveDistance.)
@@ -544,6 +577,31 @@ function feetAreLowEnough(limbHolds) {
   return true;
 }
 
+// No foot on the higher hand's hold (step 28): a foot can't "match" the
+// higher hand. It can still share the lower hand's hold. If both hands are
+// at the same height, they both count as the higher hand.
+// Gives back true if the feet are OK, false if not.
+function feetNotOnHigherHand(limbHolds) {
+  const leftHandHold = findHold(limbHolds.leftHand);
+  const rightHandHold = findHold(limbHolds.rightHand);
+  const higherHandY = Math.max(leftHandHold.y, rightHandHold.y);
+
+  // The ids of the higher hand's hold (both holds if the hands are level).
+  const higherHandHolds = [];
+  for (const hold of [leftHandHold, rightHandHold]) {
+    if (hold.y >= higherHandY - 0.001) {
+      higherHandHolds.push(hold.id);
+    }
+  }
+
+  for (const foot of [limbHolds.leftFoot, limbHolds.rightFoot]) {
+    if (higherHandHolds.includes(foot)) {
+      return false; // this foot is on the higher hand's hold
+    }
+  }
+  return true;
+}
+
 // A number key was pressed: jump our dot onto that limb's cube and pick it up.
 function pickUpWithKey(limb) {
   // Same key again: put the limb back on its hold.
@@ -718,6 +776,8 @@ function dropLimb() {
     }
   } else if (feetAreLowEnough(makePretendClimber(draggingLimb, hold)) === false) {
     statusText.textContent = "Feet can't go above your hands.";
+  } else if (feetNotOnHigherHand(makePretendClimber(draggingLimb, hold)) === false) {
+    statusText.textContent = "Your foot can't go on your higher hand's hold.";
   } else if (stamina < moveCost(draggingLimb, hold)) {
     statusText.textContent = "Not enough stamina.";
   } else {
@@ -741,10 +801,17 @@ function dropLimb() {
     updateDrainText(); // the new position might drain more or less (step 24)
 
     if (handOnFinish()) {
-      // Reaching the top counts, even if it uses your last bit of stamina.
+      // Reaching the top counts, even if it uses your last bit of stamina
+      // (or the position is bad).
       stamina = stamina - cost;
       updateStaminaBar();
       finishClimb();
+    } else if (positionTooLow(climber)) {
+      // The new position is too bad to hold (the position value), so you fall.
+      // updateClimber() below draws the limb on its new hold first.
+      stamina = stamina - cost;
+      updateStaminaBar();
+      fallAndCount("You couldn't hold on!");
     } else {
       loseStamina(cost);
     }
@@ -778,6 +845,15 @@ function moveWillWork(limb, hold) {
   }
   if (feetAreLowEnough(pretendClimber) === false) {
     return false; // feet above the hands
+  }
+  if (feetNotOnHigherHand(pretendClimber) === false) {
+    return false; // a foot on the higher hand's hold
+  }
+  // Too bad a position to hold means you'd fall, unless that move finishes the climb.
+  const reachesFinish = findHold(pretendClimber.leftHand).kind === "finish" ||
+                        findHold(pretendClimber.rightHand).kind === "finish";
+  if (positionTooLow(pretendClimber) && reachesFinish === false) {
+    return false;
   }
   if (stamina < moveCost(limb, hold)) {
     return false; // not enough stamina
@@ -829,20 +905,45 @@ let restCounts = {};        // how many times each position has been rested on
 const restButton = document.getElementById("rest-button");
 
 // How good is each hold type for a hand, and for a foot?
-const handRestScore = { jug: 4, pocket: 2, sloper: 0, crimp: -2 };
-const footRestScore = { jug: 1, pocket: 0, sloper: 1, crimp: 0 };
+const handRestScore = { jug: 6, pocket: 2, sloper: 0, crimp: 0 };
+const footRestScore = { jug: 2, pocket: 0, sloper: 2, crimp: 0 };
 
-// Score the climber's position for resting. Can be below 0. Never above 10.
-function restScore() {
-  const leftHandHold = findHold(climber.leftHand);
-  const rightHandHold = findHold(climber.rightHand);
+// Hands below the middle of the body, or feet above it, are hard to hold.
+// A limb like that scores ONLY this; nothing else counts for that limb.
+const handBelowMiddleScore = -3; // a hand lower than the body's middle
+const footAboveMiddleScore = -2; // a foot higher than the body's middle
+
+// Score a position (four limb holds, like "climber") for resting. Can be
+// below 0. Never above 10. It's also the "position value": a score of
+// fallScore or lower makes the climber fall (see positionTooLow).
+function restScore(limbHolds) {
+  const leftHandHold = findHold(limbHolds.leftHand);
+  const rightHandHold = findHold(limbHolds.rightHand);
   const lowerHandY = Math.min(leftHandHold.y, rightHandHold.y);
 
-  // The hands: what kind of hold each one is on.
-  let score = handRestScore[leftHandHold.type] + handRestScore[rightHandHold.type];
+  // The middle of the body: its real spot (the one the reach rule uses).
+  const bodySpot = findBodySpot(limbHolds);
 
-  const feet = [findHold(climber.leftFoot), findHold(climber.rightFoot)];
+  let score = 0;
+
+  // The hands: what kind of hold each one is on. But a hand below the
+  // middle of the body only gets handBelowMiddleScore.
+  for (const hand of [leftHandHold, rightHandHold]) {
+    if (hand.y < bodySpot.y) {
+      score = score + handBelowMiddleScore;
+    } else {
+      score = score + handRestScore[hand.type];
+    }
+  }
+
+  const feet = [findHold(limbHolds.leftFoot), findHold(limbHolds.rightFoot)];
   for (const foot of feet) {
+    // A foot above the middle of the body only gets footAboveMiddleScore.
+    if (foot.y > bodySpot.y) {
+      score = score + footAboveMiddleScore;
+      continue; // nothing else counts for this foot
+    }
+
     // The foot's hold.
     score = score + footRestScore[foot.type];
 
@@ -874,7 +975,7 @@ function rest() {
     return;
   }
 
-  const score = restScore();
+  const score = restScore(climber);
   if (score === 0) {
     statusText.textContent = "This isn't a good rest spot (score 0).";
     return;

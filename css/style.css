@@ -24,7 +24,8 @@ body {
 }
 
 /* How fast stamina drains right now, next to the stamina number */
-#drain-text {
+#drain-text,
+#position-text {
   margin-left: 12px;
   font-size: 14px;
   color: #555555;
