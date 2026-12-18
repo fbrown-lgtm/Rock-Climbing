@@ -180,8 +180,8 @@ document.addEventListener("keydown", function (event) {
 //     every second and with every move.
 const maxStamina = 250;
 let stamina = maxStamina;
-const normalMoveCost = 5;    // stamina used by a normal move
-const longMoveCost = 8;      // stamina used by a long move
+const normalMoveCost = 4;    // stamina used by a normal move
+const longMoveCost = 6;      // stamina used by a long move
 const longMoveDistance = 1.1; // a move is "long" if the limb travels farther than this
 const drainTime = 1000;       // the drain timer ticks every 1000 milliseconds (once a second)
 const drainSpeedUpTime = 75;  // every 75 seconds of climbing, the drain goes up by 1 per second
