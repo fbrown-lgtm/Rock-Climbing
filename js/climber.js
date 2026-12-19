@@ -576,6 +576,25 @@ function bodyDepthFor(isLeanedOut) {
   return normalBodyDepth;
 }
 
+// Feet stay below the head (Amy): while a foot is dragged, its cube can't go
+// higher than the top of the head. We use the body's real spot (like the reach
+// rules), not the leaning drawing, so the limit doesn't jump around.
+// The top of the head is half the torso plus the whole head above the middle.
+const headTopHeight = torsoHalfHeight + 2 * headRadius; // 0.40 + 0.21 = 0.61
+
+// Gives back true if the cube had to be moved down.
+function keepBelowHead(limb, bodySpot, spot) {
+  if (limb !== "leftFoot" && limb !== "rightFoot") {
+    return false; // only feet
+  }
+  const headTop = bodySpot.y + headTopHeight;
+  if (spot.y > headTop) {
+    spot.y = headTop;
+    return true;
+  }
+  return false;
+}
+
 // While a limb is dragged, the body moves to where it would be if that limb
 // were on the cube. If the cube is far away, the body pushes off toward it,
 // so the other limbs straighten (a leg can go fully straight at 1.2).
@@ -628,6 +647,11 @@ function stretchToward(limb, spot) {
   if (keepFromCrossing(limb, spot)) {
     pulledBack = true;
   }
+  // A foot can't go higher than the top of the head.
+  if (keepBelowHead(limb, bodySpot, spot)) {
+    pulledBack = true;
+  }
+
   // Is the cube or any other limb inside the torso? Then lean out from the wall.
   const leanedOut = anySpotInBody(bodySpot, otherSpots.concat([spot]));
   body.position.set(bodySpot.x, bodySpot.y, bodyDepthFor(leanedOut));
