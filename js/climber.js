@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { scene } from "./scene.js";
 import { game } from "./state.js";
 import { findHold } from "./holds.js";
+import { addBentCopy } from "./bend.js";
 
 // 8. The climber's data: which hold each limb is on, by hold id.
 //    It starts as a copy of the route's start positions.
@@ -50,8 +51,13 @@ const head = new THREE.Mesh(new THREE.SphereGeometry(headRadius), bodyMaterial);
 head.position.y = torsoHalfHeight + headRadius; // just above the top of the torso
 body.add(head);
 
+// Step 34: every part below is moved on the FLAT wall and never shown.
+// What you see is its "shown" copy on the bent wall (see bend.js).
+const shownBody = addBentCopy(body);
+
 // We save each cube and line by limb name, so other code can find them later.
-// markerList is a plain list of the four cubes, used to check if the mouse grabbed one.
+// markerList is a plain list of the four SHOWN cubes (step 34), used to check
+// if the mouse grabbed one.
 const limbMarkers = {};
 const limbLines = {};
 const limbJoints = {}; // the elbow and knee balls
@@ -110,13 +116,14 @@ for (const limb of limbNames) {
   marker.userData.limb = limb; // remember which limb this cube is
   scene.add(marker);
   limbMarkers[limb] = marker;
-  markerList.push(marker);
+  markerList.push(addBentCopy(marker)); // the mouse grabs the cube you can see
 
   const lineShape = new THREE.BufferGeometry();
   const lineMaterial = new THREE.LineBasicMaterial({ color: "black" });
   const line = new THREE.Line(lineShape, lineMaterial);
   scene.add(line);
   limbLines[limb] = line;
+  addBentCopy(line);
 
   // A small gray ball for the elbow (hands) or knee (feet).
   const jointShape = new THREE.SphereGeometry(0.06 * climberSize);
@@ -124,6 +131,7 @@ for (const limb of limbNames) {
   const joint = new THREE.Mesh(jointShape, jointMaterial);
   scene.add(joint);
   limbJoints[limb] = joint;
+  addBentCopy(joint);
 }
 
 // The body leans (flat on the wall) so its top points at the middle of the
@@ -753,6 +761,7 @@ export {
   torsoMiddle,
   torsoHalfHeight,
   body,
+  shownBody,
   headRadius,
   limbMarkers,
   resetJointSides,

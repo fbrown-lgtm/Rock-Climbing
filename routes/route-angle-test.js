@@ -1,7 +1,7 @@
 // Route data for "Angle Test" (step 33): a test route to show the new
 // angled wall. Bottom to top: a straight panel, a slab, then an overhang.
-// The holds are the Warm-Up Wall's jugs. They don't follow the angled
-// panels yet (that's step 34), so up high they float or sink into the wall.
+// The holds are the Warm-Up Wall's jugs. Their y is how far up the wall's
+// SURFACE they are, so they sit on whichever panel that is (step 34).
 
 export const angleTest = {
   id: "angle-test",
@@ -43,6 +43,6 @@ export const angleTest = {
     { id: "h15", kind: "normal", type: "jug", x: -0.3, y: 8.0 },
     { id: "h16", kind: "normal", type: "jug", x: 0.5, y: 8.5 },
     { id: "h17", kind: "normal", type: "jug", x: -0.2, y: 9.0 },
-    { id: "h18", kind: "finish", type: "jug", x: 0.2, y: 9.2 }
+    { id: "h18", kind: "finish", type: "jug", x: 0.2, y: 9.5 }
   ]
 };

@@ -10,7 +10,8 @@ import { scene, camera, renderer } from "./scene.js";
 import { game, allRoutes } from "./state.js";
 // Load the holds: building them, finding one by id, and their extra costs (holds.js).
 import { buildHolds, findHold, holdExtraCost, wallSpotFor } from "./holds.js";
-import { buildWall } from "./wall.js";
+import { buildWall, wallPoint, flatSpotFromRay } from "./wall.js";
+import { addBentCopy, bendEverything } from "./bend.js";
 // Load the account: saving, recording climbs, and the Account screen (account.js).
 import { account, recordAscent, recordHighPoint, recordFall, addClimbSecond } from "./account.js";
 // Load the menu's helpers (menu.js).
@@ -28,6 +29,7 @@ import {
   torsoMiddle,
   torsoHalfHeight,
   body,
+  shownBody,
   headRadius,
   limbMarkers,
   resetJointSides,
@@ -97,9 +99,11 @@ const cameraDistance = 6;  // how far in front of the climber the camera starts
 const followSpeed = 5;     // how quickly the camera glides after the climber (bigger = faster)
 
 // Put the camera straight in front of the climber, looking at them.
+// (It uses the body you SEE on the bent wall, step 34.)
 function placeCameraInFront() {
-  controls.target.copy(body.position);
-  camera.position.set(body.position.x, body.position.y, body.position.z + cameraDistance);
+  bendEverything(); // so the shown body is in the right place first
+  controls.target.copy(shownBody.position);
+  camera.position.set(shownBody.position.x, shownBody.position.y, shownBody.position.z + cameraDistance);
   controls.update();
 }
 
@@ -498,10 +502,18 @@ function moveCost(limb, hold) {
 const raycaster = new THREE.Raycaster();
 const mousePoint = new THREE.Vector2();
 
-// An invisible flat sheet just in front of the wall, at z = 0.35 (where the cubes are).
-// While dragging, the cube goes wherever the laser hits this sheet.
-const dragSheet = new THREE.Plane(new THREE.Vector3(0, 0, 1), -0.35);
+// An invisible sheet just in front of the wall, 0.35 out (where the cubes are).
+// It bends with the wall (step 34). While dragging, the cube goes wherever
+// the laser hits this sheet. dragPoint is that spot on the FLAT wall.
+const dragSheetDepth = 0.35;
 const dragPoint = new THREE.Vector3();
+
+// Where a flat spot (like a cube's) shows up on the screen. wallPoint puts it
+// on the real bent wall, then project() turns that 3D spot into numbers from
+// -1 to 1 across the camera's view.
+function screenSpotOf(flatSpot) {
+  return wallPoint(flatSpot.x, flatSpot.y, flatSpot.z).project(camera);
+}
 
 // Which limb is being dragged right now (null = none).
 let draggingLimb = null;
@@ -797,7 +809,7 @@ function pickUpWithKey(limb) {
 
   // Where is the cube on the screen? project() turns a 3D spot into
   // numbers from -1 to 1 across the camera's view (the opposite of aimLaser).
-  const spot = limbMarkers[limb].position.clone().project(camera);
+  const spot = screenSpotOf(limbMarkers[limb].position);
   const box = renderer.domElement.getBoundingClientRect();
   cursorX = keepBetween((spot.x + 1) / 2 * box.width, 0, box.width);
   cursorY = keepBetween((1 - spot.y) / 2 * box.height, 0, box.height);
@@ -907,7 +919,7 @@ renderer.domElement.addEventListener("pointermove", function (event) {
   }
 
   aimLaser(event);
-  if (raycaster.ray.intersectPlane(dragSheet, dragPoint) === null) {
+  if (flatSpotFromRay(raycaster.ray, dragSheetDepth, dragPoint) === null) {
     return; // the laser missed the sheet (camera looking away from the wall)
   }
 
@@ -916,7 +928,7 @@ renderer.domElement.addEventListener("pointermove", function (event) {
     const pulledBackInAir = keepInReachInAir(draggingLimb, dragPoint);
     limbMarkers[draggingLimb].position.copy(dragPoint);
     if (pulledBackInAir && cursorIsOn) {
-      const spot = dragPoint.clone().project(camera);
+      const spot = screenSpotOf(dragPoint);
       const box = renderer.domElement.getBoundingClientRect();
       cursorX = keepBetween((spot.x + 1) / 2 * box.width, 0, box.width);
       cursorY = keepBetween((1 - spot.y) / 2 * box.height, 0, box.height);
@@ -942,7 +954,7 @@ renderer.domElement.addEventListener("pointermove", function (event) {
   // If the cube was stopped at the edge of its reach, stop our dot there too,
   // so it stays on the cube. (Same screen math as pickUpWithKey in part 14.)
   if (pulledBack && cursorIsOn) {
-    const spot = marker.position.clone().project(camera);
+    const spot = screenSpotOf(marker.position);
     const box = renderer.domElement.getBoundingClientRect();
     cursorX = keepBetween((spot.x + 1) / 2 * box.width, 0, box.width);
     cursorY = keepBetween((1 - spot.y) / 2 * box.height, 0, box.height);
@@ -997,7 +1009,7 @@ function dragPair() {
 
   // Stopped early? Put our dot back on the first cube (like stretchToward does).
   if (stopped && cursorIsOn) {
-    const spot = firstMarker.position.clone().project(camera);
+    const spot = screenSpotOf(firstMarker.position);
     const box = renderer.domElement.getBoundingClientRect();
     cursorX = keepBetween((spot.x + 1) / 2 * box.width, 0, box.width);
     cursorY = keepBetween((1 - spot.y) / 2 * box.height, 0, box.height);
@@ -1223,7 +1235,7 @@ function updateCostLabel() {
   // Where is the (first) cube on the screen? project() turns a 3D point into the
   // camera's view: x and y go from -1 to 1 across the picture.
   const marker = limbMarkers[draggingLimb];
-  const screenSpot = marker.position.clone().project(camera);
+  const screenSpot = screenSpotOf(marker.position);
   const canvas = renderer.domElement;
   costLabel.style.left = (screenSpot.x + 1) / 2 * canvas.clientWidth + "px";
   costLabel.style.top = (1 - screenSpot.y) / 2 * canvas.clientHeight + "px";
@@ -1915,6 +1927,7 @@ scene.add(ghostBody);
 const ghostHead = new THREE.Mesh(new THREE.SphereGeometry(headRadius), ghostMaterial);
 ghostHead.position.y = torsoHalfHeight + headRadius;
 ghostBody.add(ghostHead);
+addBentCopy(ghostBody); // the ghost bends onto the wall too (step 34)
 
 const ghostMarkers = {};
 const ghostLines = {};
@@ -1927,6 +1940,7 @@ for (const limb of limbNames) {
   marker.visible = false;
   scene.add(marker);
   ghostMarkers[limb] = marker;
+  addBentCopy(marker);
 
   const line = new THREE.Line(
     new THREE.BufferGeometry(),
@@ -1935,6 +1949,7 @@ for (const limb of limbNames) {
   line.visible = false;
   scene.add(line);
   ghostLines[limb] = line;
+  addBentCopy(line);
 }
 
 // Show or hide every part of the ghost.
@@ -2080,7 +2095,7 @@ function followClimber(seconds) {
 
   // step = (body position - target position) x amount
   const step = new THREE.Vector3();
-  step.subVectors(body.position, controls.target);
+  step.subVectors(shownBody.position, controls.target); // the body you see (step 34)
   step.multiplyScalar(amount);
 
   controls.target.add(step);
@@ -2182,6 +2197,7 @@ function animate(time) {
     redrawLine(limb);
   }
 
+  bendEverything(); // move what you see onto the bent wall (step 34)
   renderer.render(scene, camera);
 }
 renderer.setAnimationLoop(animate);

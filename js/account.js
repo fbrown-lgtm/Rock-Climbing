@@ -5,6 +5,7 @@
 import { game, allRoutes } from "./state.js";
 import { findHold } from "./holds.js";
 import { climber } from "./climber.js";
+import { wallPoint } from "./wall.js";
 
 // --- Saving (step 19b) ---
 // The player's account is saved in localStorage: a small storage box the
@@ -98,7 +99,11 @@ function recordHighPoint() {
   if (game.practiceMode) {
     return;
   }
-  const height = Math.max(findHold(climber.leftHand).y, findHold(climber.rightHand).y);
+  // The real height of the higher hand. On an angled wall (step 34) a hold's
+  // y is how far up the wall's surface it is, so wallPoint gives its height.
+  const leftHold = findHold(climber.leftHand);
+  const rightHold = findHold(climber.rightHand);
+  const height = Math.max(wallPoint(leftHold.x, leftHold.y, 0.15).y, wallPoint(rightHold.x, rightHold.y, 0.15).y);
   const oldBest = account.highPoints[game.route.id];
   if (oldBest === undefined || height > oldBest) {
     account.highPoints[game.route.id] = height;

@@ -6,6 +6,7 @@
 import * as THREE from "three";
 import { scene } from "./scene.js";
 import { game } from "./state.js";
+import { wallPoint, tiltAt } from "./wall.js";
 
 // 7. The holds: one small ball for each hold in the route's list.
 //    Start holds are green, the finish hold is red and a bit bigger,
@@ -80,7 +81,9 @@ function buildHolds() {
     // DoubleSide colors both sides of each surface, so we can see inside the jug's bowl.
     const holdMaterial = new THREE.MeshStandardMaterial({ color: color, side: THREE.DoubleSide });
     const holdMesh = new THREE.Mesh(holdShape, holdMaterial);
-    holdMesh.position.set(hold.x, hold.y, 0.15);
+    // Put the hold on the (maybe angled) wall, tipped to match it (step 34).
+    holdMesh.position.copy(wallPoint(hold.x, hold.y, 0.15));
+    holdMesh.rotation.x = tiltAt(hold.y);
     holdMesh.userData.holdId = hold.id; // remember which hold this ball is
     holdMesh.userData.normalColor = holdMaterial.color.clone(); // its color when not highlighted
     scene.add(holdMesh);
