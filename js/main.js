@@ -374,10 +374,11 @@ function drainPerSecond() {
 // Step 35 (Amy): how steep the wall is changes the drain and the position
 // value. Angles in degrees: below 0 is a slab, above 0 is an overhang.
 // A band counts from its "from" angle up to (not including) its "to" angle.
-// (Slabs steeper than 45 degrees count like the 15 to 45 degree band.)
+// (Slabs steeper than 45 degrees count like the 25 to 45 degree band.)
 const wallAngleBands = [
-  { from: -90, to: -15, drain: -1, position: 3, name: "slab" },
-  { from: -15, to: 15, drain: 0, position: 0, name: "" }, // about straight: no change
+  { from: -90, to: -25, drain: -2, position: 4, name: "steep slab" },
+  { from: -25, to: -10, drain: -1, position: 3, name: "slab" },
+  { from: -10, to: 15, drain: 0, position: 0, name: "" }, // about straight: no change
   { from: 15, to: 35, drain: 1, position: -2, name: "overhang" },
   { from: 35, to: 50, drain: 3, position: -4, name: "steep overhang" },
   { from: 50, to: 91, drain: 5, position: -6, name: "very steep overhang" }
@@ -391,7 +392,7 @@ function wallBandAt(y) {
       return band;
     }
   }
-  return wallAngleBands[1]; // shouldn't happen: treat it as straight
+  return wallAngleBands[2]; // shouldn't happen: treat it as straight
 }
 
 // Show the drain on the HUD, with the reasons for any extra,
