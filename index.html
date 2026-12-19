@@ -48,7 +48,7 @@
       <div id="confirm-popup">
         <div id="confirm-box">
           <h2>Are you sure?</h2>
-          <p>This erases all your likes, ascents, and statistics, and puts your keys back to the starting keys. It can't be undone.</p>
+          <p>This erases all your likes, ascents, and statistics, and the route in the route maker, and puts your keys back to the starting keys. It can't be undone.</p>
           <button id="confirm-yes">Yes, erase everything</button>
           <button id="confirm-cancel">Cancel</button>
         </div>
@@ -89,8 +89,12 @@
       <h3>Hold type</h3>
       <div id="maker-types"></div>
 
-      <h3>Clicking the wall</h3>
-      <div id="maker-modes"></div>
+      <!-- What clicking the wall does: pick one button from either list. -->
+      <h3>Place and delete</h3>
+      <div id="maker-place-modes"></div>
+
+      <h3>Set starts and finish</h3>
+      <div id="maker-set-modes"></div>
 
       <p id="maker-count"></p>
       <p id="maker-starts"></p>
@@ -98,6 +102,8 @@
 
       <button id="maker-try">Try it</button>
       <button id="maker-back">Back to menu</button>
+      <!-- Erases the route you're making (click twice to be sure). -->
+      <button id="maker-reset">Reset climb</button>
     </div>
 
     <!-- Our own cursor: a dot that the game moves. Hidden until you click the game. -->

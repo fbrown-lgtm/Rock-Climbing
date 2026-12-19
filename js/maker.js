@@ -27,10 +27,13 @@ let finishId = null;    // the id of the finish hold (null = not picked yet)
 const holdTypes = ["jug", "crimp", "sloper", "pocket", "pinch", "undercling", "volume"];
 let chosenType = "jug";
 
-// What clicking the wall does.
-const modes = [
+// What clicking the wall does. They're in two lists, so the panel can show
+// them under two headings: place/delete, and setting starts and the finish.
+const placeModes = [
   { id: "place", label: "Place hold" },
-  { id: "delete", label: "Delete hold" },
+  { id: "delete", label: "Delete hold" }
+];
+const setModes = [
   { id: "finish", label: "Set finish" },
   { id: "leftHand", label: "Left hand start" },
   { id: "rightHand", label: "Right hand start" },
@@ -55,7 +58,9 @@ const gradeBox = document.getElementById("maker-grade");
 const colorBox = document.getElementById("maker-color");
 const wallList = document.getElementById("maker-wall-list");
 const typeArea = document.getElementById("maker-types");
-const modeArea = document.getElementById("maker-modes");
+const placeModeArea = document.getElementById("maker-place-modes");
+const setModeArea = document.getElementById("maker-set-modes");
+const resetButton = document.getElementById("maker-reset");
 const countText = document.getElementById("maker-count");
 const startsText = document.getElementById("maker-starts");
 const messageText = document.getElementById("maker-message");
@@ -155,6 +160,7 @@ renderer.domElement.addEventListener("pointerup", function (event) {
 
 // Do whatever the chosen mode does, at this spot on the (flat) wall.
 function clickWall(x, y) {
+  disarmReset(); // doing something else cancels a half-done Reset climb
   if (chosenMode === "place") {
     if (Math.abs(x) > wallHalfWidth || y < gridSize || y > wallLength()) {
       messageText.textContent = "That's off the wall.";
@@ -238,7 +244,11 @@ function showChoices() {
     function (type) { return type; },
     function (type) { return type === chosenType; },
     function (type) { chosenType = type; chosenMode = "place"; });
-  makeChoiceButtons(modeArea, modes,
+  makeChoiceButtons(placeModeArea, placeModes,
+    function (mode) { return mode.label; },
+    function (mode) { return mode.id === chosenMode; },
+    function (mode) { chosenMode = mode.id; });
+  makeChoiceButtons(setModeArea, setModes,
     function (mode) { return mode.label; },
     function (mode) { return mode.id === chosenMode; },
     function (mode) { chosenMode = mode.id; });
@@ -328,12 +338,66 @@ function showMaker() {
   makerPanel.style.display = "block";
   makerReturnButton.style.display = "none";
 
+  showPanelValues();
+  placeMakerCamera();
+}
+
+// Fill the panel's boxes and lists from makerRoute, and redraw the wall.
+function showPanelValues() {
   nameBox.value = makerRoute.name;
   gradeBox.value = makerRoute.grade;
   colorBox.value = makerRoute.holdColor;
+  disarmReset();
   showChoices();
   rebuildWall();
-  placeMakerCamera();
+}
+
+// --- Reset climb: erase the route being made ---
+
+// Put makerRoute back to a brand-new, empty route.
+function clearMakerRoute() {
+  makerRoute.name = "My Route";
+  makerRoute.grade = "5.8";
+  makerRoute.holdColor = "#ff8800";
+  makerRoute.wallPanels = [{ height: 10, angle: 0 }];
+  makerRoute.startPositions = { leftHand: null, rightHand: null, leftFoot: null, rightFoot: null };
+  makerRoute.holds = [];
+  nextHoldNumber = 1;
+  finishId = null;
+}
+
+// The button needs two clicks, so one slip can't erase your work.
+let resetIsArmed = false;
+const resetLabel = "Reset climb";
+
+function disarmReset() {
+  resetIsArmed = false;
+  resetButton.textContent = resetLabel;
+}
+
+resetButton.addEventListener("click", function () {
+  if (resetIsArmed === false) {
+    resetIsArmed = true;
+    resetButton.textContent = "Click again to erase";
+    messageText.textContent = "Click Reset climb again to erase this route.";
+    return;
+  }
+  clearMakerRoute();
+  showPanelValues();
+  messageText.textContent = "The route was erased. Start a new one!";
+});
+
+// Reset account (menu.js) erases the maker's route too.
+function resetMakerRoute() {
+  clearMakerRoute();
+  // If the last climb was a maker try, the game is still on that route,
+  // which is empty now. Go back to a real route.
+  if (game.route === makerRoute && game.isInMaker === false) {
+    game.route = allRoutes[0];
+    buildWall();
+    buildHolds();
+    tools.resetClimb();
+  }
 }
 
 function closeMaker() {
@@ -375,4 +439,4 @@ document.getElementById("maker-try").addEventListener("click", function () {
   tools.startClimb(makerRoute);
 });
 
-export { setUpMaker };
+export { setUpMaker, resetMakerRoute };
