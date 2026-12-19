@@ -432,7 +432,7 @@ let draggingLimb = null;
 let pickedUpWithKey = false;
 
 // Step 30: a second limb, picked with Shift while holding the first (null = none).
-// Its cube moves with the first one, keeping the same gap their holds have (secondOffset).
+// Its cube moves with the first one, keeping the gap the cubes had when it was picked (secondOffset).
 let secondLimb = null;
 const secondOffset = new THREE.Vector3();
 
@@ -463,13 +463,11 @@ function addSecondLimb(limb) {
     putSecondLimbBack();
   }
   secondLimb = limb;
-  // The gap between the two limbs' holds on the wall. The second cube stays
-  // this far from the first one while dragging. (We use the holds, not the
-  // cubes, because the first cube follows the dot, which may be sitting on
-  // top of the second cube after a Shift + click.)
-  const firstHold = findHold(climber[draggingLimb]);
-  const secondHold = findHold(climber[limb]);
-  secondOffset.set(secondHold.x - firstHold.x, secondHold.y - firstHold.y, 0);
+  // Lock the gap between the two cubes, right where they are now. The second
+  // cube stays this far from the first one while dragging, always.
+  // (With Shift + click the first cube is sitting on the second one, so the
+  // gap is about zero and they move stacked together.)
+  secondOffset.subVectors(limbMarkers[limb].position, limbMarkers[draggingLimb].position);
   limbMarkers[limb].scale.set(1.6, 1.6, 1.6); // bigger, so you can see both are picked
   statusText.textContent = "Holding " + limbLabels[draggingLimb] + " and " +
                            limbLabels[limb].toLowerCase() + ". Click to let go.";
