@@ -1,6 +1,7 @@
 // maker.js: the route maker (step 36). Build a route by clicking holds onto
 // the wall, change the wall's panels, then try climbing it straight away.
-// (Saving it as a file comes in part 2.)
+// Save to menu adds it to the game's menu, and your work is kept in
+// localStorage so a refresh doesn't lose it (part 2).
 
 import * as THREE from "three";
 import { camera, renderer } from "./scene.js";
@@ -24,6 +25,46 @@ const makerRoute = {
 };
 let nextHoldNumber = 1; // for the next hold's id
 let finishId = null;    // the id of the finish hold (null = not picked yet)
+
+// --- Keeping your work (part 2): the route you're making is saved in
+// localStorage after every change, and loaded again when the page opens.
+const workKey = "summitSequenceMakerRoute";
+
+function saveMakerWork() {
+  const work = {
+    name: makerRoute.name,
+    grade: makerRoute.grade,
+    holdColor: makerRoute.holdColor,
+    wallPanels: makerRoute.wallPanels,
+    startPositions: makerRoute.startPositions,
+    holds: makerRoute.holds,
+    nextHoldNumber: nextHoldNumber,
+    finishId: finishId
+  };
+  localStorage.setItem(workKey, JSON.stringify(work));
+}
+
+function loadMakerWork() {
+  const saved = localStorage.getItem(workKey);
+  if (saved === null) {
+    return; // nothing saved yet
+  }
+  try {
+    const work = JSON.parse(saved);
+    makerRoute.name = work.name;
+    makerRoute.grade = work.grade;
+    makerRoute.holdColor = work.holdColor;
+    makerRoute.wallPanels = work.wallPanels;
+    makerRoute.startPositions = work.startPositions;
+    makerRoute.holds = work.holds;
+    nextHoldNumber = work.nextHoldNumber;
+    finishId = work.finishId;
+  } catch (error) {
+    // The saved text was broken. Start with an empty route instead.
+    localStorage.removeItem(workKey);
+  }
+}
+loadMakerWork();
 
 const holdTypes = ["jug", "crimp", "sloper", "pocket", "pinch", "undercling", "volume"];
 let chosenType = "jug";
@@ -115,6 +156,7 @@ function refreshHolds() {
     }
   }
   buildHolds(); // holds.js draws game.route's holds, and game.route is makerRoute
+  saveMakerWork(); // every change ends up here, so keep the work
   countText.textContent = makerRoute.holds.length + " holds";
 
   const parts = [];
@@ -325,9 +367,11 @@ function rebuildWall() {
 
 nameBox.addEventListener("input", function () {
   makerRoute.name = nameBox.value;
+  saveMakerWork();
 });
 gradeBox.addEventListener("input", function () {
   makerRoute.grade = gradeBox.value;
+  saveMakerWork();
 });
 colorBox.addEventListener("input", function () {
   makerRoute.holdColor = colorBox.value;
@@ -450,6 +494,7 @@ function clearMakerRoute() {
   makerRoute.holds = [];
   nextHoldNumber = 1;
   finishId = null;
+  saveMakerWork(); // the saved work is empty now too
 }
 
 // The button needs two clicks, so one slip can't erase your work.
@@ -473,12 +518,13 @@ resetButton.addEventListener("click", function () {
   messageText.textContent = "The route was erased. Start a new one!";
 });
 
-// Reset account (menu.js) erases the maker's route too.
+// Reset account (menu.js) erases the maker's route and your saved routes too.
 function resetMakerRoute() {
   clearMakerRoute();
-  // If the last climb was a maker try, the game is still on that route,
-  // which is empty now. Go back to a real route.
-  if (game.route === makerRoute && game.isInMaker === false) {
+  deleteMyRoutes();
+  // If the last climb was a maker try or a saved route, that route is gone
+  // now. Go back to a real route.
+  if ((game.route === makerRoute || game.route.madeByYou) && game.isInMaker === false) {
     game.route = allRoutes[0];
     buildWall();
     buildHolds();
@@ -505,9 +551,10 @@ document.getElementById("maker-back").addEventListener("click", function () {
   tools.showMenu();
 });
 
-// Try it: climb the route right now. Every limb needs a start, and there
-// must be a finish.
-document.getElementById("maker-try").addEventListener("click", function () {
+// Is the route ready to climb (or save)? Every limb needs a start, there
+// must be a finish, and the starts must be in reach. Gives back "" if it's
+// ready, or a message that says what's wrong.
+function routeProblem() {
   const missing = [];
   for (const limb in limbLabels) {
     if (makerRoute.startPositions[limb] === null) {
@@ -517,16 +564,127 @@ document.getElementById("maker-try").addEventListener("click", function () {
   if (finishId === null) {
     missing.push("finish");
   }
-  if (missing.length === 0 && startsAreReachable() === false) {
-    messageText.textContent = "The starts are too far apart to reach.";
-    return;
-  }
   if (missing.length > 0) {
-    messageText.textContent = "Still needed: " + missing.join(", ") + ".";
+    return "Still needed: " + missing.join(", ") + ".";
+  }
+  if (startsAreReachable() === false) {
+    return "The starts are too far apart to reach.";
+  }
+  return "";
+}
+
+// Try it: climb the route right now.
+document.getElementById("maker-try").addEventListener("click", function () {
+  const problem = routeProblem();
+  if (problem !== "") {
+    messageText.textContent = problem;
     return;
   }
   closeMaker();
   tools.startClimb(makerRoute);
 });
+
+// --- Save to menu (Amy): the route goes into the game's own menu, saved in
+// localStorage (not as a file on the computer). Saved routes are real routes:
+// climbing them counts in your account.
+const myRoutesKey = "summitSequenceMyRoutes";
+
+// "My Big Route!" -> "my-big-route" (for the route's id).
+function dashName(name) {
+  const words = name.toLowerCase().match(/[a-z0-9]+/g); // just the letters and numbers
+  if (words === null) {
+    return "my-route";
+  }
+  return words.join("-");
+}
+
+// Every saved route, from localStorage (a list, maybe empty).
+function loadMyRoutes() {
+  const saved = localStorage.getItem(myRoutesKey);
+  if (saved === null) {
+    return [];
+  }
+  try {
+    return JSON.parse(saved);
+  } catch (error) {
+    return []; // broken text: no saved routes
+  }
+}
+
+// When the page opens, add your saved routes to the menu's list.
+for (const savedRoute of loadMyRoutes()) {
+  allRoutes.push(savedRoute);
+}
+
+// A finished copy of makerRoute: holds sorted bottom to top (then left to
+// right) and renamed h1, h2..., with the starts and finish renamed to match.
+function finishedRoute() {
+  const sorted = makerRoute.holds.slice().sort(function (a, b) {
+    return a.y - b.y || a.x - b.x;
+  });
+  const newIds = {}; // old id (like "m7") -> new id (like "h3")
+  sorted.forEach(function (hold, index) {
+    newIds[hold.id] = "h" + (index + 1);
+  });
+  const holds = sorted.map(function (hold) {
+    return { id: newIds[hold.id], kind: hold.kind, type: hold.type, x: hold.x, y: hold.y };
+  });
+  const starts = makerRoute.startPositions;
+  return {
+    id: "my-" + dashName(makerRoute.name),
+    name: makerRoute.name,
+    grade: makerRoute.grade,
+    holdColor: makerRoute.holdColor,
+    madeByYou: true, // the menu card says "Made by you"
+    wallPanels: makerRoute.wallPanels.map(function (panel) {
+      return { height: panel.height, angle: panel.angle };
+    }),
+    startPositions: {
+      leftHand: newIds[starts.leftHand],
+      rightHand: newIds[starts.rightHand],
+      leftFoot: newIds[starts.leftFoot],
+      rightFoot: newIds[starts.rightFoot]
+    },
+    holds: holds
+  };
+}
+
+document.getElementById("maker-save").addEventListener("click", function () {
+  const problem = routeProblem();
+  if (problem !== "") {
+    messageText.textContent = problem;
+    return;
+  }
+  const route = finishedRoute();
+
+  // A route with the same name gets replaced (that's how you update one).
+  const myRoutes = loadMyRoutes().filter(function (other) {
+    return other.id !== route.id;
+  });
+  myRoutes.push(route);
+  localStorage.setItem(myRoutesKey, JSON.stringify(myRoutes));
+
+  // The menu's list: replace the old one in the same place, or add it at the end.
+  const oldIndex = allRoutes.findIndex(function (other) {
+    return other.id === route.id;
+  });
+  if (oldIndex === -1) {
+    allRoutes.push(route);
+    messageText.textContent = "Saved " + route.name + " to the menu!";
+  } else {
+    allRoutes[oldIndex] = route;
+    messageText.textContent = "Updated " + route.name + " in the menu.";
+  }
+});
+
+// Reset account: take every saved route out of the menu and localStorage.
+function deleteMyRoutes() {
+  localStorage.removeItem(myRoutesKey);
+  for (let i = allRoutes.length - 1; i >= 0; i = i - 1) {
+    if (allRoutes[i].madeByYou) {
+      allRoutes.splice(i, 1);
+    }
+  }
+}
 
 export { setUpMaker, resetMakerRoute };

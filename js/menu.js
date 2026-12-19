@@ -110,6 +110,12 @@ function showRouteCards() {
 
     card.appendChild(name);
     card.appendChild(grade);
+    // Routes saved from the route maker say so.
+    if (oneRoute.madeByYou) {
+      const madeBy = document.createElement("p");
+      madeBy.textContent = "Made by you";
+      card.appendChild(madeBy);
+    }
     card.appendChild(results);
     card.appendChild(startButton);
     card.appendChild(likeButton);
@@ -168,7 +174,7 @@ document.getElementById("confirm-yes").addEventListener("click", function () {
   confirmPopup.style.display = "none";
   showAccount();    // the stats are all zero now
   showRouteCards(); // no more Liked or Completed on the cards
-  menuMessage.textContent = "Your account, keys, and route maker route were reset.";
+  menuMessage.textContent = "Your account, keys, and the routes you made were reset.";
 });
 
 // Share these with the other files.
