@@ -10,7 +10,7 @@ import { scene, camera, renderer } from "./scene.js";
 import { game, allRoutes } from "./state.js";
 // Load the holds: building them, finding one by id, and their extra costs (holds.js).
 import { buildHolds, findHold, holdExtraCost, wallSpotFor } from "./holds.js";
-import { buildWall, wallPoint, flatSpotFromRay } from "./wall.js";
+import { buildWall, wallPoint, flatSpotFromRay, tiltAt } from "./wall.js";
 import { addBentCopy, bendEverything } from "./bend.js";
 // Load the account: saving, recording climbs, and the Account screen (account.js).
 import { account, recordAscent, recordHighPoint, recordFall, addClimbSecond } from "./account.js";
@@ -90,7 +90,10 @@ renderer.domElement.addEventListener("pointerdown", function () {
 });
 
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.maxPolarAngle = Math.PI / 2;  // stop at level with the floor, so the camera can't go under it
+// The camera may go a bit below the climber (step 35: to look up under an
+// overhang), but never under the floor (see keepCameraAboveFloor).
+controls.maxPolarAngle = Math.PI * 0.85;
+const cameraFloorHeight = 0.3; // the lowest the camera can go
 controls.minDistance = 3;              // closest zoom
 controls.maxDistance = 20;             // farthest zoom
 controls.enablePan = false;            // no sliding sideways, because the camera stays on the climber
@@ -99,12 +102,49 @@ const cameraDistance = 6;  // how far in front of the climber the camera starts
 const followSpeed = 5;     // how quickly the camera glides after the climber (bigger = faster)
 
 // Put the camera straight in front of the climber, looking at them.
-// (It uses the body you SEE on the bent wall, step 34.)
+// (It uses the body you SEE on the bent wall, step 34.) Step 35: "in front"
+// means straight out from the panel the body is on, so on an overhang the
+// camera looks up at you, and on a slab it looks down a little.
+let cameraPanelTilt = 0; // the tilt of the panel the camera is facing
+
+// The direction straight out from a panel tipped by "tilt" (like wallPoint's).
+function outFromPanel(tilt) {
+  return new THREE.Vector3(0, -Math.sin(tilt), Math.cos(tilt));
+}
+
 function placeCameraInFront() {
   bendEverything(); // so the shown body is in the right place first
+  cameraPanelTilt = tiltAt(body.position.y);
+  isSwinging = false;
   controls.target.copy(shownBody.position);
-  camera.position.set(shownBody.position.x, shownBody.position.y, shownBody.position.z + cameraDistance);
+  camera.position.copy(shownBody.position).addScaledVector(outFromPanel(cameraPanelTilt), cameraDistance);
+  keepCameraAboveFloor();
   controls.update();
+}
+
+// Swinging (step 35): when the body moves onto a panel with a different
+// angle, the camera swings round to face that panel. If you turn the camera
+// yourself, it keeps your turn until the body reaches another panel.
+let isSwinging = false;
+
+function swingCameraToPanel(amount) {
+  const panelTilt = tiltAt(body.position.y);
+  if (panelTilt !== cameraPanelTilt) {
+    cameraPanelTilt = panelTilt; // a new panel: start swinging toward it
+    isSwinging = true;
+  }
+  if (isSwinging === false) {
+    return;
+  }
+  // Where the camera wants to be: straight out from the panel, at the same
+  // distance it is now (so your zoom stays the same).
+  const distance = camera.position.distanceTo(controls.target);
+  const wanted = controls.target.clone().addScaledVector(outFromPanel(cameraPanelTilt), distance);
+  camera.position.lerp(wanted, amount); // a part of the way each frame
+  // Close enough? Then stop swinging, so you can turn the camera yourself again.
+  if (camera.position.distanceTo(wanted) < 0.01) {
+    isSwinging = false;
+  }
 }
 
 placeCameraInFront();
@@ -280,6 +320,13 @@ function positionDrain() {
   let extra = 0;
   const reasons = [];
 
+  // The wall's angle where the body is (step 35, Amy's numbers).
+  const band = wallBandAt(findBodySpot(climber).y);
+  if (band.drain !== 0) {
+    extra = extra + band.drain;
+    reasons.push(band.name);
+  }
+
   // Stretch: how far each limb is from its shoulder or hip, using the body's
   // real spot (the same one the reach rule uses, not the sagged drawing).
   const bodySpot = findBodySpot(climber);
@@ -319,15 +366,39 @@ function positionDrain() {
 }
 
 // The whole drain: the base drain plus the extra for a hard position.
+// (A slab takes 1 off, but the drain never goes below 0.)
 function drainPerSecond() {
-  return baseDrain() + positionDrain().extra;
+  return Math.max(0, baseDrain() + positionDrain().extra);
+}
+
+// Step 35 (Amy): how steep the wall is changes the drain and the position
+// value. Angles in degrees: below 0 is a slab, above 0 is an overhang.
+// A band counts from its "from" angle up to (not including) its "to" angle.
+// (Slabs steeper than 45 degrees count like the 15 to 45 degree band.)
+const wallAngleBands = [
+  { from: -90, to: -15, drain: -1, position: 3, name: "slab" },
+  { from: -15, to: 15, drain: 0, position: 0, name: "" }, // about straight: no change
+  { from: 15, to: 35, drain: 1, position: -2, name: "overhang" },
+  { from: 35, to: 50, drain: 3, position: -4, name: "steep overhang" },
+  { from: 50, to: 91, drain: 5, position: -6, name: "very steep overhang" }
+];
+
+// Which band is the wall in at this flat height (where the body is)?
+function wallBandAt(y) {
+  const degrees = tiltAt(y) * 180 / Math.PI;
+  for (const band of wallAngleBands) {
+    if (degrees >= band.from && degrees < band.to) {
+      return band;
+    }
+  }
+  return wallAngleBands[1]; // shouldn't happen: treat it as straight
 }
 
 // Show the drain on the HUD, with the reasons for any extra,
 // like "Drain: 3/s (stretched, leaning)".
 function updateDrainText() {
   const position = positionDrain();
-  let text = "Drain: " + (baseDrain() + position.extra) + "/s";
+  let text = "Drain: " + drainPerSecond() + "/s";
   if (position.reasons.length > 0) {
     text = text + " (" + position.reasons.join(", ") + ")";
   }
@@ -605,7 +676,15 @@ function turnCamera(moveX, moveY) {
   // Put the camera back on its circle at the new angles, looking at the climber.
   cameraOffset.setFromSpherical(cameraSpot);
   camera.position.copy(controls.target).add(cameraOffset);
+  keepCameraAboveFloor();
   camera.lookAt(controls.target);
+}
+
+// The camera can't go under the floor.
+function keepCameraAboveFloor() {
+  if (camera.position.y < cameraFloorHeight) {
+    camera.position.y = cameraFloorHeight;
+  }
 }
 
 // Put our dot at cursorX, cursorY.
@@ -1373,6 +1452,9 @@ function restScore(limbHolds, liftedLimbs = []) {
   // Limbs in the air make it harder to hang on (Amy's numbers).
   score = score + liftedPenalty(inAir);
 
+  // The wall's angle where the body is: slabs help, overhangs hurt (step 35).
+  score = score + wallBandAt(bodySpot.y).position;
+
   return Math.min(score, maxRestScore);
 }
 
@@ -2100,6 +2182,8 @@ function followClimber(seconds) {
 
   controls.target.add(step);
   camera.position.add(step);
+  swingCameraToPanel(amount); // face a new panel's angle (step 35)
+  keepCameraAboveFloor();
   controls.update();
 }
 
