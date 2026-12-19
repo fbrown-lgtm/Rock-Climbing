@@ -46,7 +46,20 @@ function keyFor(id) {
 // Was the key in this keydown event the key for this action?
 // toLowerCase() so "R" (Shift or Caps Lock) counts the same as "r".
 function pressedKeyIs(event, id) {
-  return event.key.toLowerCase() === keyFor(id).toLowerCase();
+  return keyWithoutShift(event).toLowerCase() === keyFor(id).toLowerCase();
+}
+
+// With Shift held, the 1 key says "!" and the A key says "A". Step 30 uses
+// Shift + a limb's key, so we look at WHICH key was pressed instead
+// (event.code is like "Digit1" or "KeyA") and use the plain 1 or a.
+function keyWithoutShift(event) {
+  if (event.shiftKey && event.code.startsWith("Digit")) {
+    return event.code.slice(5); // "Digit1" -> "1"
+  }
+  if (event.shiftKey && event.code.startsWith("Key")) {
+    return event.code.slice(3); // "KeyA" -> "A"
+  }
+  return event.key;
 }
 
 // How a key looks on the screen: "r" shows as "R", "Escape" as "Esc".

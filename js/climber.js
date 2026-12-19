@@ -664,6 +664,71 @@ function stretchToward(limb, spot) {
 }
 
 // Share these with the other files.
+// Are these two limbs partners for the crossing rule (both hands, or both feet)?
+function areCrossPartners(limbA, limbB) {
+  return crossPartner[limbA] === limbB;
+}
+
+// Step 30: two limbs dragged together (picked with Shift). Can the two cubes
+// go to spotA and spotB? If yes, the body stretches toward them and this gives
+// back true. If no (a cube would be out of reach, crossed too far, or a foot
+// above the head), nothing moves and it gives back false, so the pair stops.
+function stretchPairToward(limbA, spotA, limbB, spotB) {
+  // The other two limbs, on their holds.
+  const otherSpots = [];
+  for (const name of limbNames) {
+    if (name !== limbA && name !== limbB) {
+      const hold = findHold(climber[name]);
+      otherSpots.push({ limb: name, x: hold.x, y: hold.y });
+    }
+  }
+  const cubeSpots = [
+    { limb: limbA, x: spotA.x, y: spotA.y },
+    { limb: limbB, x: spotB.x, y: spotB.y }
+  ];
+
+  // Find the body spot, like stretchToward does: start at the average,
+  // push toward the cubes, and the other two limbs always win.
+  const bodySpot = {
+    x: (otherSpots[0].x + otherSpots[1].x + spotA.x + spotB.x) / 4,
+    y: (otherSpots[0].y + otherSpots[1].y + spotA.y + spotB.y) / 4
+  };
+  fitBodyInReach(bodySpot, cubeSpots.concat(otherSpots));
+  fitBodyInReach(bodySpot, otherSpots);
+
+  for (const cube of cubeSpots) {
+    const spot = new THREE.Vector3(cube.x, cube.y, 0.35);
+
+    // Can this cube reach from its shoulder or hip?
+    const dx = cube.x - bodySpot.x;
+    const dy = cube.y - (bodySpot.y + limbJoinHeight[cube.limb]);
+    if (Math.sqrt(dx * dx + dy * dy) > maxLimbStretch[cube.limb] + 0.001) {
+      return false;
+    }
+    // Crossed too far? (Not checked between the two moving limbs: they keep
+    // the same gap, so they can't cross each other any more than before.)
+    const otherLimb = cube.limb === limbA ? limbB : limbA;
+    if (areCrossPartners(cube.limb, otherLimb) === false &&
+        cubeNotCrossedTooFar(cube.limb, spot) === false) {
+      return false;
+    }
+    // A foot above the head?
+    if (keepBelowHead(cube.limb, bodySpot, spot.clone())) {
+      return false;
+    }
+  }
+
+  // It all fits: move the body (leaning out if a limb is in the torso),
+  // and let it hang lower if it leans a lot.
+  const leanedOut = anySpotInBody(bodySpot, otherSpots.concat(cubeSpots));
+  body.position.set(bodySpot.x, bodySpot.y, bodyDepthFor(leanedOut));
+  const spots = holdSpotsFor(climber);
+  spots[limbA] = { x: spotA.x, y: spotA.y };
+  spots[limbB] = { x: spotB.x, y: spotB.y };
+  sagBody(body, spots);
+  return true;
+}
+
 // Put the climber on its start holds. (This is down here, after everything
 // it uses, like the torso box, has been made.)
 updateClimber();
@@ -694,5 +759,7 @@ export {
   bodyDepthFor,
   limbJoinHeight,
   maxLimbStretch,
-  stretchToward
+  stretchToward,
+  stretchPairToward,
+  areCrossPartners
 };

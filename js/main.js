@@ -44,7 +44,9 @@ import {
   bodyDepthFor,
   limbJoinHeight,
   maxLimbStretch,
-  stretchToward
+  stretchToward,
+  stretchPairToward,
+  areCrossPartners
 } from "./climber.js";
 
 // The F key turns true fullscreen on or off (hides the browser's tabs too).
@@ -168,6 +170,11 @@ document.addEventListener("keydown", function (event) {
   }
   if (isFalling || isFinished) {
     return; // no choosing limbs while falling or on the finish screen
+  }
+  // Shift + a limb's key while holding another limb: pick it too (step 30).
+  if (event.shiftKey && draggingLimb !== null && limb !== draggingLimb) {
+    addSecondLimb(limb);
+    return;
   }
   selectLimb(limb);
 
@@ -424,6 +431,58 @@ let draggingLimb = null;
 // without holding the button, and the next click drops it.
 let pickedUpWithKey = false;
 
+// Step 30: a second limb, picked with Shift while holding the first (null = none).
+// Its cube moves with the first one, keeping the same gap their holds have (secondOffset).
+let secondLimb = null;
+const secondOffset = new THREE.Vector3();
+
+// Stop dragging: no limb (or limbs) in the air any more.
+// Every cube goes back to normal size except the selected one.
+function stopDragging() {
+  draggingLimb = null;
+  secondLimb = null;
+  pickedUpWithKey = false;
+  for (const limb of limbNames) {
+    if (limb !== selectedLimb) {
+      limbMarkers[limb].scale.set(1, 1, 1);
+    }
+  }
+}
+
+// Shift + a limb's key (or Shift + click on its cube) while holding a limb:
+// that limb joins in, and both move together.
+function addSecondLimb(limb) {
+  // Shift + the second limb's key again: put just that one back.
+  if (secondLimb === limb) {
+    putSecondLimbBack();
+    statusText.textContent = limbLabels[limb] + " put back. Still holding " + limbLabels[draggingLimb] + ".";
+    return;
+  }
+  // A different second limb was picked before? It goes back first.
+  if (secondLimb !== null) {
+    putSecondLimbBack();
+  }
+  secondLimb = limb;
+  // The gap between the two limbs' holds on the wall. The second cube stays
+  // this far from the first one while dragging. (We use the holds, not the
+  // cubes, because the first cube follows the dot, which may be sitting on
+  // top of the second cube after a Shift + click.)
+  const firstHold = findHold(climber[draggingLimb]);
+  const secondHold = findHold(climber[limb]);
+  secondOffset.set(secondHold.x - firstHold.x, secondHold.y - firstHold.y, 0);
+  limbMarkers[limb].scale.set(1.6, 1.6, 1.6); // bigger, so you can see both are picked
+  statusText.textContent = "Holding " + limbLabels[draggingLimb] + " and " +
+                           limbLabels[limb].toLowerCase() + ". Click to let go.";
+}
+
+// Put the second limb's cube back on its hold.
+function putSecondLimbBack() {
+  const hold = findHold(climber[secondLimb]);
+  limbMarkers[secondLimb].position.set(hold.x, hold.y, 0.35);
+  limbMarkers[secondLimb].scale.set(1, 1, 1);
+  secondLimb = null;
+}
+
 // Our own game cursor. Clicking the game turns on "Pointer Lock": the browser
 // hides the real cursor and only tells us how far the mouse moved.
 // We add that to cursorX and cursorY (in pixels from the game area's top left)
@@ -505,8 +564,7 @@ document.addEventListener("pointerlockchange", function () {
     controls.enabled = true;
     // If a limb was being dragged, put it back on its hold.
     if (draggingLimb !== null) {
-      draggingLimb = null;
-      pickedUpWithKey = false;
+      stopDragging();
       updateClimber();
     }
     if (isFinished === false) {
@@ -553,19 +611,6 @@ function findClosestHold(x, y) {
     }
   }
   return closestHold;
-}
-
-// Pretend a limb has moved: copy the climber, then change that one limb.
-// The real climber doesn't change.
-function makePretendClimber(limb, hold) {
-  const pretendClimber = {
-    leftHand: climber.leftHand,
-    rightHand: climber.rightHand,
-    leftFoot: climber.leftFoot,
-    rightFoot: climber.rightFoot
-  };
-  pretendClimber[limb] = hold.id;
-  return pretendClimber;
 }
 
 // The feet rule: no foot can be higher than the higher hand.
@@ -617,16 +662,22 @@ function feetNotOnHigherHand(limbHolds) {
 // A number key was pressed: jump our dot onto that limb's cube and pick it up.
 function pickUpWithKey(limb) {
   // Same key again: put the limb back on its hold.
-  if (draggingLimb === limb && pickedUpWithKey) {
-    draggingLimb = null;
-    pickedUpWithKey = false;
+  // (Holding two? Either of their keys puts both back.)
+  if ((draggingLimb === limb || secondLimb === limb) && pickedUpWithKey) {
+    const wasTwo = secondLimb !== null;
+    stopDragging();
     updateClimber();
-    statusText.textContent = limbLabels[limb] + " put back.";
+    if (wasTwo) {
+      statusText.textContent = "Both put back.";
+    } else {
+      statusText.textContent = limbLabels[limb] + " put back.";
+    }
     return;
   }
 
   // Holding a different limb? updateClimber puts every cube back on its hold.
   if (draggingLimb !== null) {
+    stopDragging();
     updateClimber();
   }
 
@@ -660,8 +711,7 @@ renderer.domElement.addEventListener("pointerdown", function (event) {
     if (thing !== null) {
       // Holding a limb from a number key? Put it back on its hold first.
       if (draggingLimb !== null) {
-        draggingLimb = null;
-        pickedUpWithKey = false;
+        stopDragging();
         updateClimber();
       }
       thing.click(); // the same as clicking it with the real mouse
@@ -675,6 +725,18 @@ renderer.domElement.addEventListener("pointerdown", function (event) {
       isTurningCamera = true;
     }
     return;
+  }
+
+  // Shift + click on another limb's cube while holding one: pick it too (step 30).
+  if (event.shiftKey && draggingLimb !== null && pickedUpWithKey) {
+    aimLaser(event);
+    for (const hit of raycaster.intersectObjects(markerList)) {
+      const limb = hit.object.userData.limb;
+      if (limb !== draggingLimb) {
+        addSecondLimb(limb);
+        return;
+      }
+    }
   }
 
   // Holding a limb from a number key? This click lets go of it.
@@ -732,6 +794,12 @@ renderer.domElement.addEventListener("pointermove", function (event) {
     return; // the laser missed the sheet (camera looking away from the wall)
   }
 
+  // Two limbs picked? They move together (step 30).
+  if (secondLimb !== null) {
+    dragPair();
+    return;
+  }
+
   // Keep the cube in reach, and stretch the body toward it.
   const pulledBack = stretchToward(draggingLimb, dragPoint);
   const marker = limbMarkers[draggingLimb];
@@ -751,6 +819,61 @@ renderer.domElement.addEventListener("pointermove", function (event) {
   }
 });
 
+// Step 30: move both picked cubes toward the mouse, keeping the gap between them.
+// If they can't go all the way (a cube out of reach, crossed too far, or a
+// foot above the head), find the farthest spot on the way that works, and
+// stop there. We find it by halving: try halfway, then halfway again, 8 times.
+function dragPair() {
+  const firstMarker = limbMarkers[draggingLimb];
+  const secondMarker = limbMarkers[secondLimb];
+  const start = firstMarker.position.clone(); // where the pair is now
+  const firstSpot = new THREE.Vector3();
+  const secondSpot = new THREE.Vector3();
+
+  // Does the pair fit if it moves this fraction of the way (0 = stay, 1 = all the way)?
+  function pairFits(amount) {
+    firstSpot.lerpVectors(start, dragPoint, amount);
+    secondSpot.addVectors(firstSpot, secondOffset);
+    return stretchPairToward(draggingLimb, firstSpot, secondLimb, secondSpot);
+  }
+
+  let good = 0;
+  let stopped = false;
+  if (pairFits(1)) {
+    good = 1;
+  } else {
+    stopped = true;
+    let bad = 1;
+    for (let step = 0; step < 8; step++) {
+      const middle = (good + bad) / 2;
+      if (pairFits(middle)) {
+        good = middle;
+      } else {
+        bad = middle;
+      }
+    }
+    // Try the best one once more, so the body ends up stretched for it.
+    if (pairFits(good) === false) {
+      return; // even staying put doesn't fit, so don't move anything
+    }
+  }
+
+  firstMarker.position.copy(firstSpot);
+  secondMarker.position.copy(secondSpot);
+  for (const limb of limbNames) {
+    redrawLine(limb); // the body moved, so every line needs redrawing
+  }
+
+  // Stopped early? Put our dot back on the first cube (like stretchToward does).
+  if (stopped && cursorIsOn) {
+    const spot = firstMarker.position.clone().project(camera);
+    const box = renderer.domElement.getBoundingClientRect();
+    cursorX = keepBetween((spot.x + 1) / 2 * box.width, 0, box.width);
+    cursorY = keepBetween((1 - spot.y) / 2 * box.height, 0, box.height);
+    drawGameCursor();
+  }
+}
+
 // Mouse let go: drop the limb, unless it was picked up with a number key
 // (that kind is dropped by the next click instead, in pointerdown).
 renderer.domElement.addEventListener("pointerup", function () {
@@ -765,105 +888,174 @@ renderer.domElement.addEventListener("pointerup", function () {
   dropLimb();
 });
 
-// Drop the limb: snap it onto a nearby hold it can reach, or send it back.
+// Drop the limb (or both limbs, if two were picked with Shift): snap each cube
+// onto the hold near it, or send it back.
 function dropLimb() {
-
-  const marker = limbMarkers[draggingLimb];
-  const hold = findClosestHold(marker.position.x, marker.position.y);
-
-  if (hold === null) {
+  const moves = movesForDrop();
+  if (moves === null) {
     statusText.textContent = "No hold there.";
-  } else if (hold.id === climber[draggingLimb]) {
+  } else if (moves.length === 0) {
     // Dropped back on the same hold, so it isn't a move and costs nothing.
     statusText.textContent = "Selected: " + limbLabels[draggingLimb];
-  } else if (limbsNotOverstretched(makePretendClimber(draggingLimb, hold)) === false) {
-    statusText.textContent = "That hold is just out of reach.";
-  } else if (cubeNotCrossedTooFar(draggingLimb, marker.position) === false) {
-    if (draggingLimb === "leftHand" || draggingLimb === "rightHand") {
-      statusText.textContent = "Your hands can't cross that far.";
-    } else {
-      statusText.textContent = "Your feet can't cross that far.";
-    }
-  } else if (feetAreLowEnough(makePretendClimber(draggingLimb, hold)) === false) {
-    statusText.textContent = "Feet can't go above your hands.";
-  } else if (feetNotOnHigherHand(makePretendClimber(draggingLimb, hold)) === false) {
-    statusText.textContent = "Your foot can't go on your higher hand's hold.";
-  } else if (stamina < moveCost(draggingLimb, hold)) {
-    statusText.textContent = "Not enough stamina.";
   } else {
-    // A good move! Work out the cost before the limb moves.
-    const cost = moveCost(draggingLimb, hold);
-    let message = limbLabels[draggingLimb] + " moved to " + hold.id + " (" + hold.type + ", -" + cost + " stamina";
-    if (isLongMove(draggingLimb, hold)) {
-      message = message + ", long move";
-    }
-    statusText.textContent = message + ")";
-
-    climber[draggingLimb] = hold.id;
-    resetPressedSinceMove = false; // a move happened, so Reset counts from 1 again
-    moveCount = moveCount + 1;
-    practiceMoves = practiceMoves + 1;
-    if (practiceStartTime === null) {
-      practiceStartTime = Date.now(); // the first move of the whole practice
-    }
-    startStaminaTimer();
-    recordHighPoint(); // a new high point? (part 20)
-    updateDrainText(); // the new position might drain more or less (step 24)
-
-    if (handOnFinish()) {
-      // Reaching the top counts, even if it uses your last bit of stamina
-      // (or the position is bad).
-      stamina = stamina - cost;
-      updateStaminaBar();
-      finishClimb();
-    } else if (positionTooLow(climber)) {
-      // The new position is too bad to hold (the position value), so you fall.
-      // updateClimber() below draws the limb on its new hold first.
-      stamina = stamina - cost;
-      updateStaminaBar();
-      fallAndCount("You couldn't hold on!");
+    const problem = whyMoveFails(moves);
+    if (problem !== "") {
+      statusText.textContent = problem; // the move doesn't work: say why
     } else {
-      loseStamina(cost);
+      makeMove(moves);
     }
   }
 
-  // Redraw the climber from its data. If the limb didn't move to a new hold,
-  // this puts the cube back on its old hold.
+  // Redraw the climber from its data. If a limb didn't move to a new hold,
+  // this puts its cube back on its old hold.
   updateClimber();
 
-
-  draggingLimb = null;
-  pickedUpWithKey = false;
+  stopDragging();
   controls.enabled = true; // the camera can turn again
+}
+
+// The holds the dragged cube (or cubes) would snap onto, as a list like
+// [{ limb: "leftHand", hold: someHold }]. A cube on its own hold isn't a move,
+// so it's left out. Gives back null if a cube has no hold near it.
+function movesForDrop() {
+  const limbs = [draggingLimb];
+  if (secondLimb !== null) {
+    limbs.push(secondLimb);
+  }
+  const moves = [];
+  for (const limb of limbs) {
+    const marker = limbMarkers[limb];
+    const hold = findClosestHold(marker.position.x, marker.position.y);
+    if (hold === null) {
+      return null;
+    }
+    if (hold.id !== climber[limb]) {
+      moves.push({ limb: limb, hold: hold });
+    }
+  }
+  return moves;
+}
+
+// Where every limb would be after these moves (the real climber doesn't change).
+function pretendClimberFor(moves) {
+  const pretendClimber = {
+    leftHand: climber.leftHand,
+    rightHand: climber.rightHand,
+    leftFoot: climber.leftFoot,
+    rightFoot: climber.rightFoot
+  };
+  for (const move of moves) {
+    pretendClimber[move.limb] = move.hold.id;
+  }
+  return pretendClimber;
+}
+
+// The stamina cost of these moves: each move's normal cost, added up.
+// (Step 31 will add an extra cost for moving two limbs at once.)
+function costOf(moves) {
+  let cost = 0;
+  for (const move of moves) {
+    cost = cost + moveCost(move.limb, move.hold);
+  }
+  return cost;
+}
+
+// Do these moves break a rule? Gives back "" if they're fine,
+// or the message that says why not.
+function whyMoveFails(moves) {
+  const pretendClimber = pretendClimberFor(moves);
+  if (limbsNotOverstretched(pretendClimber) === false) {
+    return "That hold is just out of reach.";
+  }
+  for (const move of moves) {
+    // Two partners (both hands, or both feet) moving together keep the same
+    // gap, so they aren't checked against each other.
+    if (moves.length === 2 && areCrossPartners(moves[0].limb, moves[1].limb)) {
+      continue;
+    }
+    if (cubeNotCrossedTooFar(move.limb, limbMarkers[move.limb].position) === false) {
+      if (move.limb === "leftHand" || move.limb === "rightHand") {
+        return "Your hands can't cross that far.";
+      }
+      return "Your feet can't cross that far.";
+    }
+  }
+  if (feetAreLowEnough(pretendClimber) === false) {
+    return "Feet can't go above your hands.";
+  }
+  if (feetNotOnHigherHand(pretendClimber) === false) {
+    return "Your foot can't go on your higher hand's hold.";
+  }
+  if (stamina < costOf(moves)) {
+    return "Not enough stamina.";
+  }
+  return "";
+}
+
+// The moves are OK: do them.
+function makeMove(moves) {
+  // Work out the cost and the message before the limbs move.
+  const cost = costOf(moves);
+  let message = "";
+  if (moves.length === 1) {
+    const move = moves[0];
+    message = limbLabels[move.limb] + " moved to " + move.hold.id + " (" + move.hold.type + ", -" + cost + " stamina";
+    if (isLongMove(move.limb, move.hold)) {
+      message = message + ", long move";
+    }
+    message = message + ")";
+  } else {
+    message = limbLabels[moves[0].limb] + " and " + limbLabels[moves[1].limb].toLowerCase() +
+              " moved to " + moves[0].hold.id + " and " + moves[1].hold.id + " (-" + cost + " stamina)";
+  }
+  statusText.textContent = message;
+
+  for (const move of moves) {
+    climber[move.limb] = move.hold.id;
+  }
+  resetPressedSinceMove = false; // a move happened, so Reset counts from 1 again
+  moveCount = moveCount + 1;
+  practiceMoves = practiceMoves + 1;
+  if (practiceStartTime === null) {
+    practiceStartTime = Date.now(); // the first move of the whole practice
+  }
+  startStaminaTimer();
+  recordHighPoint(); // a new high point? (part 20)
+  updateDrainText(); // the new position might drain more or less (step 24)
+
+  if (handOnFinish()) {
+    // Reaching the top counts, even if it uses your last bit of stamina
+    // (or the position is bad).
+    stamina = stamina - cost;
+    updateStaminaBar();
+    finishClimb();
+  } else if (positionTooLow(climber)) {
+    // The new position is too bad to hold (the position value), so you fall.
+    // (dropLimb calls updateClimber() right after, to draw the new holds.)
+    stamina = stamina - cost;
+    updateStaminaBar();
+    fallAndCount("You couldn't hold on!");
+  } else {
+    loseStamina(cost);
+  }
 }
 
 // The cost label (step 25): while a limb is dragged over a hold, the cube
 // shows what the move would cost. The number is red if the move won't work.
 const costLabel = document.getElementById("cost-label");
 
-// Would moving this limb to this hold work? (The same checks as dropLimb.)
-function moveWillWork(limb, hold) {
-  const pretendClimber = makePretendClimber(limb, hold);
-  if (limbsNotOverstretched(pretendClimber) === false) {
-    return false; // too far
-  }
-  if (cubeNotCrossedTooFar(limb, limbMarkers[limb].position) === false) {
-    return false; // the cube is crossed too far (the hold itself may be a bit past the line)
-  }
-  if (feetAreLowEnough(pretendClimber) === false) {
-    return false; // feet above the hands
-  }
-  if (feetNotOnHigherHand(pretendClimber) === false) {
-    return false; // a foot on the higher hand's hold
+// Would these moves work? (The same checks as dropLimb, plus: would the new
+// position be too bad to hold?)
+function moveWillWork(moves) {
+  if (whyMoveFails(moves) !== "") {
+    return false;
   }
   // Too bad a position to hold means you'd fall, unless that move finishes the climb.
+  const pretendClimber = pretendClimberFor(moves);
   const reachesFinish = findHold(pretendClimber.leftHand).kind === "finish" ||
                         findHold(pretendClimber.rightHand).kind === "finish";
   if (positionTooLow(pretendClimber) && reachesFinish === false) {
     return false;
-  }
-  if (stamina < moveCost(limb, hold)) {
-    return false; // not enough stamina
   }
   return true;
 }
@@ -874,22 +1066,22 @@ function updateCostLabel() {
     costLabel.style.display = "none"; // nothing is being dragged
     return;
   }
-  const marker = limbMarkers[draggingLimb];
-  const hold = findClosestHold(marker.position.x, marker.position.y);
-  if (hold === null || hold.id === climber[draggingLimb]) {
+  const moves = movesForDrop();
+  if (moves === null || moves.length === 0) {
     costLabel.style.display = "none"; // no hold here, or its own hold (free)
     return;
   }
 
-  costLabel.textContent = moveCost(draggingLimb, hold);
-  if (moveWillWork(draggingLimb, hold)) {
+  costLabel.textContent = costOf(moves);
+  if (moveWillWork(moves)) {
     costLabel.classList.remove("cant-move");
   } else {
     costLabel.classList.add("cant-move");
   }
 
-  // Where is the cube on the screen? project() turns a 3D point into the
+  // Where is the (first) cube on the screen? project() turns a 3D point into the
   // camera's view: x and y go from -1 to 1 across the picture.
+  const marker = limbMarkers[draggingLimb];
   const screenSpot = marker.position.clone().project(camera);
   const canvas = renderer.domElement;
   costLabel.style.left = (screenSpot.x + 1) / 2 * canvas.clientWidth + "px";
@@ -1168,8 +1360,7 @@ function fall(startMessage, endMessage, restartHolds) {
   practiceCheckbox.disabled = true; // no switching modes mid-fall
 
   // Cancel anything the player was doing.
-  draggingLimb = null;
-  pickedUpWithKey = false;
+  stopDragging();
   controls.enabled = true;
   clearInterval(restTimer);
   isResting = false;
