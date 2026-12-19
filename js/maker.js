@@ -104,7 +104,6 @@ const placeModeArea = document.getElementById("maker-place-modes");
 const setModeArea = document.getElementById("maker-set-modes");
 const resetButton = document.getElementById("maker-reset");
 const countText = document.getElementById("maker-count");
-const startsText = document.getElementById("maker-starts");
 const messageText = document.getElementById("maker-message");
 const makerReturnButton = document.getElementById("maker-return");
 
@@ -158,13 +157,6 @@ function refreshHolds() {
   buildHolds(); // holds.js draws game.route's holds, and game.route is makerRoute
   saveMakerWork(); // every change ends up here, so keep the work
   countText.textContent = makerRoute.holds.length + " holds";
-
-  const parts = [];
-  for (const limb in limbLabels) {
-    const id = makerRoute.startPositions[limb];
-    parts.push(limbLabels[limb] + ": " + (id === null ? "not set" : id));
-  }
-  startsText.textContent = "Starts: " + parts.join(", ") + ". Finish: " + (finishId === null ? "not set" : finishId);
 }
 
 // --- Clicking the wall ---
@@ -256,15 +248,8 @@ function clickWall(x, y) {
       messageText.textContent = "The finish can't be a start hold.";
       return;
     }
-    // Try the new start. Once all four are set, they must be close enough
-    // together for the climber to reach them all (the same reach rule as climbing).
-    const oldStart = makerRoute.startPositions[chosenMode];
+    // (Starts that are too far apart are caught by the check screen later.)
     makerRoute.startPositions[chosenMode] = hold.id;
-    if (startsAreReachable() === false) {
-      makerRoute.startPositions[chosenMode] = oldStart; // undo it
-      messageText.textContent = "That's too far from the other starts.";
-      return;
-    }
     messageText.textContent = limbLabels[chosenMode] + " starts on " + hold.id + ".";
   }
   refreshHolds();
@@ -551,33 +536,63 @@ document.getElementById("maker-back").addEventListener("click", function () {
   tools.showMenu();
 });
 
-// Is the route ready to climb (or save)? Every limb needs a start, there
-// must be a finish, and the starts must be in reach. Gives back "" if it's
-// ready, or a message that says what's wrong.
-function routeProblem() {
-  const missing = [];
+// --- The check screen (Amy): before Try it or Save to menu, check that
+// the route is ready. If anything fails, a pop-up lists every check with a
+// tick or a cross. If everything passes, there's no pop-up at all.
+
+// Every check, as a list like [{ text: "Has a finish hold", passed: true }].
+function routeChecks() {
+  const checks = [];
+  checks.push({ text: "The route has a name", passed: makerRoute.name.trim() !== "" });
+  let allStartsSet = true;
   for (const limb in limbLabels) {
-    if (makerRoute.startPositions[limb] === null) {
-      missing.push(limbLabels[limb].toLowerCase() + " start");
+    const isSet = makerRoute.startPositions[limb] !== null;
+    if (isSet === false) {
+      allStartsSet = false;
     }
+    checks.push({ text: limbLabels[limb] + " start is set", passed: isSet });
   }
-  if (finishId === null) {
-    missing.push("finish");
+  checks.push({ text: "There is a finish hold", passed: finishId !== null });
+  // The reach check only works once all four starts are set.
+  if (allStartsSet) {
+    checks.push({ text: "The starts are close enough to reach", passed: startsAreReachable() });
+  } else {
+    checks.push({ text: "The starts are close enough to reach (set all four starts first)", passed: false });
   }
-  if (missing.length > 0) {
-    return "Still needed: " + missing.join(", ") + ".";
-  }
-  if (startsAreReachable() === false) {
-    return "The starts are too far apart to reach.";
-  }
-  return "";
+  return checks;
 }
+
+const checkPopup = document.getElementById("maker-check-popup");
+const checkList = document.getElementById("maker-check-list");
+
+// Is the route ready? If not, show the check screen. Gives back true if ready.
+function routeIsReady() {
+  const checks = routeChecks();
+  const allPassed = checks.every(function (check) {
+    return check.passed;
+  });
+  if (allPassed) {
+    return true; // no pop-up
+  }
+  checkList.innerHTML = "";
+  for (const check of checks) {
+    const item = document.createElement("li");
+    // A green tick or a red cross in front of each check.
+    item.textContent = (check.passed ? "\u2714 " : "\u2718 ") + check.text;
+    item.className = check.passed ? "check-passed" : "check-failed";
+    checkList.appendChild(item);
+  }
+  checkPopup.style.display = "block";
+  return false;
+}
+
+document.getElementById("maker-check-ok").addEventListener("click", function () {
+  checkPopup.style.display = "none";
+});
 
 // Try it: climb the route right now.
 document.getElementById("maker-try").addEventListener("click", function () {
-  const problem = routeProblem();
-  if (problem !== "") {
-    messageText.textContent = problem;
+  if (routeIsReady() === false) {
     return;
   }
   closeMaker();
@@ -650,9 +665,7 @@ function finishedRoute() {
 }
 
 document.getElementById("maker-save").addEventListener("click", function () {
-  const problem = routeProblem();
-  if (problem !== "") {
-    messageText.textContent = problem;
+  if (routeIsReady() === false) {
     return;
   }
   const route = finishedRoute();
@@ -677,6 +690,21 @@ document.getElementById("maker-save").addEventListener("click", function () {
   }
 });
 
+// The X on a saved route's menu card: take that one route out of the menu
+// and out of localStorage.
+function deleteMyRoute(routeId) {
+  const myRoutes = loadMyRoutes().filter(function (other) {
+    return other.id !== routeId;
+  });
+  localStorage.setItem(myRoutesKey, JSON.stringify(myRoutes));
+  const index = allRoutes.findIndex(function (other) {
+    return other.id === routeId;
+  });
+  if (index !== -1) {
+    allRoutes.splice(index, 1);
+  }
+}
+
 // Reset account: take every saved route out of the menu and localStorage.
 function deleteMyRoutes() {
   localStorage.removeItem(myRoutesKey);
@@ -687,4 +715,4 @@ function deleteMyRoutes() {
   }
 }
 
-export { setUpMaker, resetMakerRoute };
+export { setUpMaker, resetMakerRoute, deleteMyRoute };

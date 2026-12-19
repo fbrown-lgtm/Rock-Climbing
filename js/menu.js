@@ -6,7 +6,7 @@
 import { game, allRoutes } from "./state.js";
 import { account, isCompleted, isLiked, toggleLike, resetAccount, showAccount } from "./account.js";
 import { resetKeys } from "./settings.js";
-import { resetMakerRoute } from "./maker.js";
+import { resetMakerRoute, deleteMyRoute } from "./maker.js";
 
 // 20. The menu: the first screen you see. It lists the routes,
 //     and Start Climb loads one. Menu (M) and Back to menu bring it back.
@@ -14,6 +14,8 @@ const routeList = document.getElementById("route-list");
 const searchBox = document.getElementById("route-search");
 const gradeButtons = document.querySelectorAll(".grade-button");
 const noRoutesText = document.getElementById("no-routes");
+const myRouteList = document.getElementById("my-route-list");
+const noMyRoutesText = document.getElementById("no-my-routes");
 
 // The filters: what's typed in the search box, which grade is picked,
 // and whether only liked or only completed routes should show.
@@ -55,79 +57,132 @@ function routeMatches(oneRoute) {
 
 // Make one card for each route that passes the filters:
 // its name, its grade, and a Start Climb button.
+// The game's routes go in the "Routes" section, and the routes you saved
+// from the route maker go in the "My climbs" section under it.
 function showRouteCards() {
   routeList.innerHTML = ""; // clear out any old cards
+  myRouteList.innerHTML = "";
   let cardsShown = 0;
+  let myCardsShown = 0;
 
   for (const oneRoute of allRoutes) {
     if (routeMatches(oneRoute) === false) {
       continue; // skip this route and go on to the next one
     }
-    cardsShown = cardsShown + 1;
-
-    const card = document.createElement("div");
-    card.className = "route-card";
-
-    const name = document.createElement("h3");
-    name.textContent = oneRoute.name;
-
-    const grade = document.createElement("p");
-    grade.textContent = "Grade: " + oneRoute.grade;
-
-    // Your results on this route, if you have any.
-    const results = document.createElement("p");
-    results.className = "route-results";
-    const record = account.completedRoutes[oneRoute.id];
-    const highPoint = account.highPoints[oneRoute.id];
-    if (record !== undefined) {
-      // toFixed(1) shows one number after the dot, like 9.5
-      results.textContent = "\u2713 Completed | Ascents: " + record.ascents + " | Fastest: " + record.fastestTime + " s";
-    } else if (highPoint !== undefined) {
-      results.textContent = "High point: " + highPoint.toFixed(1) + " m";
-    } else {
-      results.textContent = "Not tried yet";
-    }
-
-    const startButton = document.createElement("button");
-    startButton.textContent = "Start Climb";
-    startButton.addEventListener("click", function () {
-      startClimbFunction(oneRoute); // main.js's startClimb (see whenStartClimbPressed)
-    });
-
-    // The Like button shows a full heart when liked, an empty one when not.
-    const likeButton = document.createElement("button");
-    likeButton.className = "like-button";
-    if (isLiked(oneRoute.id)) {
-      likeButton.textContent = "\u2665 Liked"; // \u2665 is a full heart
-      likeButton.classList.add("liked");
-    } else {
-      likeButton.textContent = "\u2661 Like";  // \u2661 is an empty heart
-    }
-    likeButton.addEventListener("click", function () {
-      toggleLike(oneRoute.id);
-      showRouteCards(); // redraw so the heart changes
-    });
-
-    card.appendChild(name);
-    card.appendChild(grade);
-    // Routes saved from the route maker say so.
+    const card = makeRouteCard(oneRoute);
     if (oneRoute.madeByYou) {
-      const madeBy = document.createElement("p");
-      madeBy.textContent = "Made by you";
-      card.appendChild(madeBy);
+      myRouteList.appendChild(card);
+      myCardsShown = myCardsShown + 1;
+    } else {
+      routeList.appendChild(card);
+      cardsShown = cardsShown + 1;
     }
-    card.appendChild(results);
-    card.appendChild(startButton);
-    card.appendChild(likeButton);
-    routeList.appendChild(card);
   }
 
-  // No cards? Say so.
+  // An empty section says why it's empty.
   if (cardsShown === 0) {
     noRoutesText.style.display = "block";
   } else {
     noRoutesText.style.display = "none";
   }
+  if (myCardsShown > 0) {
+    noMyRoutesText.style.display = "none";
+  } else {
+    noMyRoutesText.style.display = "block";
+    if (myRoutesSaved()) {
+      noMyRoutesText.textContent = "None of your climbs match.";
+    } else {
+      noMyRoutesText.textContent = "You haven't saved any climbs yet. Make one in the Route maker!";
+    }
+  }
+}
+
+// Have you saved any routes from the route maker at all?
+function myRoutesSaved() {
+  for (const oneRoute of allRoutes) {
+    if (oneRoute.madeByYou) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Build the card for one route and give it back.
+function makeRouteCard(oneRoute) {
+  const card = document.createElement("div");
+  card.className = "route-card";
+
+  const name = document.createElement("h3");
+  name.textContent = oneRoute.name;
+
+  const grade = document.createElement("p");
+  grade.textContent = "Grade: " + oneRoute.grade;
+
+  // Your results on this route, if you have any.
+  const results = document.createElement("p");
+  results.className = "route-results";
+  const record = account.completedRoutes[oneRoute.id];
+  const highPoint = account.highPoints[oneRoute.id];
+  if (record !== undefined) {
+    // toFixed(1) shows one number after the dot, like 9.5
+    results.textContent = "\u2713 Completed | Ascents: " + record.ascents + " | Fastest: " + record.fastestTime + " s";
+  } else if (highPoint !== undefined) {
+    results.textContent = "High point: " + highPoint.toFixed(1) + " m";
+  } else {
+    results.textContent = "Not tried yet";
+  }
+
+  const startButton = document.createElement("button");
+  startButton.textContent = "Start Climb";
+  startButton.addEventListener("click", function () {
+    startClimbFunction(oneRoute); // main.js's startClimb (see whenStartClimbPressed)
+  });
+
+  // The Like button shows a full heart when liked, an empty one when not.
+  const likeButton = document.createElement("button");
+  likeButton.className = "like-button";
+  if (isLiked(oneRoute.id)) {
+    likeButton.textContent = "\u2665 Liked"; // \u2665 is a full heart
+    likeButton.classList.add("liked");
+  } else {
+    likeButton.textContent = "\u2661 Like";  // \u2661 is an empty heart
+  }
+  likeButton.addEventListener("click", function () {
+    toggleLike(oneRoute.id);
+    showRouteCards(); // redraw so the heart changes
+  });
+
+  card.appendChild(name);
+  card.appendChild(grade);
+  // Routes saved from the route maker say so.
+  if (oneRoute.madeByYou) {
+    const madeBy = document.createElement("p");
+    madeBy.textContent = "Made by you";
+    card.appendChild(madeBy);
+  }
+  card.appendChild(results);
+  card.appendChild(startButton);
+  card.appendChild(likeButton);
+
+  // Routes you made have an X button in the corner to delete them.
+  // It needs two clicks: the first one asks "Delete?".
+  if (oneRoute.madeByYou) {
+    const deleteButton = document.createElement("button");
+    deleteButton.className = "delete-route";
+    deleteButton.textContent = "X";
+    deleteButton.title = "Delete this route";
+    deleteButton.addEventListener("click", function () {
+      if (deleteButton.textContent === "X") {
+        deleteButton.textContent = "Delete?"; // first click: ask
+        return;
+      }
+      deleteMyRoute(oneRoute.id); // second click: delete it (maker.js)
+      menuMessage.textContent = oneRoute.name + " was deleted.";
+      showRouteCards();
+    });
+    card.appendChild(deleteButton);
+  }
+  return card;
 }
 
 // Typing in the search box: remember the text and redraw the cards.

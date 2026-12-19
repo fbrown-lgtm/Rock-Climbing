@@ -32,8 +32,14 @@
       <!-- Messages about the saved account (empty most of the time). -->
       <p id="menu-message"></p>
 
+      <h2 class="menu-section">Routes</h2>
       <div id="route-list"></div>
       <p id="no-routes">No routes match.</p>
+
+      <!-- The routes you saved from the route maker. -->
+      <h2 class="menu-section">My climbs</h2>
+      <div id="my-route-list"></div>
+      <p id="no-my-routes"></p>
     </div>
 
     <!-- The Account screen: your saved statistics. JavaScript fills account-stats. -->
@@ -97,7 +103,6 @@
       <div id="maker-set-modes"></div>
 
       <p id="maker-count"></p>
-      <p id="maker-starts"></p>
       <p id="maker-hint">Fly: W/S forward and back, up/down arrows up and down, A/D or left/right sideways. Drag to turn, scroll to zoom.</p>
       <!-- How fast the fly keys move the camera. -->
       <label>Fly speed <input type="range" id="maker-speed" min="0.5" max="10" step="0.5" value="3"> <span id="maker-speed-text">3</span></label>
@@ -109,6 +114,16 @@
       <button id="maker-back">Back to menu</button>
       <!-- Erases the route you're making (click twice to be sure). -->
       <button id="maker-reset">Reset climb</button>
+    </div>
+
+    <!-- The route maker's check screen: shows when Try it or Save to menu
+         finds something wrong. It starts hidden. -->
+    <div id="maker-check-popup">
+      <div id="maker-check-box">
+        <h2>Your route isn't ready yet</h2>
+        <ul id="maker-check-list"></ul>
+        <button id="maker-check-ok">OK</button>
+      </div>
     </div>
 
     <!-- Our own cursor: a dot that the game moves. Hidden until you click the game. -->
