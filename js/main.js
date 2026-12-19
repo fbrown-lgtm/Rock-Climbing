@@ -381,11 +381,11 @@ function positionTooLow(limbHolds) {
 // The limbs in the air right now (picked up, being dragged), as a list.
 function liftedLimbs() {
   const limbs = [];
-  if (draggingLimb !== null) {
-    limbs.push(draggingLimb);
-  }
-  if (secondLimb !== null) {
-    limbs.push(secondLimb);
+  for (const limb of limbNames) {
+    // Picked up, or still in the air from a jump (step 31).
+    if (limb === draggingLimb || limb === secondLimb || limbInAir[limb]) {
+      limbs.push(limb);
+    }
   }
   return limbs;
 }
@@ -400,7 +400,18 @@ let tooLowSince = null;      // when the position got too low (null = it's fine)
 function checkLiftedPosition() {
   updatePositionText(); // the number changes when a limb is picked up or put down
 
-  if (draggingLimb === null || isFalling || isFinished) {
+  if (isFalling || isFinished) {
+    tooLowSince = null;
+    return;
+  }
+  if (isInJump) {
+    // Jumping (step 31): no position check while flying, or for
+    // jumpCatchGraceTime after the first limb catches a hold.
+    if (isFlying || Date.now() - firstCatchTime < jumpCatchGraceTime) {
+      tooLowSince = null;
+      return;
+    }
+  } else if (draggingLimb === null) {
     tooLowSince = null; // nothing in the air, so nothing to slip from
     return;
   }
@@ -410,7 +421,7 @@ function checkLiftedPosition() {
   if (score < instantFallScore) {
     tooLowSince = null;
     stopDragging();
-    updateClimber(); // the cubes go back on their holds before the fall
+    refreshClimber(); // the cubes go back where they belong before the fall
     fallAndCount("You couldn't hold on!");
     return;
   }
@@ -429,7 +440,7 @@ function checkLiftedPosition() {
   } else if (Date.now() - tooLowSince >= liftedFallTime) {
     tooLowSince = null;
     stopDragging();
-    updateClimber(); // the cubes go back on their holds before the fall
+    refreshClimber(); // the cubes go back where they belong before the fall
     fallAndCount("You couldn't hold on!");
   }
 }
@@ -438,6 +449,11 @@ function checkLiftedPosition() {
 const positionText = document.getElementById("position-text");
 
 function updatePositionText() {
+  if (isFlying) {
+    positionText.textContent = "Position: jumping!";
+    positionText.style.color = "";
+    return;
+  }
   const score = restScore(climber, liftedLimbs());
   let sign = "";
   if (score > 0) {
@@ -509,6 +525,9 @@ function stopDragging() {
 // Shift + a limb's key (or Shift + click on its cube) while holding a limb:
 // that limb joins in, and both move together.
 function addSecondLimb(limb) {
+  if (isInJump) {
+    return; // no picking two limbs in the middle of a jump
+  }
   // Shift + the second limb's key again: put just that one back.
   if (secondLimb === limb) {
     putSecondLimbBack();
@@ -620,7 +639,7 @@ document.addEventListener("pointerlockchange", function () {
     // If a limb was being dragged, put it back on its hold.
     if (draggingLimb !== null) {
       stopDragging();
-      updateClimber();
+      refreshClimber();
     }
     if (isFinished === false) {
       statusText.textContent = "Game cursor off. Click the game to turn it back on.";
@@ -721,7 +740,7 @@ function pickUpWithKey(limb) {
   if ((draggingLimb === limb || secondLimb === limb) && pickedUpWithKey) {
     const wasTwo = secondLimb !== null;
     stopDragging();
-    updateClimber();
+    refreshClimber();
     if (wasTwo) {
       statusText.textContent = "Both put back.";
     } else {
@@ -733,7 +752,13 @@ function pickUpWithKey(limb) {
   // Holding a different limb? updateClimber puts every cube back on its hold.
   if (draggingLimb !== null) {
     stopDragging();
-    updateClimber();
+    refreshClimber();
+  }
+
+  // Jumping: only a limb that's still in the air can be picked (step 31).
+  if (isInJump && limbInAir[limb] === false) {
+    statusText.textContent = limbLabels[limb] + " is already holding on.";
+    return;
   }
 
   draggingLimb = limb;
@@ -767,7 +792,7 @@ renderer.domElement.addEventListener("pointerdown", function (event) {
       // Holding a limb from a number key? Put it back on its hold first.
       if (draggingLimb !== null) {
         stopDragging();
-        updateClimber();
+        refreshClimber();
       }
       thing.click(); // the same as clicking it with the real mouse
       return;
@@ -819,6 +844,12 @@ renderer.domElement.addEventListener("pointerdown", function (event) {
       draggingLimb = selectedLimb;
     }
   }
+  // Jumping: only a limb that's still in the air can be picked (step 31).
+  if (isInJump && limbInAir[draggingLimb] === false) {
+    statusText.textContent = limbLabels[draggingLimb] + " is already holding on.";
+    draggingLimb = null;
+    return;
+  }
   pickedUpWithKey = false; // this limb was grabbed with the mouse button
   selectLimb(draggingLimb);
   controls.enabled = false; // stop the camera from turning while we drag
@@ -847,6 +878,20 @@ renderer.domElement.addEventListener("pointermove", function (event) {
   aimLaser(event);
   if (raycaster.ray.intersectPlane(dragSheet, dragPoint) === null) {
     return; // the laser missed the sheet (camera looking away from the wall)
+  }
+
+  // In the middle of a jump? The cube stays in reach of the flying body (step 31).
+  if (isInJump) {
+    const pulledBackInAir = keepInReachInAir(draggingLimb, dragPoint);
+    limbMarkers[draggingLimb].position.copy(dragPoint);
+    if (pulledBackInAir && cursorIsOn) {
+      const spot = dragPoint.clone().project(camera);
+      const box = renderer.domElement.getBoundingClientRect();
+      cursorX = keepBetween((spot.x + 1) / 2 * box.width, 0, box.width);
+      cursorY = keepBetween((1 - spot.y) / 2 * box.height, 0, box.height);
+      drawGameCursor();
+    }
+    return;
   }
 
   // Two limbs picked? They move together (step 30).
@@ -946,6 +991,10 @@ renderer.domElement.addEventListener("pointerup", function () {
 // Drop the limb (or both limbs, if two were picked with Shift): snap each cube
 // onto the hold near it, or send it back.
 function dropLimb() {
+  if (isInJump) {
+    catchHold(); // in the middle of a jump: try to catch a hold (step 31)
+    return;
+  }
   const moves = movesForDrop();
   if (moves === null) {
     statusText.textContent = "No hold there.";
@@ -1124,8 +1173,8 @@ function moveWillWork(moves) {
 
 // Called every frame by the animation loop: show, move, or hide the label.
 function updateCostLabel() {
-  if (draggingLimb === null || isFalling || isFinished) {
-    costLabel.style.display = "none"; // nothing is being dragged
+  if (draggingLimb === null || isFalling || isFinished || isInJump) {
+    costLabel.style.display = "none"; // nothing is being dragged (or jumping)
     return;
   }
   const moves = movesForDrop();
@@ -1182,7 +1231,6 @@ const footAboveMiddleScore = -2; // a foot higher than the body's middle
 function restScore(limbHolds, liftedLimbs = []) {
   const leftHandHold = findHold(limbHolds.leftHand);
   const rightHandHold = findHold(limbHolds.rightHand);
-  const lowerHandY = Math.min(leftHandHold.y, rightHandHold.y);
 
   // The middle of the body: its real spot (the one the reach rule uses).
   // With limbs lifted, use where the body is right now, as it stretches
@@ -1203,6 +1251,16 @@ function restScore(limbHolds, liftedLimbs = []) {
   if (liftedLimbs.includes("rightHand") === false) {
     hands.push(rightHandHold);
   }
+  // The lower of the hands that are holding on (feet are scored against it).
+  // With no hand holding on (after a jump), use the body's middle.
+  let lowerHandY = bodySpot.y;
+  if (hands.length > 0) {
+    lowerHandY = hands[0].y;
+    for (const hand of hands) {
+      lowerHandY = Math.min(lowerHandY, hand.y);
+    }
+  }
+
   for (const hand of hands) {
     if (hand.y < bodySpot.y) {
       score = score + handBelowMiddleScore;
@@ -1246,13 +1304,17 @@ function restScore(limbHolds, liftedLimbs = []) {
 }
 
 // The extra penalty for limbs in the air:
-//   one limb -1, both hands -6, both feet -3, one hand and one foot -2.
+//   one limb -1, both hands -6, both feet -3, one hand and one foot -2,
+//   three limbs (after a jump) -8.
 function liftedPenalty(liftedLimbs) {
   if (liftedLimbs.length === 0) {
     return 0;
   }
   if (liftedLimbs.length === 1) {
     return -1;
+  }
+  if (liftedLimbs.length >= 3) {
+    return -8; // three limbs in the air (after a jump)
   }
   const hands = liftedLimbs.filter(function (limb) {
     return limb === "leftHand" || limb === "rightHand";
@@ -1272,7 +1334,7 @@ function positionName() {
 }
 
 function rest() {
-  if (isResting || isFalling || isFinished) {
+  if (isResting || isFalling || isFinished || isInJump) {
     return; // already resting, falling, or finished
   }
   if (stamina === 0) {
@@ -1359,6 +1421,7 @@ document.addEventListener("keydown", function (event) {
 function restartFrom(holds) {
   // Starting again: the elbows and knees can pick their sides fresh.
   resetJointSides();
+  endJump();
 
   // Limbs onto those holds.
   climber.leftHand = holds.leftHand;
@@ -1467,6 +1530,7 @@ function fall(startMessage, endMessage, restartHolds) {
 
   // Cancel anything the player was doing.
   stopDragging();
+  endJump();
   controls.enabled = true;
   clearInterval(restTimer);
   isResting = false;
@@ -1515,6 +1579,230 @@ function updateFall(seconds) {
       restartFrom(fallRestartHolds);
       statusText.textContent = fallEndMessage;
     }, landedWaitTime);
+  }
+}
+
+// 17b. Jumping: a dyno (step 31). Press J and all four limbs let go. The body
+//      flies up, hangs at the top for a moment, then falls. Grab holds fast
+//      with 1-4! The first limb to catch a hold stops the fall. Hands can slip
+//      off anything but a jug.
+const jumpHeight = 1.5;           // how high the body flies
+const jumpRiseTime = 0.3;         // seconds to fly up
+const jumpHangTime = 0.5;         // seconds hanging at the top before falling
+const jumpCost = 8;               // stamina to jump
+const jumpCatchGraceTime = 1000;  // ms after the first catch with no position check
+// The chance a hand slips off when it catches each kind of hold (1 = always).
+const handSlipChance = { jug: 0, sloper: 0.65, pocket: 0.8, crimp: 0.8 };
+
+let isInJump = false;  // true from pressing Jump until all four limbs hold on again
+let isFlying = false;  // true until the first limb catches a hold
+const limbInAir = { leftHand: false, rightHand: false, leftFoot: false, rightFoot: false };
+const airOffset = {};  // where each cube hangs, compared to the body, while in the air
+let jumpTime = 0;      // seconds since the jump started
+let jumpStartY = 0;    // the body's height when the jump started
+let jumpSpeed = 0;     // how fast the body is falling after the hang
+let firstCatchTime = null; // when the first limb caught a hold (milliseconds)
+
+// The J key starts a jump.
+document.addEventListener("keydown", function (event) {
+  if (pressedKeyIs(event, "jump") === false) {
+    return;
+  }
+  if (gameKeysAreOff()) {
+    return; // the menu is open (see part 20)
+  }
+  if (event.repeat) {
+    return;
+  }
+  startJump();
+});
+
+function startJump() {
+  if (isInJump || isFalling || isFinished || isResting) {
+    return;
+  }
+  if (draggingLimb !== null) {
+    statusText.textContent = "Put the limb down first, then jump.";
+    return;
+  }
+  if (stamina < jumpCost) {
+    statusText.textContent = "Not enough stamina to jump.";
+    return;
+  }
+  startStaminaTimer();
+  loseStamina(jumpCost);
+  if (isFalling) {
+    return; // that was the last of your stamina
+  }
+
+  // Start from the body's real spot (not the sagging drawing).
+  const bodySpot = findBodySpot(climber);
+  body.position.x = bodySpot.x;
+  body.position.y = bodySpot.y;
+  jumpStartY = bodySpot.y;
+
+  // Every limb lets go. Remember where each cube hangs compared to the body.
+  for (const limb of limbNames) {
+    limbInAir[limb] = true;
+    airOffset[limb] = limbMarkers[limb].position.clone().sub(body.position);
+  }
+  isInJump = true;
+  isFlying = true;
+  jumpTime = 0;
+  jumpSpeed = 0;
+  firstCatchTime = null;
+  practiceCheckbox.disabled = true; // no switching modes mid-jump
+  statusText.textContent = "Jump! Grab a hold fast (1-4)!";
+}
+
+// Called every frame while flying: up, hang, then fall with gravity.
+function updateJump(seconds) {
+  jumpTime = jumpTime + seconds;
+  if (jumpTime < jumpRiseTime) {
+    // Flying up: fast at first, slowing down near the top.
+    const part = jumpTime / jumpRiseTime; // 0 at the start, 1 at the top
+    body.position.y = jumpStartY + jumpHeight * (1 - (1 - part) * (1 - part));
+  } else if (jumpTime < jumpRiseTime + jumpHangTime) {
+    body.position.y = jumpStartY + jumpHeight; // hanging at the top
+  } else {
+    // Falling: gravity makes it faster and faster (like part 17).
+    jumpSpeed = jumpSpeed + gravity * seconds;
+    body.position.y = body.position.y - jumpSpeed * seconds;
+    if (body.position.y < jumpStartY) {
+      // Back down where you started and nothing caught: you missed.
+      fallAndCount("You missed the dyno!");
+      return;
+    }
+  }
+  placeAirCubes();
+}
+
+// Put the cubes that are in the air where they hang from the body.
+// (A cube being dragged follows the mouse instead, but stays in reach.)
+function placeAirCubes() {
+  liveBodySpot.x = body.position.x; // the position value uses the flying body
+  liveBodySpot.y = body.position.y;
+  for (const limb of limbNames) {
+    if (limbInAir[limb] && limb !== draggingLimb) {
+      limbMarkers[limb].position.copy(body.position).add(airOffset[limb]);
+    }
+  }
+  if (draggingLimb !== null && limbInAir[draggingLimb]) {
+    keepInReachInAir(draggingLimb, limbMarkers[draggingLimb].position);
+  }
+}
+
+// In the air, a cube can only go as far as its limb reaches from the body's
+// shoulder or hip. Gives back true if it had to be pulled back.
+function keepInReachInAir(limb, spot) {
+  const joinX = body.position.x;
+  const joinY = body.position.y + limbJoinHeight[limb];
+  const dx = spot.x - joinX;
+  const dy = spot.y - joinY;
+  const distance = Math.sqrt(dx * dx + dy * dy);
+  const reach = maxLimbStretch[limb];
+  if (distance > reach) {
+    spot.x = joinX + dx / distance * reach;
+    spot.y = joinY + dy / distance * reach;
+    return true;
+  }
+  return false;
+}
+
+// A limb was dropped during a jump: try to catch the hold under it.
+function catchHold() {
+  const limb = draggingLimb;
+  const marker = limbMarkers[limb];
+  const hold = findClosestHold(marker.position.x, marker.position.y);
+  stopDragging();
+  controls.enabled = true;
+
+  if (hold === null) {
+    statusText.textContent = "No hold there. Keep trying!";
+    placeAirCubes(); // the cube goes back to hanging from the body
+    return;
+  }
+
+  // Hands can slip off anything but a jug (Amy's chances).
+  const isHand = limb === "leftHand" || limb === "rightHand";
+  if (isHand && Math.random() < handSlipChance[hold.type]) {
+    marker.position.set(hold.x, hold.y, 0.35);
+    fallAndCount("Your hand slipped off the " + hold.type + "!");
+    return;
+  }
+
+  // Caught it!
+  climber[limb] = hold.id;
+  limbInAir[limb] = false;
+  marker.position.set(hold.x, hold.y, 0.35);
+  const cost = holdExtraCost[hold.type];
+  loseStamina(cost);
+  if (isFalling) {
+    return; // out of stamina
+  }
+  if (isFlying) {
+    // The first catch: the body stops falling and hangs from this limb.
+    isFlying = false;
+    firstCatchTime = Date.now();
+  }
+  let message = limbLabels[limb] + " caught " + hold.id + " (" + hold.type;
+  if (cost > 0) {
+    message = message + ", -" + cost + " stamina";
+  }
+  statusText.textContent = message + ")";
+
+  // A hand on the finish hold, or every limb holding on again: the jump is over.
+  const stillInAir = limbNames.filter(function (name) {
+    return limbInAir[name];
+  });
+  if ((isHand && hold.kind === "finish") || stillInAir.length === 0) {
+    finishJump();
+  } else {
+    placeAirCubes();
+  }
+}
+
+// The jump is over. It counts as one move.
+function finishJump() {
+  endJump();
+  resetPressedSinceMove = false;
+  moveCount = moveCount + 1;
+  practiceMoves = practiceMoves + 1;
+  if (practiceStartTime === null) {
+    practiceStartTime = Date.now();
+  }
+  updateClimber(); // the body goes to its real spot between the four holds
+  recordHighPoint();
+  updateDrainText();
+  if (handOnFinish()) {
+    finishClimb();
+  } else if (positionTooLow(climber)) {
+    fallAndCount("You couldn't hold on!");
+  } else {
+    statusText.textContent = "Dyno done! " + statusText.textContent;
+  }
+}
+
+// Forget the jump (it ended, or you fell, or the climb restarted).
+function endJump() {
+  isInJump = false;
+  isFlying = false;
+  firstCatchTime = null;
+  for (const limb of limbNames) {
+    limbInAir[limb] = false;
+  }
+  if (isFalling === false) {
+    practiceCheckbox.disabled = false;
+  }
+}
+
+// Redraw the climber: normally from its data (updateClimber), but in the
+// middle of a jump the cubes in the air hang from the body instead.
+function refreshClimber() {
+  if (isInJump) {
+    placeAirCubes();
+  } else {
+    updateClimber();
   }
 }
 
@@ -1615,7 +1903,7 @@ practiceCheckbox.addEventListener("change", function () {
 
 // Save a copy of where the four limbs are right now.
 saveCheckpointButton.addEventListener("click", function () {
-  if (isFalling || isFinished) {
+  if (isFalling || isFinished || isInJump) {
     return;
   }
   checkpoint = {
@@ -1790,6 +2078,9 @@ function animate(time) {
 
   if (isDropping) {
     updateFall(seconds);
+  }
+  if (isFlying) {
+    updateJump(seconds); // in the air after pressing Jump (step 31)
   }
 
   followClimber(seconds);

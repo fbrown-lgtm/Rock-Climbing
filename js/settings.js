@@ -15,6 +15,7 @@ const keyBindings = [
   { id: "saveCheckpoint", action: "Save checkpoint (practice mode)", key: "t" },
   { id: "menu", action: "Menu", key: "m" },
   { id: "fullscreen", action: "Fullscreen on / off", key: "f" },
+  { id: "jump", action: "Jump (dyno)", key: "j" },
   // The browser always uses Esc to give the mouse back, so it can't change.
   { id: "mouseBack", action: "Get your mouse back", key: "Escape", fixed: true }
 ];
@@ -122,6 +123,7 @@ function updateKeyLabels() {
   labelButton("save-checkpoint", "Save checkpoint", "saveCheckpoint");
   labelButton("menu-button", "Menu", "menu");
   document.getElementById("key-hints").textContent =
+    keyName(keyFor("jump")) + " = jump | " +
     keyName(keyFor("fullscreen")) + " = fullscreen | Esc = get your mouse back";
 }
 
