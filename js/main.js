@@ -1583,12 +1583,17 @@ function updateFall(seconds) {
 }
 
 // 17b. Jumping: a dyno (step 31). Press J and all four limbs let go. The body
-//      flies up, hangs at the top for a moment, then falls. Grab holds fast
+//      flies up, floats near the top for a moment, then falls. Grab holds fast
 //      with 1-4! The first limb to catch a hold stops the fall. Hands can slip
 //      off anything but a jug.
-const jumpHeight = 1.5;           // how high the body flies
-const jumpRiseTime = 0.3;         // seconds to fly up
-const jumpHangTime = 0.5;         // seconds hanging at the top before falling
+// The body flies smoothly, like a real jump: it pushes off fast, slows down,
+// floats near the top, then falls faster and faster. Gravity is weaker near
+// the top (when the body is moving slowly), which gives you time to grab.
+// With these numbers the body flies about 1.5 high, floats at the top at
+// about 0.8 s, and is back down where it started at about 1.6 s.
+const jumpLaunchSpeed = 5.2;      // how fast the body pushes off (meters per second, up)
+const topGravity = 1.5;           // the weakest gravity, when the body is almost still
+const slowSpeed = 2;              // moving slower than this, gravity gets weaker
 const jumpCost = 8;               // stamina to jump
 const jumpCatchGraceTime = 1000;  // ms after the first catch with no position check
 // The chance a hand slips off when it catches each kind of hold (1 = always).
@@ -1598,9 +1603,8 @@ let isInJump = false;  // true from pressing Jump until all four limbs hold on a
 let isFlying = false;  // true until the first limb catches a hold
 const limbInAir = { leftHand: false, rightHand: false, leftFoot: false, rightFoot: false };
 const airOffset = {};  // where each cube hangs, compared to the body, while in the air
-let jumpTime = 0;      // seconds since the jump started
 let jumpStartY = 0;    // the body's height when the jump started
-let jumpSpeed = 0;     // how fast the body is falling after the hang
+let jumpSpeed = 0;     // how fast the body moves: up is +, down is -
 let firstCatchTime = null; // when the first limb caught a hold (milliseconds)
 
 // The J key starts a jump.
@@ -1648,27 +1652,29 @@ function startJump() {
   }
   isInJump = true;
   isFlying = true;
-  jumpTime = 0;
-  jumpSpeed = 0;
+  jumpSpeed = jumpLaunchSpeed; // push off!
   firstCatchTime = null;
   practiceCheckbox.disabled = true; // no switching modes mid-jump
   statusText.textContent = "Jump! Grab a hold fast (1-4)!";
 }
 
-// Called every frame while flying: up, hang, then fall with gravity.
+// Called every frame while flying: the body moves smoothly up, floats, and falls.
 function updateJump(seconds) {
-  jumpTime = jumpTime + seconds;
-  if (jumpTime < jumpRiseTime) {
-    // Flying up: fast at first, slowing down near the top.
-    const part = jumpTime / jumpRiseTime; // 0 at the start, 1 at the top
-    body.position.y = jumpStartY + jumpHeight * (1 - (1 - part) * (1 - part));
-  } else if (jumpTime < jumpRiseTime + jumpHangTime) {
-    body.position.y = jumpStartY + jumpHeight; // hanging at the top
-  } else {
-    // Falling: gravity makes it faster and faster (like part 17).
-    jumpSpeed = jumpSpeed + gravity * seconds;
-    body.position.y = body.position.y - jumpSpeed * seconds;
-    if (body.position.y < jumpStartY) {
+  // Work in tiny steps (0.005 s each), so the jump is just as high on a slow
+  // computer (few, long frames) as on a fast one.
+  const steps = Math.ceil(seconds / 0.005);
+  const step = seconds / steps;
+  for (let i = 0; i < steps; i++) {
+    // Gravity: normal when the body moves fast, weaker as it slows down near
+    // the top, down to topGravity when it's almost still.
+    const speedPart = Math.min(Math.abs(jumpSpeed) / slowSpeed, 1); // 0 = still, 1 = fast
+    const jumpGravity = topGravity + (gravity - topGravity) * speedPart;
+
+    // Gravity slows the body going up, then speeds it up going down.
+    jumpSpeed = jumpSpeed - jumpGravity * step;
+    body.position.y = body.position.y + jumpSpeed * step;
+
+    if (jumpSpeed < 0 && body.position.y < jumpStartY) {
       // Back down where you started and nothing caught: you missed.
       fallAndCount("You missed the dyno!");
       return;
