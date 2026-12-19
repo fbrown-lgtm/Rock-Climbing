@@ -377,11 +377,55 @@ function positionTooLow(limbHolds) {
   return restScore(limbHolds) <= fallScore;
 }
 
+// The limbs in the air right now (picked up, being dragged), as a list.
+function liftedLimbs() {
+  const limbs = [];
+  if (draggingLimb !== null) {
+    limbs.push(draggingLimb);
+  }
+  if (secondLimb !== null) {
+    limbs.push(secondLimb);
+  }
+  return limbs;
+}
+
+// Holding on with a limb in the air: if the position (without that limb) is
+// at fallScore or worse for liftedFallTime, you can't hold on and fall.
+const liftedFallTime = 2000; // milliseconds (2 seconds)
+let tooLowSince = null;      // when the position got too low (null = it's fine)
+
+// Called every frame by the animation loop.
+function checkLiftedPosition() {
+  updatePositionText(); // the number changes when a limb is picked up or put down
+
+  if (draggingLimb === null || isFalling || isFinished) {
+    tooLowSince = null; // nothing in the air, so nothing to slip from
+    return;
+  }
+  if (restScore(climber, liftedLimbs()) > fallScore) {
+    if (tooLowSince !== null) {
+      statusText.textContent = "Holding on again.";
+    }
+    tooLowSince = null;
+    return;
+  }
+  // Too low. Start counting, or fall once it's been too long.
+  if (tooLowSince === null) {
+    tooLowSince = Date.now();
+    statusText.textContent = "You're slipping! Put the limb down fast.";
+  } else if (Date.now() - tooLowSince >= liftedFallTime) {
+    tooLowSince = null;
+    stopDragging();
+    updateClimber(); // the cubes go back on their holds before the fall
+    fallAndCount("You couldn't hold on!");
+  }
+}
+
 // Show the position value on the HUD, like "Position: +3".
 const positionText = document.getElementById("position-text");
 
 function updatePositionText() {
-  const score = restScore(climber);
+  const score = restScore(climber, liftedLimbs());
   let sign = "";
   if (score > 0) {
     sign = "+"; // show +3 for positive scores (negative ones already have a -)
@@ -1113,7 +1157,9 @@ const footAboveMiddleScore = -2; // a foot higher than the body's middle
 // Score a position (four limb holds, like "climber") for resting. Can be
 // below 0. Never above 10. It's also the "position value": a score of
 // fallScore or lower makes the climber fall (see positionTooLow).
-function restScore(limbHolds) {
+// liftedLimbs (optional) is a list of limbs in the air right now, like
+// ["leftHand"]. They aren't holding anything, so they don't count.
+function restScore(limbHolds, liftedLimbs = []) {
   const leftHandHold = findHold(limbHolds.leftHand);
   const rightHandHold = findHold(limbHolds.rightHand);
   const lowerHandY = Math.min(leftHandHold.y, rightHandHold.y);
@@ -1125,7 +1171,14 @@ function restScore(limbHolds) {
 
   // The hands: what kind of hold each one is on. But a hand below the
   // middle of the body only gets handBelowMiddleScore.
-  for (const hand of [leftHandHold, rightHandHold]) {
+  const hands = [];
+  if (liftedLimbs.includes("leftHand") === false) {
+    hands.push(leftHandHold);
+  }
+  if (liftedLimbs.includes("rightHand") === false) {
+    hands.push(rightHandHold);
+  }
+  for (const hand of hands) {
     if (hand.y < bodySpot.y) {
       score = score + handBelowMiddleScore;
     } else {
@@ -1133,7 +1186,13 @@ function restScore(limbHolds) {
     }
   }
 
-  const feet = [findHold(limbHolds.leftFoot), findHold(limbHolds.rightFoot)];
+  const feet = [];
+  if (liftedLimbs.includes("leftFoot") === false) {
+    feet.push(findHold(limbHolds.leftFoot));
+  }
+  if (liftedLimbs.includes("rightFoot") === false) {
+    feet.push(findHold(limbHolds.rightFoot));
+  }
   for (const foot of feet) {
     // A foot above the middle of the body only gets footAboveMiddleScore.
     if (foot.y > bodySpot.y) {
@@ -1155,7 +1214,31 @@ function restScore(limbHolds) {
     }
   }
 
+  // Limbs in the air make it harder to hang on (Amy's numbers).
+  score = score + liftedPenalty(liftedLimbs);
+
   return Math.min(score, maxRestScore);
+}
+
+// The extra penalty for limbs in the air:
+//   one limb -1, both hands -5, both feet -3, one hand and one foot -2.
+function liftedPenalty(liftedLimbs) {
+  if (liftedLimbs.length === 0) {
+    return 0;
+  }
+  if (liftedLimbs.length === 1) {
+    return -1;
+  }
+  const hands = liftedLimbs.filter(function (limb) {
+    return limb === "leftHand" || limb === "rightHand";
+  }).length;
+  if (hands === 2) {
+    return -5; // both hands
+  }
+  if (hands === 0) {
+    return -3; // both feet
+  }
+  return -2;   // one hand and one foot
 }
 
 // A name for the current position, like "h5 h6 h3 h4", so we can count rests there.
@@ -1686,6 +1769,7 @@ function animate(time) {
 
   followClimber(seconds);
   updateCostLabel(); // the move cost on a dragged cube (part 14)
+  checkLiftedPosition(); // a limb in the air: the position might be too low to hold
 
   // Redraw the limbs every frame, so the body keeps turning smoothly toward
   // its lean even when the mouse is still (see turnBodyToward in climber.js).
