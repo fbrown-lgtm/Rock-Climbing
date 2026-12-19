@@ -40,7 +40,8 @@ import {
   updateClimber,
   limbsNotOverstretched,
   cubeNotCrossedTooFar,
-  limbsNotInBody,
+  aLimbIsInBody,
+  bodyDepthFor,
   limbJoinHeight,
   maxLimbStretch,
   stretchToward
@@ -193,7 +194,9 @@ const staminaFill = document.getElementById("stamina-fill");
 function updateStaminaBar() {
   const percent = (stamina / maxStamina) * 100;
   staminaFill.style.width = percent + "%";
-  staminaText.textContent = "Stamina: " + stamina;
+  // Stamina can have a half (from the 0.5 "leaned out" drain), so round it
+  // up for the screen: 0.5 shows as 1, so it only shows 0 when you are out.
+  staminaText.textContent = "Stamina: " + Math.ceil(stamina);
 
   // Change the bar's color when stamina gets low.
   // Red is checked first, because 15 is also "100 or less".
@@ -256,6 +259,8 @@ const leanForPlusTwo = 60;     // degrees
 
 // Gives back the extra drain and the reasons for it, like
 // { extra: 2, reasons: ["stretched", "leaning"] }.
+const leanedOutDrain = 0.5; // extra drain while the body leans out from the wall
+
 function positionDrain() {
   let extra = 0;
   const reasons = [];
@@ -286,6 +291,13 @@ function positionDrain() {
   } else if (leanDegrees > leanForPlusOne) {
     extra = extra + 1;
     reasons.push("leaning");
+  }
+
+  // Leaned out (Amy): a hand or foot inside the torso box pushes the body
+  // out from the wall, which is tiring: +0.5.
+  if (aLimbIsInBody(climber)) {
+    extra = extra + leanedOutDrain;
+    reasons.push("leaned out");
   }
 
   return { extra: extra, reasons: reasons };
@@ -766,8 +778,6 @@ function dropLimb() {
     statusText.textContent = "Selected: " + limbLabels[draggingLimb];
   } else if (limbsNotOverstretched(makePretendClimber(draggingLimb, hold)) === false) {
     statusText.textContent = "That hold is just out of reach.";
-  } else if (limbsNotInBody(makePretendClimber(draggingLimb, hold)) === false) {
-    statusText.textContent = "Your body is in the way.";
   } else if (cubeNotCrossedTooFar(draggingLimb, marker.position) === false) {
     if (draggingLimb === "leftHand" || draggingLimb === "rightHand") {
       statusText.textContent = "Your hands can't cross that far.";
@@ -836,9 +846,6 @@ function moveWillWork(limb, hold) {
   const pretendClimber = makePretendClimber(limb, hold);
   if (limbsNotOverstretched(pretendClimber) === false) {
     return false; // too far
-  }
-  if (limbsNotInBody(pretendClimber) === false) {
-    return false; // a hand or foot inside the body
   }
   if (cubeNotCrossedTooFar(limb, limbMarkers[limb].position) === false) {
     return false; // the cube is crossed too far (the hold itself may be a bit past the line)
@@ -1023,7 +1030,7 @@ function rest() {
       clearInterval(restTimer);
       isResting = false;
       restButton.disabled = false;
-      statusText.textContent = "Rest done. Stamina is now " + stamina + ".";
+      statusText.textContent = "Rest done. Stamina is now " + Math.ceil(stamina) + ".";
     }
   }, restTime / steps);
 }
@@ -1274,7 +1281,7 @@ function updateGhost() {
   }
 
   const bodySpot = findBodySpot(checkpoint);
-  ghostBody.position.set(bodySpot.x, bodySpot.y, 0.5);
+  ghostBody.position.set(bodySpot.x, bodySpot.y, bodyDepthFor(aLimbIsInBody(checkpoint)));
   const ghostLean = bodyLeanFor(holdSpotsFor(checkpoint));
   sagBody(ghostBody, holdSpotsFor(checkpoint)); // the ghost sags too
   ghostBody.rotation.z = ghostLean; // the ghost leans like the climber did
@@ -1363,13 +1370,13 @@ function finishClimb() {
   const seconds = Math.round((Date.now() - climbStartTime) / 1000);
 
   finishRoute.textContent = game.route.name + " (" + game.route.grade + ")";
-  finishStats.textContent = "Time: " + seconds + " seconds | Moves: " + moveCount + " | Stamina left: " + stamina;
+  finishStats.textContent = "Time: " + seconds + " seconds | Moves: " + moveCount + " | Stamina left: " + Math.ceil(stamina);
 
   // Only normal-mode climbs count as real ascents.
   if (game.practiceMode) {
     // Show the whole practice instead of just the last try.
     const practiceSeconds = Math.round((Date.now() - practiceStartTime) / 1000);
-    finishStats.textContent = "Total practice time: " + practiceSeconds + " seconds | Total moves: " + practiceMoves + " | Stamina left: " + stamina;
+    finishStats.textContent = "Total practice time: " + practiceSeconds + " seconds | Total moves: " + practiceMoves + " | Stamina left: " + Math.ceil(stamina);
     finishNote.textContent = "Practice climb (doesn't count as an ascent)";
   } else {
     recordAscent(seconds); // save it in the account (part 20)

@@ -427,7 +427,7 @@ function findBodySpot(limbHolds) {
 // Move the body, cubes, and lines so they match the climber's data.
 function updateClimber() {
   const bodySpot = findBodySpot(climber);
-  body.position.set(bodySpot.x, bodySpot.y, 0.5);
+  body.position.set(bodySpot.x, bodySpot.y, bodyDepthFor(aLimbIsInBody(climber)));
   sagBody(body, holdSpotsFor(climber)); // hang lower if leaning a lot
 
   for (const limb of limbNames) {
@@ -441,9 +441,6 @@ function updateClimber() {
     redrawLine(limb);
   }
 }
-
-// Put the climber on its start holds.
-updateClimber();
 
 // The reach rule: a set of limb holds is OK if there's a spot for the body
 // where every limb is within its maxLimbStretch (arms 1.1, legs 1.2) of its
@@ -544,33 +541,39 @@ function insideTorsoBox(bodySpot, spot) {
   return insideSideways && insideUpDown;
 }
 
-// While dragging: if the cube is inside the torso box, push it out
-// sideways to the nearest edge. Gives back true if it had to be pushed.
-function keepOutOfTorso(bodySpot, spot) {
-  if (insideTorsoBox(bodySpot, spot) === false) {
-    return false;
-  }
-  if (spot.x < bodySpot.x) {
-    spot.x = bodySpot.x - torsoBoxHalfWidth; // closer to the left edge
-  } else {
-    spot.x = bodySpot.x + torsoBoxHalfWidth; // closer to the right edge
-  }
-  return true;
-}
+// Leaning out (Amy): a hand or foot inside the torso box doesn't block the
+// move. Instead the body moves out from the wall, so the limb fits between
+// the body and the wall. z is the distance out from the wall.
+const normalBodyDepth = 0.5;    // the body's usual distance from the wall
+const leanedOutBodyDepth = 0.65; // leaned out, making room for a limb
 
-// The body rule for a set of limb holds (checked on drop, to be safe).
-// Gives back true if no hand or foot is inside the torso box.
-function limbsNotInBody(limbHolds) {
-  const bodySpot = findBodySpot(limbHolds);
-  for (const limb of limbNames) {
-    const hold = findHold(limbHolds[limb]);
-    // 0.001 of wiggle room, so a hold right on the edge is OK.
-    const spot = { x: hold.x + 0.001 * Math.sign(hold.x - bodySpot.x), y: hold.y };
+// Is any of these spots (a list like [{ x: 1, y: 2 }, ...]) inside the
+// torso box of a body at bodySpot?
+function anySpotInBody(bodySpot, spots) {
+  for (const spot of spots) {
     if (insideTorsoBox(bodySpot, spot)) {
-      return false;
+      return true;
     }
   }
-  return true;
+  return false;
+}
+
+// For a set of limb holds: is any hand or foot inside the torso box?
+// (Used for the body's depth and for the "leaned out" drain.)
+function aLimbIsInBody(limbHolds) {
+  const spots = [];
+  for (const limb of limbNames) {
+    spots.push(findHold(limbHolds[limb]));
+  }
+  return anySpotInBody(findBodySpot(limbHolds), spots);
+}
+
+// How far out from the wall the body should be.
+function bodyDepthFor(isLeanedOut) {
+  if (isLeanedOut) {
+    return leanedOutBodyDepth;
+  }
+  return normalBodyDepth;
 }
 
 // While a limb is dragged, the body moves to where it would be if that limb
@@ -579,8 +582,8 @@ function limbsNotInBody(limbHolds) {
 // When the other limbs can't give any more, the cube stops: it can't go
 // past its own length from the body.
 // (spot is changed here, so the caller's cube spot gets pulled back too.)
-// It also can't cross its partner limb too far (keepFromCrossing),
-// or go inside the body (keepOutOfTorso).
+// It also can't cross its partner limb too far (keepFromCrossing).
+// If the cube or another limb is inside the torso box, the body leans out.
 // Gives back true if the cube had to be pulled back, false if not.
 function stretchToward(limb, spot) {
   // First, don't let the cube cross its partner too far (step 26).
@@ -625,12 +628,9 @@ function stretchToward(limb, spot) {
   if (keepFromCrossing(limb, spot)) {
     pulledBack = true;
   }
-  // And it can't go inside the body (step 27).
-  if (keepOutOfTorso(bodySpot, spot)) {
-    pulledBack = true;
-  }
-
-  body.position.set(bodySpot.x, bodySpot.y, 0.5);
+  // Is the cube or any other limb inside the torso? Then lean out from the wall.
+  const leanedOut = anySpotInBody(bodySpot, otherSpots.concat([spot]));
+  body.position.set(bodySpot.x, bodySpot.y, bodyDepthFor(leanedOut));
 
   // Hang lower if leaning a lot. Use the cube's spot for this limb.
   const spots = holdSpotsFor(climber);
@@ -640,6 +640,10 @@ function stretchToward(limb, spot) {
 }
 
 // Share these with the other files.
+// Put the climber on its start holds. (This is down here, after everything
+// it uses, like the torso box, has been made.)
+updateClimber();
+
 export {
   climber,
   limbNames,
@@ -662,7 +666,8 @@ export {
   updateClimber,
   limbsNotOverstretched,
   cubeNotCrossedTooFar,
-  limbsNotInBody,
+  aLimbIsInBody,
+  bodyDepthFor,
   limbJoinHeight,
   maxLimbStretch,
   stretchToward
