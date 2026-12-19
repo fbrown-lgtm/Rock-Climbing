@@ -46,6 +46,7 @@ import {
   maxLimbStretch,
   stretchToward,
   stretchPairToward,
+  liveBodySpot,
   areCrossPartners
 } from "./climber.js";
 
@@ -391,7 +392,8 @@ function liftedLimbs() {
 
 // Holding on with a limb in the air: if the position (without that limb) is
 // at fallScore or worse for liftedFallTime, you can't hold on and fall.
-const liftedFallTime = 2000; // milliseconds (2 seconds)
+const liftedFallTime = 1000; // milliseconds (1 second)
+const instantFallScore = -7; // below this (-8 or worse), you fall right away
 let tooLowSince = null;      // when the position got too low (null = it's fine)
 
 // Called every frame by the animation loop.
@@ -402,7 +404,18 @@ function checkLiftedPosition() {
     tooLowSince = null; // nothing in the air, so nothing to slip from
     return;
   }
-  if (restScore(climber, liftedLimbs()) > fallScore) {
+  const score = restScore(climber, liftedLimbs());
+
+  // Way too low: no waiting, you fall right away.
+  if (score < instantFallScore) {
+    tooLowSince = null;
+    stopDragging();
+    updateClimber(); // the cubes go back on their holds before the fall
+    fallAndCount("You couldn't hold on!");
+    return;
+  }
+
+  if (score > fallScore) {
     if (tooLowSince !== null) {
       statusText.textContent = "Holding on again.";
     }
@@ -1165,7 +1178,12 @@ function restScore(limbHolds, liftedLimbs = []) {
   const lowerHandY = Math.min(leftHandHold.y, rightHandHold.y);
 
   // The middle of the body: its real spot (the one the reach rule uses).
-  const bodySpot = findBodySpot(limbHolds);
+  // With limbs lifted, use where the body is right now, as it stretches
+  // toward the dragged cube (liveBodySpot, from climber.js).
+  let bodySpot = findBodySpot(limbHolds);
+  if (liftedLimbs.length > 0) {
+    bodySpot = liveBodySpot;
+  }
 
   let score = 0;
 
@@ -1221,7 +1239,7 @@ function restScore(limbHolds, liftedLimbs = []) {
 }
 
 // The extra penalty for limbs in the air:
-//   one limb -1, both hands -5, both feet -3, one hand and one foot -2.
+//   one limb -1, both hands -6, both feet -3, one hand and one foot -2.
 function liftedPenalty(liftedLimbs) {
   if (liftedLimbs.length === 0) {
     return 0;
@@ -1233,7 +1251,7 @@ function liftedPenalty(liftedLimbs) {
     return limb === "leftHand" || limb === "rightHand";
   }).length;
   if (hands === 2) {
-    return -5; // both hands
+    return -6; // both hands
   }
   if (hands === 0) {
     return -3; // both feet

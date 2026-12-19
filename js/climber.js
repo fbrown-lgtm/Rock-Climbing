@@ -424,9 +424,16 @@ function findBodySpot(limbHolds) {
   return bodySpot;
 }
 
+// Where the body's real middle is right now (the spot the reach rules use,
+// not the sagging drawing). While a limb is dragged, it follows the stretching
+// body. main.js uses it for the position value while limbs are lifted.
+const liveBodySpot = { x: 0, y: 0 };
+
 // Move the body, cubes, and lines so they match the climber's data.
 function updateClimber() {
   const bodySpot = findBodySpot(climber);
+  liveBodySpot.x = bodySpot.x;
+  liveBodySpot.y = bodySpot.y;
   body.position.set(bodySpot.x, bodySpot.y, bodyDepthFor(aLimbIsInBody(climber)));
   sagBody(body, holdSpotsFor(climber)); // hang lower if leaning a lot
 
@@ -655,6 +662,8 @@ function stretchToward(limb, spot) {
   // Is the cube or any other limb inside the torso? Then lean out from the wall.
   const leanedOut = anySpotInBody(bodySpot, otherSpots.concat([spot]));
   body.position.set(bodySpot.x, bodySpot.y, bodyDepthFor(leanedOut));
+  liveBodySpot.x = bodySpot.x;
+  liveBodySpot.y = bodySpot.y;
 
   // Hang lower if leaning a lot. Use the cube's spot for this limb.
   const spots = holdSpotsFor(climber);
@@ -722,6 +731,8 @@ function stretchPairToward(limbA, spotA, limbB, spotB) {
   // and let it hang lower if it leans a lot.
   const leanedOut = anySpotInBody(bodySpot, otherSpots.concat(cubeSpots));
   body.position.set(bodySpot.x, bodySpot.y, bodyDepthFor(leanedOut));
+  liveBodySpot.x = bodySpot.x;
+  liveBodySpot.y = bodySpot.y;
   const spots = holdSpotsFor(climber);
   spots[limbA] = { x: spotA.x, y: spotA.y };
   spots[limbB] = { x: spotB.x, y: spotB.y };
@@ -761,5 +772,6 @@ export {
   maxLimbStretch,
   stretchToward,
   stretchPairToward,
+  liveBodySpot,
   areCrossPartners
 };
