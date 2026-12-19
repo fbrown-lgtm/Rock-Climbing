@@ -1676,7 +1676,7 @@ function updateJump(seconds) {
 
     if (jumpSpeed < 0 && body.position.y < jumpStartY) {
       // Back down where you started and nothing caught: you missed.
-      fallAndCount("You missed the dyno!");
+      fallFromJump("You missed the dyno!");
       return;
     }
   }
@@ -1715,6 +1715,17 @@ function keepInReachInAir(limb, spot) {
   return false;
 }
 
+// Fall in the middle of a jump. The fall keeps the speed the body already
+// had going down, so it doesn't stop for a moment before falling.
+function fallFromJump(message) {
+  let speedDown = 0;
+  if (isFlying && jumpSpeed < 0) {
+    speedDown = -jumpSpeed; // jumpSpeed is - going down; fallSpeed is + going down
+  }
+  fallAndCount(message); // this starts the fall with fallSpeed = 0...
+  fallSpeed = speedDown; // ...so give it the jump's speed instead
+}
+
 // A limb was dropped during a jump: try to catch the hold under it.
 function catchHold() {
   const limb = draggingLimb;
@@ -1733,7 +1744,7 @@ function catchHold() {
   const isHand = limb === "leftHand" || limb === "rightHand";
   if (isHand && Math.random() < handSlipChance[hold.type]) {
     marker.position.set(hold.x, hold.y, 0.35);
-    fallAndCount("Your hand slipped off the " + hold.type + "!");
+    fallFromJump("Your hand slipped off the " + hold.type + "!");
     return;
   }
 
