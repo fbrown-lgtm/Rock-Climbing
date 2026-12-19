@@ -9,6 +9,7 @@ import { scene } from "./scene.js";
 import { game } from "./state.js";
 import { findHold } from "./holds.js";
 import { addBentCopy } from "./bend.js";
+import { laneHalfWidth } from "./wall.js";
 
 // 8. The climber's data: which hold each limb is on, by hold id.
 //    It starts as a copy of the route's start positions.
@@ -610,6 +611,24 @@ function keepBelowHead(limb, bodySpot, spot) {
   return false;
 }
 
+// Step 38: on a world strip you can't go over to the climbs next to yours.
+// A cube stops a little before the edge of your lane (x = 0 is its middle).
+// Gives back true if the cube had to be moved back.
+const laneEdgeGap = 0.1;
+
+function keepInLane(spot) {
+  const edge = laneHalfWidth - laneEdgeGap;
+  if (spot.x > edge) {
+    spot.x = edge;
+    return true;
+  }
+  if (spot.x < -edge) {
+    spot.x = -edge;
+    return true;
+  }
+  return false;
+}
+
 // While a limb is dragged, the body moves to where it would be if that limb
 // were on the cube. If the cube is far away, the body pushes off toward it,
 // so the other limbs straighten (a leg can go fully straight at 1.2).
@@ -622,6 +641,10 @@ function keepBelowHead(limb, bodySpot, spot) {
 function stretchToward(limb, spot) {
   // First, don't let the cube cross its partner too far (step 26).
   let pulledBack = keepFromCrossing(limb, spot);
+  // And not out of your lane (step 38).
+  if (keepInLane(spot)) {
+    pulledBack = true;
+  }
 
   // The other three limbs, on their holds.
   const otherSpots = [];
@@ -716,6 +739,11 @@ function stretchPairToward(limbA, spotA, limbB, spotB) {
   for (const cube of cubeSpots) {
     const spot = new THREE.Vector3(cube.x, cube.y, 0.35);
 
+    // Out of your lane (step 38)?
+    if (keepInLane(spot.clone())) {
+      return false;
+    }
+
     // Can this cube reach from its shoulder or hip?
     const dx = cube.x - bodySpot.x;
     const dy = cube.y - (bodySpot.y + limbJoinHeight[cube.limb]);
@@ -795,5 +823,6 @@ export {
   liveBodySpot,
   areCrossPartners,
   headTopHeight,
-  setClimberVisible
+  setClimberVisible,
+  keepInLane
 };

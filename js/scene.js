@@ -56,9 +56,10 @@ scene.add(lamp);
 // 5. The climbing wall is built for each route in wall.js (step 33).
 //    (1 unit = about 1 meter.)
 
-// 6. The floor: a flat 12 by 12 square, like the padded mats in a gym.
+// 6. The floor: a flat 40 by 12 mat, like the padded mats in a gym.
 //    A plane starts out standing up, so we tip it back 90 degrees to lie flat.
-const floorShape = new THREE.PlaneGeometry(12, 12);
+// (40 wide, so it reaches under every lane of a world strip, step 38.)
+const floorShape = new THREE.PlaneGeometry(40, 12);
 const floorMaterial = new THREE.MeshStandardMaterial({ color: "dimgray" });
 const floor = new THREE.Mesh(floorShape, floorMaterial);
 floor.rotation.x = -Math.PI / 2;

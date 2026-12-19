@@ -6,7 +6,7 @@
 import * as THREE from "three";
 import { scene } from "./scene.js";
 import { game } from "./state.js";
-import { wallPoint, tiltAt } from "./wall.js";
+import { wallPoint, tiltAt, lanes } from "./wall.js";
 
 // 7. The holds: one small ball for each hold in the route's list.
 //    Start holds are green, the finish hold is red and a bit bigger,
@@ -64,31 +64,59 @@ function buildHolds() {
   }
   holdMeshes.length = 0; // empty the list
 
+  // Your own route's holds, in the middle.
   for (const hold of game.route.holds) {
-    let color = game.route.holdColor;
-    let size = 0.15;
-
-    if (hold.kind === "start") {
-      color = "green";
-    } else if (hold.kind === "finish") {
-      color = "red";
-      size = 0.22;
-    } else if (hold.type === "volume") {
-      color = "gray"; // volumes are big gray shapes (step 32)
-    }
-
-    const holdShape = makeHoldShape(hold.type, size);
-    // DoubleSide colors both sides of each surface, so we can see inside the jug's bowl.
-    const holdMaterial = new THREE.MeshStandardMaterial({ color: color, side: THREE.DoubleSide });
-    const holdMesh = new THREE.Mesh(holdShape, holdMaterial);
-    // Put the hold on the (maybe angled) wall, tipped to match it (step 34).
-    holdMesh.position.copy(wallPoint(hold.x, hold.y, 0.15));
-    holdMesh.rotation.x = tiltAt(hold.y);
-    holdMesh.userData.holdId = hold.id; // remember which hold this ball is
-    holdMesh.userData.normalColor = holdMaterial.color.clone(); // its color when not highlighted
-    scene.add(holdMesh);
-    holdMeshes.push(holdMesh);
+    addHoldMesh(hold, game.route.holdColor, 0, undefined, true);
   }
+
+  // The other climbs on the world strip (step 38). These are only for looks:
+  // the game rules only know your route's holds, so you can't grab these.
+  // (If none of the lanes is yours, they're left over from an old wall.)
+  const lanesAreYours = lanes.some(function (lane) {
+    return lane.route === game.route;
+  });
+  if (lanesAreYours === false) {
+    return;
+  }
+  for (const lane of lanes) {
+    if (lane.route === game.route) {
+      continue; // that's yours, already drawn
+    }
+    for (const hold of lane.route.holds) {
+      addHoldMesh(hold, lane.route.holdColor, lane.centerX, lane.panels, false);
+    }
+  }
+}
+
+// Make one hold's shape and put it on the wall.
+// shiftX moves it over to its lane, and panelList is that lane's panels
+// (undefined = your own lane's). isYours: only your holds get an id.
+function addHoldMesh(hold, routeColor, shiftX, panelList, isYours) {
+  let color = routeColor;
+  let size = 0.15;
+
+  if (hold.kind === "start") {
+    color = "green";
+  } else if (hold.kind === "finish") {
+    color = "red";
+    size = 0.22;
+  } else if (hold.type === "volume") {
+    color = "gray"; // volumes are big gray shapes (step 32)
+  }
+
+  const holdShape = makeHoldShape(hold.type, size);
+  // DoubleSide colors both sides of each surface, so we can see inside the jug's bowl.
+  const holdMaterial = new THREE.MeshStandardMaterial({ color: color, side: THREE.DoubleSide });
+  const holdMesh = new THREE.Mesh(holdShape, holdMaterial);
+  // Put the hold on the (maybe angled) wall, tipped to match it (step 34).
+  holdMesh.position.copy(wallPoint(shiftX + hold.x, hold.y, 0.15, panelList));
+  holdMesh.rotation.x = tiltAt(hold.y, panelList);
+  if (isYours) {
+    holdMesh.userData.holdId = hold.id; // remember which hold this ball is
+  }
+  holdMesh.userData.normalColor = holdMaterial.color.clone(); // its color when not highlighted
+  scene.add(holdMesh);
+  holdMeshes.push(holdMesh);
 }
 
 // Bare wall (Amy): a limb can be put down anywhere, not just on a hold.

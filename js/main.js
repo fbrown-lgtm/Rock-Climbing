@@ -48,6 +48,7 @@ import {
   bodyDepthFor,
   limbJoinHeight,
   maxLimbStretch,
+  keepInLane,
   stretchToward,
   stretchPairToward,
   liveBodySpot,
@@ -1763,15 +1764,15 @@ function updateFall(seconds) {
 // The body flies smoothly, like a real jump: it pushes off fast, slows down,
 // floats near the top, then falls faster and faster. Gravity is weaker near
 // the top (when the body is moving slowly), which gives you time to grab.
-// With these numbers the body flies about 1.5 high, floats at the top at
-// about 0.8 s, and is back down where it started at about 1.6 s.
-const jumpLaunchSpeed = 5.2;      // how fast the body pushes off (meters per second, up)
+// With these numbers the body flies about 1.1 high, floats at the top at
+// about 0.7 s, and is back down where it started at about 1.4 s.
+const jumpLaunchSpeed = 4.4;      // how fast the body pushes off (meters per second, up). 4.4 jumps about 1.1 high
 const topGravity = 1.5;           // the weakest gravity, when the body is almost still
 const slowSpeed = 2;              // moving slower than this, gravity gets weaker
 const jumpCost = 8;               // stamina to jump
 const jumpCatchGraceTime = 1000;  // ms after the first catch with no position check
 // The chance a hand slips off when it catches each kind of hold (1 = always).
-const handSlipChance = { jug: 0, sloper: 0.65, pocket: 0.8, crimp: 0.8, pinch: 0.5, undercling: 0.8, volume: 0 };
+const handSlipChance = { jug: 0.15, sloper: 0.65, pocket: 0.8, crimp: 0.8, pinch: 0.5, undercling: 0.8, volume: 0 };
 // (volume 0: a hand always "lands" on a volume, but it counts as in the air.)
 
 let isInJump = false;  // true from pressing Jump until all four limbs hold on again
@@ -1882,12 +1883,73 @@ function keepInReachInAir(limb, spot) {
   const dy = spot.y - joinY;
   const distance = Math.sqrt(dx * dx + dy * dy);
   const reach = maxLimbStretch[limb];
+  let pulledBack = false;
   if (distance > reach) {
     spot.x = joinX + dx / distance * reach;
     spot.y = joinY + dy / distance * reach;
-    return true;
+    pulledBack = true;
   }
-  return false;
+  // And not out of your lane (step 38).
+  if (keepInLane(spot)) {
+    pulledBack = true;
+  }
+  return pulledBack;
+}
+
+// After the first catch, the body doesn't just stop in the air: it sags
+// into the holds it caught (Amy). A hand: the body hangs below it, with the
+// arm almost straight. Two hands: halfway between those spots. A foot never
+// pulls the body, but the body can't sag so far that a caught foot is out of
+// reach. The body slides there smoothly, faster when it's far away.
+const catchSagSpeed = 6;         // bigger = the body gets there faster
+const catchArmStraightness = 0.95; // the hanging arm is 95% straight
+
+function sagIntoCatch(seconds) {
+  const caughtLimbs = limbNames.filter(function (limb) {
+    return limbInAir[limb] === false;
+  });
+  const caughtHands = caughtLimbs.filter(function (limb) {
+    return limb === "leftHand" || limb === "rightHand";
+  });
+
+  // Where the body wants to hang: below the caught hands (or where it is now
+  // if only feet caught).
+  const target = { x: body.position.x, y: body.position.y };
+  if (caughtHands.length > 0) {
+    target.x = 0;
+    target.y = 0;
+    for (const hand of caughtHands) {
+      const hold = findHold(climber[hand]);
+      const armLength = catchArmStraightness * maxLimbStretch[hand];
+      target.x = target.x + hold.x;
+      target.y = target.y + hold.y - armLength - limbJoinHeight[hand];
+    }
+    target.x = target.x / caughtHands.length;
+    target.y = target.y / caughtHands.length;
+  }
+
+  // Every caught limb must still reach its hold from that spot.
+  // (Pull the spot back toward a hold that is too far, a few times over.)
+  for (let round = 0; round < 10; round++) {
+    for (const limb of caughtLimbs) {
+      const hold = findHold(climber[limb]);
+      const joinY = target.y + limbJoinHeight[limb];
+      const dx = target.x - hold.x;
+      const dy = joinY - hold.y;
+      const distance = Math.sqrt(dx * dx + dy * dy);
+      const reach = maxLimbStretch[limb];
+      if (distance > reach) {
+        target.x = hold.x + dx / distance * reach;
+        target.y = hold.y + dy / distance * reach - limbJoinHeight[limb];
+      }
+    }
+  }
+
+  // Slide part of the way there this frame (smooth, like a swing settling).
+  const amount = 1 - Math.exp(-catchSagSpeed * seconds);
+  body.position.x = body.position.x + (target.x - body.position.x) * amount;
+  body.position.y = body.position.y + (target.y - body.position.y) * amount;
+  placeAirCubes(); // the limbs still in the air hang from the moving body
 }
 
 // Fall in the middle of a jump. The fall keeps the speed the body already
@@ -2300,6 +2362,8 @@ function animate(time) {
   }
   if (isFlying) {
     updateJump(seconds); // in the air after pressing Jump (step 31)
+  } else if (isInJump) {
+    sagIntoCatch(seconds); // caught a hold: the body swings down into it
   }
 
   followClimber(seconds);

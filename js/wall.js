@@ -12,18 +12,38 @@
 // and z means how far out from the wall it is (holds 0.15, cubes 0.35,
 // body 0.5). wallPoint() turns a flat spot into the real 3D spot on the
 // bent wall, so things can be drawn there.
+//
+// Worlds (step 38): a world is one long strip of wall, with every climb of
+// that world in its own lane, side by side. The climb you're on is always in
+// the middle (x = 0), and the others are to its left and right. Each lane has
+// its own panels, so a bent climb can sit next to a straight one.
+// The game rules only ever see YOUR lane; the others are just for looks.
 
 import * as THREE from "three";
 import { scene } from "./scene.js";
-import { game } from "./state.js";
+import { game, allRoutes } from "./state.js";
+import { worlds } from "./worlds.js";
 
-const wallWidth = 6;        // left to right (x from -3 to 3)
+const wallWidth = 6;        // left to right (x from -3 to 3) for a climb on its own
+const laneWidth = 3;        // each climb's lane in a world strip
+const dividerWidth = 0.06;  // the dark strip between two lanes
 const wallThickness = 0.3;
 const frontDepth = wallThickness / 2; // on the flat wall, the front face is at z = 0.15
 const plainWall = [{ height: 10, angle: 0 }];
 
 const wallMaterial = new THREE.MeshStandardMaterial({ color: "tan" });
-const panelMeshes = []; // every panel in the scene, so we can remove them later
+const dividerMaterial = new THREE.MeshStandardMaterial({ color: "#3a2a1a" });
+const panelMeshes = []; // every panel, divider and sign in the scene, so we can remove them later
+
+// Your lane: how far the climber may go to each side of x = 0.
+// Changed by buildWall (half of laneWidth, or of wallWidth for a lone climb).
+let laneHalfWidth = wallWidth / 2;
+
+// Every lane of the strip, from left to right, like
+//   { route, centerX, panels }
+// centerX is the middle of the lane (yours is 0), and panels is that
+// lane's own panel layout (from layOutPanels).
+let lanes = [];
 
 // Where each panel is, worked out by layOutPanels. Each one is like
 //   { startY, height, tilt, frontY, frontZ }
@@ -35,44 +55,55 @@ let panels = [];
 
 // Work out where each panel goes. Each panel starts where the one below ends.
 function layOutPanels(panelList) {
-  panels = [];
+  const laidOut = [];
   let startY = 0;      // flat: distance up the surface
   let frontY = 0;      // real height of this panel's bottom front edge
   let frontZ = frontDepth;
   for (const panel of panelList) {
     const tilt = panel.angle * Math.PI / 180; // degrees to radians
-    panels.push({ startY: startY, height: panel.height, tilt: tilt, frontY: frontY, frontZ: frontZ });
+    laidOut.push({ startY: startY, height: panel.height, tilt: tilt, frontY: frontY, frontZ: frontZ });
     // Tipping the panel by "tilt" moves its top up by height * cos(tilt)
     // and out toward the climber by height * sin(tilt).
     startY = startY + panel.height;
     frontY = frontY + panel.height * Math.cos(tilt);
     frontZ = frontZ + panel.height * Math.sin(tilt);
   }
+  return laidOut;
 }
-layOutPanels(plainWall); // so wallPoint works before the first buildWall
+panels = layOutPanels(plainWall); // so wallPoint works before the first buildWall
+
+// A route's panels from the bottom up (a plain wall if it doesn't say).
+function panelsOf(route) {
+  if (route.wallPanels !== undefined) {
+    return layOutPanels(route.wallPanels);
+  }
+  return layOutPanels(plainWall);
+}
 
 // Which panel is this flat height on? Below the floor counts as the first
 // panel, and above the top counts as the last one.
-function panelAt(y) {
-  for (const panel of panels) {
+// (panelList is optional: leave it out to use your own lane's panels.)
+function panelAt(y, panelList = panels) {
+  for (const panel of panelList) {
     if (y < panel.startY + panel.height) {
       return panel;
     }
   }
-  return panels[panels.length - 1];
+  return panelList[panelList.length - 1];
 }
 
 // How much the wall is tipped (in radians) at this flat height.
-function tiltAt(y) {
-  return panelAt(y).tilt;
+function tiltAt(y, panelList = panels) {
+  return panelAt(y, panelList).tilt;
 }
 
 // Turn a flat spot (x, y up the surface, z out from the wall) into the real
 // 3D spot on the bent wall. x never changes. Going up the panel moves along
 // its slope (cos, sin), and going out moves along the panel's "out" direction,
 // which is the slope turned a quarter turn (-sin, cos).
-function wallPoint(x, y, z) {
-  const panel = panelAt(y);
+// (panelList is optional, like in panelAt.)
+function wallPoint(x, y, z, panelList = panels) {
+  const panel = panelAt(y, panelList);
   const along = y - panel.startY;  // how far up this panel
   const out = z - frontDepth;      // how far out from its front face
   const cos = Math.cos(panel.tilt);
@@ -122,31 +153,114 @@ function flatSpotFromRay(ray, z, target) {
   return target;
 }
 
-// Take away the old route's panels and build new ones for game.route.
+// Which routes go on the strip with this one? All the routes of its world,
+// in the world's order. A route that's in no world (the route maker's, or
+// one you made) stands on its own.
+function stripRoutesFor(route) {
+  for (const world of worlds) {
+    if (world.routeIds.includes(route.id)) {
+      const stripRoutes = [];
+      for (const routeId of world.routeIds) {
+        const found = allRoutes.find(function (oneRoute) {
+          return oneRoute.id === routeId;
+        });
+        if (found !== undefined) {
+          stripRoutes.push(found);
+        }
+      }
+      return stripRoutes;
+    }
+  }
+  return [route];
+}
+
+// Take away the old wall and build a new one for game.route: its whole
+// world strip, with game.route's lane in the middle.
 function buildWall() {
-  for (const oldPanel of panelMeshes) {
-    scene.remove(oldPanel);
-    oldPanel.geometry.dispose();
+  for (const oldPart of panelMeshes) {
+    scene.remove(oldPart);
+    oldPart.geometry.dispose();
+    if (oldPart.userData.isSign) {
+      oldPart.material.map.dispose(); // the sign's picture
+      oldPart.material.dispose();
+    }
   }
   panelMeshes.length = 0; // empty the list
 
-  if (game.route.wallPanels !== undefined) {
-    layOutPanels(game.route.wallPanels);
-  } else {
-    layOutPanels(plainWall);
+  const stripRoutes = stripRoutesFor(game.route);
+  const isStrip = stripRoutes.length > 1;
+  let width = wallWidth;
+  if (isStrip) {
+    width = laneWidth;
   }
+  laneHalfWidth = width / 2;
 
-  for (const panel of panels) {
-    const shape = new THREE.BoxGeometry(wallWidth, panel.height, wallThickness);
-    const mesh = new THREE.Mesh(shape, wallMaterial);
-    // The middle of the box: halfway up the panel, and half the thickness
-    // back from the front face (on the flat wall, that's z = 0).
-    mesh.position.copy(wallPoint(0, panel.startY + panel.height / 2, 0));
-    // Turning around the x axis (the left-right line) tips the top toward +z.
-    mesh.rotation.x = panel.tilt;
-    scene.add(mesh);
-    panelMeshes.push(mesh);
+  // Work out each lane: your lane at 0, the others laneWidth apart.
+  const yourPlace = stripRoutes.indexOf(game.route);
+  lanes = [];
+  for (let i = 0; i < stripRoutes.length; i = i + 1) {
+    lanes.push({
+      route: stripRoutes[i],
+      centerX: (i - yourPlace) * width,
+      panels: panelsOf(stripRoutes[i])
+    });
+  }
+  panels = panelsOf(game.route); // the rules use your lane's panels
+
+  for (let i = 0; i < lanes.length; i = i + 1) {
+    const lane = lanes[i];
+    for (const panel of lane.panels) {
+      const middleY = panel.startY + panel.height / 2;
+      const shape = new THREE.BoxGeometry(width, panel.height, wallThickness);
+      const mesh = new THREE.Mesh(shape, wallMaterial);
+      // The middle of the box: halfway up the panel, and half the thickness
+      // back from the front face (on the flat wall, that's z = 0).
+      mesh.position.copy(wallPoint(lane.centerX, middleY, 0, lane.panels));
+      // Turning around the x axis (the left-right line) tips the top toward +z.
+      mesh.rotation.x = panel.tilt;
+      scene.add(mesh);
+      panelMeshes.push(mesh);
+
+      // A dark divider strip on the lane's right edge (not after the last lane).
+      if (i < lanes.length - 1) {
+        const dividerShape = new THREE.BoxGeometry(dividerWidth, panel.height, wallThickness + 0.04);
+        const divider = new THREE.Mesh(dividerShape, dividerMaterial);
+        divider.position.copy(wallPoint(lane.centerX + width / 2, middleY, 0, lane.panels));
+        divider.rotation.x = panel.tilt;
+        scene.add(divider);
+        panelMeshes.push(divider);
+      }
+    }
+    if (isStrip) {
+      addSign(lane);
+    }
   }
 }
 
-export { buildWall, wallPoint, tiltAt, flatSpotFromRay };
+// A sign on the floor in front of a lane, with the route's name and grade.
+// The words are drawn on a hidden canvas, which becomes the sign's picture.
+function addSign(lane) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 128;
+  const pen = canvas.getContext("2d");
+  pen.fillStyle = "#f2f2f2";
+  pen.fillRect(0, 0, canvas.width, canvas.height);
+  pen.fillStyle = "#222222";
+  pen.font = "bold 44px sans-serif";
+  pen.textAlign = "center";
+  pen.textBaseline = "middle";
+  pen.fillText(lane.route.name + " (" + lane.route.grade + ")", canvas.width / 2, canvas.height / 2);
+
+  const picture = new THREE.CanvasTexture(canvas);
+  const material = new THREE.MeshBasicMaterial({ map: picture });
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.6), material);
+  // Lying flat on the floor, just in front of the wall.
+  sign.rotation.x = -Math.PI / 2;
+  sign.position.set(lane.centerX, 0.01, 1.2);
+  sign.userData.isSign = true;
+  scene.add(sign);
+  panelMeshes.push(sign);
+}
+
+export { buildWall, wallPoint, tiltAt, flatSpotFromRay, lanes, laneHalfWidth };
