@@ -8,38 +8,50 @@
 <body>
   <!-- The 3D game fills the whole window. Everything else floats on top of it. -->
   <div id="game-area">
-    <!-- The menu: the first screen. JavaScript fills route-list with one card per route. -->
+    <!-- The menu: the first screen. It shows the worlds, then the routes of the world you pick. -->
     <div id="menu-screen">
       <h1>Summit Sequence</h1>
-      <p>Choose a route to climb.</p>
       <button id="account-button">Account</button>
       <button id="settings-button">Settings</button>
       <button id="maker-button">Route maker</button>
 
-      <!-- Filters: type part of a name, or pick a grade. -->
-      <div id="filters">
-        <input type="text" id="route-search" placeholder="Search routes...">
-        <!-- data-grade is our own label on each button, so the code knows which grade it means. -->
-        <button class="grade-button selected" data-grade="all">All</button>
-        <button class="grade-button" data-grade="5.6">5.6</button>
-        <button class="grade-button" data-grade="5.7">5.7</button>
-        <button class="grade-button" data-grade="5.9">5.9</button>
-        <button class="grade-button" data-grade="5.12">5.12</button>
-        <label class="filter-check"><input type="checkbox" id="filter-liked"> Liked</label>
-        <label class="filter-check"><input type="checkbox" id="filter-completed"> Completed</label>
-      </div>
-
       <!-- Messages about the saved account (empty most of the time). -->
       <p id="menu-message"></p>
 
-      <h2 class="menu-section">Routes</h2>
-      <div id="route-list"></div>
-      <p id="no-routes">No routes match.</p>
+      <!-- The world-select screen (step 37). JavaScript fills world-list
+           with one card per world, plus a card for My climbs. -->
+      <div id="world-select">
+        <p>Choose a world.</p>
+        <div id="world-list"></div>
+      </div>
 
-      <!-- The routes you saved from the route maker. -->
-      <h2 class="menu-section">My climbs</h2>
-      <div id="my-route-list"></div>
-      <p id="no-my-routes"></p>
+      <!-- The routes of the world you picked. Starts hidden. -->
+      <div id="route-browser">
+        <button id="back-to-worlds">Back to worlds</button>
+        <h2 id="world-title"></h2>
+
+        <!-- Filters: type part of a name, or pick a grade. -->
+        <div id="filters">
+          <input type="text" id="route-search" placeholder="Search routes...">
+          <!-- data-grade is our own label on each button, so the code knows which grade it means. -->
+          <button class="grade-button selected" data-grade="all">All</button>
+          <button class="grade-button" data-grade="5.6">5.6</button>
+          <button class="grade-button" data-grade="5.7">5.7</button>
+          <button class="grade-button" data-grade="5.8">5.8</button>
+          <button class="grade-button" data-grade="5.9">5.9</button>
+          <button class="grade-button" data-grade="5.12">5.12</button>
+          <label class="filter-check"><input type="checkbox" id="filter-liked"> Liked</label>
+          <label class="filter-check"><input type="checkbox" id="filter-completed"> Completed</label>
+        </div>
+
+        <!-- A world's routes go here... -->
+        <div id="route-list"></div>
+        <p id="no-routes">No routes match.</p>
+
+        <!-- ...and the routes you saved from the route maker go here. -->
+        <div id="my-route-list"></div>
+        <p id="no-my-routes"></p>
+      </div>
     </div>
 
     <!-- The Account screen: your saved statistics. JavaScript fills account-stats. -->

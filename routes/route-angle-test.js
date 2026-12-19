@@ -1,12 +1,12 @@
-// Route data for "Angle Test" (step 33): a test route to show the new
-// angled wall. Bottom to top: a straight panel, a slab, then an overhang.
+// Route data for "Bend in the Wall", graded 5.8 (first called "Angle Test",
+// step 33): the first route on the angled wall. Bottom to top: a straight panel, a slab, then an overhang.
 // The holds are the Warm-Up Wall's jugs. Their y is how far up the wall's
 // SURFACE they are, so they sit on whichever panel that is (step 34).
 
 export const angleTest = {
   id: "angle-test",
-  name: "Angle Test",
-  grade: "test",
+  name: "Bend in the Wall",
+  grade: "5.8",
   holdColor: "teal",
 
   // The wall's panels, from the bottom up (see js/wall.js).

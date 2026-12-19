@@ -279,12 +279,47 @@ body {
   display: none;
 }
 
-/* The "Routes" and "My climbs" headings on the menu. */
-.menu-section {
-  margin-top: 24px;
-  margin-bottom: 8px;
-  border-bottom: 2px solid #555;
-  padding-bottom: 4px;
+/* Step 37: the world cards on the world-select screen. */
+#world-list {
+  margin-top: 16px;
+}
+
+.world-card {
+  display: inline-block;
+  vertical-align: top;
+  width: 220px;
+  margin: 12px;
+  padding: 20px;
+  background-color: #f2f2f2;
+  color: #222222;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.world-card:hover {
+  background-color: #ffffff;
+}
+
+/* A world you can't play yet: grayed out, and the mouse can't pick it. */
+.world-card.locked {
+  background-color: #888888;
+  color: #444444;
+  cursor: default;
+}
+
+.world-card h3 {
+  font-size: 26px;
+  margin: 0 0 8px 0;
+}
+
+/* The route list of one world starts hidden. */
+#route-browser {
+  display: none;
+}
+
+#world-title {
+  font-size: 30px;
+  margin: 12px 0 0 0;
 }
 
 /* One card per route. inline-block lets several cards sit side by side. */

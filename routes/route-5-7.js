@@ -1,4 +1,4 @@
-// Route data for "Hold Sampler", graded 5.7 (step 32).
+// Route data for "Mixed Bag" (first called "Hold Sampler"), graded 5.7 (step 32).
 // A short route to try the three new holds:
 //   pinch      - a tall thin block you squeeze from both sides
 //   undercling - a ledge you grab from underneath; best when your hand
@@ -9,7 +9,7 @@
 
 export const holdSampler = {
   id: "hold-sampler",
-  name: "Hold Sampler",
+  name: "Mixed Bag",
   grade: "5.7",
   holdColor: "purple",
 
