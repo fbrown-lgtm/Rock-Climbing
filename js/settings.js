@@ -281,18 +281,84 @@ if (savedSensitivity > 0) {
   mouseSensitivity = savedSensitivity;
 }
 sensitivitySlider.value = mouseSensitivity;
-sensitivityValue.textContent = mouseSensitivity;
+sensitivityValue.textContent = mouseSensitivity.toFixed(1); // always like "1.0", so the width never changes
 
 // Moving the slider: use the new number right away, and save it.
 sensitivitySlider.addEventListener("input", function () {
   mouseSensitivity = parseFloat(sensitivitySlider.value);
-  sensitivityValue.textContent = mouseSensitivity;
+  sensitivityValue.textContent = mouseSensitivity.toFixed(1); // always like "1.0", so the width never changes
   localStorage.setItem(sensitivitySaveKey, mouseSensitivity);
 });
 // Let go of the slider: give the keyboard back to the game (so arrow keys
 // don't keep moving the slider).
 sensitivitySlider.addEventListener("change", function () {
   sensitivitySlider.blur();
+});
+
+// The test box under the slider: click it and the mouse becomes a dot in the
+// box (Pointer Lock, like the game's own dot), moved with the same
+// sensitivity. Touch the red target and it jumps somewhere else.
+const testBox = document.getElementById("sensitivity-test");
+const testDot = document.getElementById("test-dot");
+const testTarget = document.getElementById("test-target");
+const testText = document.getElementById("sensitivity-test-text");
+const targetSize = 24; // the target's width and height (style.css)
+let testDotX = 0;
+let testDotY = 0;
+let targetsHit = 0;
+
+// Put an element's middle at (x, y) inside the box.
+function placeInTestBox(element, x, y) {
+  element.style.left = (x - element.offsetWidth / 2) + "px";
+  element.style.top = (y - element.offsetHeight / 2) + "px";
+}
+
+// The target jumps to a random spot in the box (not too close to the edges).
+function moveTestTarget() {
+  const x = targetSize + Math.random() * (testBox.clientWidth - 2 * targetSize);
+  const y = targetSize + Math.random() * (testBox.clientHeight - 2 * targetSize);
+  testTarget.dataset.x = x;
+  testTarget.dataset.y = y;
+  placeInTestBox(testTarget, x, y);
+}
+
+testBox.addEventListener("click", function () {
+  if (document.pointerLockElement === testBox) {
+    return; // already trying it
+  }
+  testDotX = testBox.clientWidth / 2;
+  testDotY = testBox.clientHeight / 2;
+  testDot.style.display = "block";
+  placeInTestBox(testDot, testDotX, testDotY);
+  moveTestTarget();
+  testBox.requestPointerLock();
+});
+
+// Esc (or anything else) turns the lock off: hide the dot again.
+document.addEventListener("pointerlockchange", function () {
+  if (document.pointerLockElement !== testBox) {
+    testDot.style.display = "none";
+  }
+});
+
+testBox.addEventListener("mousemove", function (event) {
+  if (document.pointerLockElement !== testBox) {
+    return;
+  }
+  // Same as the game: how far the mouse moved, times the sensitivity,
+  // kept inside the box.
+  testDotX = Math.min(Math.max(testDotX + event.movementX * mouseSensitivity, 0), testBox.clientWidth);
+  testDotY = Math.min(Math.max(testDotY + event.movementY * mouseSensitivity, 0), testBox.clientHeight);
+  placeInTestBox(testDot, testDotX, testDotY);
+
+  // On the target? Count it and move the target.
+  const dx = testDotX - parseFloat(testTarget.dataset.x);
+  const dy = testDotY - parseFloat(testTarget.dataset.y);
+  if (Math.sqrt(dx * dx + dy * dy) < targetSize / 2) {
+    targetsHit = targetsHit + 1;
+    testText.textContent = "Targets hit: " + targetsHit + ". Esc stops.";
+    moveTestTarget();
+  }
 });
 
 // Share these with the other files.

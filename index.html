@@ -89,8 +89,14 @@
       <!-- How far the dot (and the camera) moves when you move the mouse. -->
       <label id="sensitivity-label">Mouse sensitivity
         <input type="range" id="sensitivity-slider" min="0.2" max="3" step="0.1" value="1">
-        <span id="sensitivity-value">1</span>
+        <span id="sensitivity-value">1.0</span>
       </label>
+      <!-- Try the sensitivity: click the box, then move the dot onto the target. -->
+      <div id="sensitivity-test">
+        <div id="test-dot"></div>
+        <div id="test-target"></div>
+      </div>
+      <p id="sensitivity-test-text">Click the box to try it. Move the dot onto the red target. Esc stops.</p>
       <ul id="mouse-list">
         <li>Click the game to turn on the dot (Esc gives your mouse back).</li>
         <li>Click to drop a limb you picked up with a key.</li>

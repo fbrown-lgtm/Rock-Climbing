@@ -682,8 +682,53 @@ body {
   margin: 8px 0 12px 0;
 }
 
+/* The number beside the slider always takes the same room, so the slider
+   doesn't slide sideways when the number changes from "1" to "1.5". */
+#sensitivity-value {
+  display: inline-block;
+  width: 2.5em;
+  text-align: left;
+}
+
 #sensitivity-slider {
   vertical-align: middle;
   width: 200px;
   margin: 0 8px;
+}
+
+/* The box for trying the sensitivity, with its dot and red target. */
+#sensitivity-test {
+  position: relative; /* so the dot and target sit inside it */
+  width: 420px;
+  height: 200px;
+  margin: 0 auto;
+  background-color: #3a3a3a;
+  border: 2px solid #777777;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+#test-dot {
+  display: none;
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background-color: white;
+  z-index: 1;
+}
+
+#test-target {
+  position: absolute;
+  left: 198px; /* in the middle until the first try */
+  top: 88px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background-color: #cc3333;
+}
+
+#sensitivity-test-text {
+  font-size: 15px;
+  color: #cccccc;
 }
