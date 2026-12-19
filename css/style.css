@@ -130,20 +130,74 @@ body {
   font-size: 36px;
 }
 
-/* The menu: covers the whole game, on top of everything. It starts shown. */
+/* The menu: covers the whole game, on top of everything. It starts shown.
+   It's see-through, so the world's wall shows behind the panel and the bar.
+   (It still covers the game, so clicks in the menu never reach the climb.) */
 #menu-screen {
   position: absolute;
   top: 0;
   left: 0;
   width: 100%;
   height: 100%;
-  padding-top: 60px;
-  box-sizing: border-box;
-  background-color: rgba(20, 20, 20, 0.9);
   color: white;
   font-size: 18px;
   z-index: 7;
-  overflow-y: auto; /* in a small window, the menu can scroll up and down */
+}
+
+/* The panel on the left side of the menu. It scrolls if it gets too long. */
+#menu-panel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 60px; /* stop above the bottom bar */
+  width: 380px;
+  padding: 16px;
+  box-sizing: border-box;
+  background-color: rgba(20, 20, 20, 0.88);
+  overflow-y: auto;
+}
+
+/* The bar of buttons across the bottom of the screen. */
+#menu-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background-color: rgba(20, 20, 20, 0.88);
+}
+
+/* The world switcher: an arrow, the world's name, an arrow. */
+#world-switcher {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
+#world-switcher button {
+  font-size: 22px;
+  padding: 4px 14px;
+  cursor: pointer;
+}
+
+#world-name {
+  font-size: 28px;
+  font-weight: bold;
+}
+
+#world-info {
+  margin: 8px 0;
+  color: #dddddd;
+}
+
+/* A locked world's name is gray. */
+#world-name.locked {
+  color: #999999;
 }
 
 /* The Account and Settings screens look like the menu, but start hidden and sit above it. */
@@ -246,20 +300,26 @@ body {
 }
 
 #menu-screen h1 {
-  font-size: 48px;
-  margin-bottom: 8px;
+  font-size: 34px;
+  margin: 4px 0 8px 0;
 }
 
 /* The search box and grade buttons */
 #filters {
-  margin: 16px 0;
+  margin: 12px 0;
+}
+
+/* In the narrow panel the grade buttons wrap onto more lines. */
+#filters .grade-button {
+  margin: 2px 0;
 }
 
 #route-search {
   padding: 8px;
   font-size: 16px;
-  width: 220px;
-  margin-right: 12px;
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 8px;
 }
 
 .grade-button {
@@ -279,50 +339,8 @@ body {
   display: none;
 }
 
-/* Step 37: the world cards on the world-select screen. */
-#world-list {
-  margin-top: 16px;
-}
-
-.world-card {
-  display: inline-block;
-  vertical-align: top;
-  width: 220px;
-  margin: 12px;
-  padding: 20px;
-  background-color: #f2f2f2;
-  color: #222222;
-  border-radius: 10px;
-  cursor: pointer;
-}
-
-.world-card:hover {
-  background-color: #ffffff;
-}
-
-/* A world you can't play yet: grayed out, and the mouse can't pick it. */
-.world-card.locked {
-  background-color: #888888;
-  color: #444444;
-  cursor: default;
-}
-
-.world-card h3 {
-  font-size: 26px;
-  margin: 0 0 8px 0;
-}
-
-/* The route list of one world starts hidden. */
-#route-browser {
-  display: none;
-}
-
-#world-title {
-  font-size: 30px;
-  margin: 12px 0 0 0;
-}
-
 /* One card per route. inline-block lets several cards sit side by side. */
+/* (In the menu panel there's only room for one card on each line.) */
 .route-card {
   position: relative; /* so the X button can sit in its corner */
   display: inline-block;
@@ -623,4 +641,26 @@ body {
   border: none;
   border-radius: 4px;
   cursor: pointer;
+}
+
+/* Route cards in the menu panel: one on each line, the whole panel wide. */
+#menu-panel .route-card {
+  display: block;
+  width: auto;
+  margin: 10px 0;
+  padding: 12px;
+}
+
+#menu-panel .route-card h3 {
+  margin: 0 0 4px 0;
+}
+
+#menu-panel .route-card p {
+  margin: 4px 0;
+}
+
+/* While the menu shows, the climbing HUD hides (the climb hasn't started). */
+#game-area.in-menu .hud-box,
+#game-area.in-menu #hud-bottom {
+  display: none;
 }

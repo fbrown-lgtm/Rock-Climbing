@@ -4,19 +4,19 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
 // Load the 3D world: scene, camera, renderer, lights, wall, and floor (scene.js).
-import { scene, camera, renderer } from "./scene.js";
+import { gameArea, scene, camera, renderer } from "./scene.js";
 
 // Load the shared values (game.route) and the list of every route (state.js).
 import { game, allRoutes } from "./state.js";
 // Load the holds: building them, finding one by id, and their extra costs (holds.js).
 import { buildHolds, findHold, holdExtraCost, wallSpotFor } from "./holds.js";
-import { buildWall, wallPoint, flatSpotFromRay, tiltAt } from "./wall.js";
+import { buildWall, wallPoint, flatSpotFromRay, tiltAt, lanes } from "./wall.js";
 import { addBentCopy, bendEverything } from "./bend.js";
 import { setUpMaker } from "./maker.js";
 // Load the account: saving, recording climbs, and the Account screen (account.js).
 import { account, recordAscent, recordHighPoint, recordFall, addClimbSecond } from "./account.js";
 // Load the menu's helpers (menu.js).
-import { isTyping, gameKeysAreOff, showRouteCards, whenStartClimbPressed } from "./menu.js";
+import { isTyping, gameKeysAreOff, showMenuScreen, whenStartClimbPressed, whenWorldShown } from "./menu.js";
 // Load the keys (settings.js): pressedKeyIs checks if a keydown was the key
 // for an action, since the player can change keys on the Settings screen.
 import { pressedKeyIs, isChoosingKey } from "./settings.js";
@@ -49,6 +49,7 @@ import {
   limbJoinHeight,
   maxLimbStretch,
   keepInLane,
+  setClimberVisible,
   stretchToward,
   stretchPairToward,
   liveBodySpot,
@@ -2247,6 +2248,9 @@ function followClimber(seconds) {
   if (game.isInMaker) {
     return; // no climber in the route maker: the camera stays where you put it
   }
+  if (game.isInMenu) {
+    return; // the menu shows the whole world strip (see showWorldBehindMenu)
+  }
   if (draggingLimb !== null) {
     return; // hold the camera still while a limb is dragged (the body is stretching)
   }
@@ -2297,6 +2301,8 @@ function startClimb(chosenRoute) {
   placeCameraInFront();
   menuScreen.style.display = "none";
   game.isInMenu = false;
+  setClimberVisible(true);              // the menu hid the climber
+  gameArea.classList.remove("in-menu"); // and the climbing HUD (style.css)
   // "Back to maker" only shows while trying a route from the route maker (step 36).
   if (chosenRoute.isMakerTest) {
     makerReturnButton.style.display = "inline-block";
@@ -2310,9 +2316,47 @@ function startClimb(chosenRoute) {
 function showMenu() {
   document.exitPointerLock(); // the menu uses the real mouse
   resetClimb();
-  showRouteCards(); // redraw the cards, so they show your newest results
   menuScreen.style.display = "block";
   game.isInMenu = true;
+  showMenuScreen(); // redraw the panel (your newest results) and the world behind it
+}
+
+// Behind the menu: the whole strip of the world the switcher is on, with no
+// climber and no HUD, seen from far enough back to fit every lane.
+const menuPanelWidth = 380; // the left panel (#menu-panel in style.css)
+
+function showWorldBehindMenu(route) {
+  game.route = route;
+  buildWall();
+  buildHolds();
+  resetClimb(); // the climber's holds must be this route's
+  setClimberVisible(false);
+  gameArea.classList.add("in-menu");
+
+  // Far enough back to see the whole strip (each lane is 3 wide) and the
+  // whole wall (10 high), in the part of the screen the panel doesn't cover.
+  const stripWidth = Math.max(lanes.length * 3, 6);
+  const canvasWidth = renderer.domElement.clientWidth;
+  const openPart = 1 - menuPanelWidth / canvasWidth; // how much of the screen you can see
+  const halfView = Math.tan(camera.fov * Math.PI / 360); // half the view, per unit away
+  const backForWidth = (stripWidth / 2 + 1) / (halfView * camera.aspect * openPart);
+  const backForHeight = 6.5 / halfView;
+  const distance = Math.min(Math.max(backForWidth, backForHeight), controls.maxDistance);
+
+  // The panel covers the left part of the screen, so slide the camera left:
+  // the strip then sits in the middle of the part you can see.
+  const viewWidth = 2 * distance * halfView * camera.aspect; // world units across the screen
+  const slide = (menuPanelWidth / 2) / canvasWidth * viewWidth;
+
+  // The strip's middle (with an even number of climbs, it's between two lanes).
+  let stripMiddle = 0;
+  if (lanes.length > 0) {
+    stripMiddle = (lanes[0].centerX + lanes[lanes.length - 1].centerX) / 2;
+  }
+
+  controls.target.set(stripMiddle - slide, 4.5, 0);
+  camera.position.set(stripMiddle - slide, 5.5, distance);
+  controls.update();
 }
 
 menuButton.addEventListener("click", showMenu);
@@ -2337,7 +2381,8 @@ whenStartClimbPressed(startClimb); // the Start Climb buttons run startClimb
 // The route maker (step 36) needs these too: its Try it button starts a
 // climb, its Back button shows the menu, and it points the camera.
 setUpMaker({ startClimb: startClimb, showMenu: showMenu, resetClimb: resetClimb, controls: controls });
-showRouteCards();
+whenWorldShown(showWorldBehindMenu); // the menu's switcher shows a world behind it
+showMenuScreen();
 
 // 21. The animation loop: redraw the scene again and again (about 60 times a second),
 //     so the picture updates whenever something moves.

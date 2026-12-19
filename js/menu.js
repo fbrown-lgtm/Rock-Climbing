@@ -1,5 +1,5 @@
-// menu.js: the menu screen. It shows the worlds (step 37), then a card for
-// each route of the world you pick (with Like and
+// menu.js: the menu screen: a panel on the left with a world switcher
+// (step 37), then a card for each route of the world it's on (with Like and
 // Start Climb buttons), and handles the search box, grade buttons, and the
 // Liked / Completed filters. It also has the "Yes, erase everything" button
 // of the Reset account pop-up, because that redraws the cards.
@@ -18,16 +18,14 @@ const gradeButtons = document.querySelectorAll(".grade-button");
 const noRoutesText = document.getElementById("no-routes");
 const myRouteList = document.getElementById("my-route-list");
 const noMyRoutesText = document.getElementById("no-my-routes");
-const worldSelect = document.getElementById("world-select");
-const worldList = document.getElementById("world-list");
-const routeBrowser = document.getElementById("route-browser");
-const worldTitle = document.getElementById("world-title");
+const worldName = document.getElementById("world-name");
+const worldInfo = document.getElementById("world-info");
+const filters = document.getElementById("filters");
 
-// Which world's routes are showing (step 37):
-//   null   = none, so the world-select screen shows
-//   "mine" = the My climbs card (the routes you made in the route maker)
+// Which world the switcher is on (step 37, new main screen):
 //   a world from worlds.js = that world's routes
-let chosenWorld = null;
+//   "mine" = My climbs (the routes you made in the route maker), after the last world
+let chosenWorld = worlds[0];
 
 // The filters: what's typed in the search box, which grade is picked,
 // and whether only liked or only completed routes should show.
@@ -67,29 +65,99 @@ function routeMatches(oneRoute) {
   return nameMatches && gradeMatches && likedMatches && completedMatches;
 }
 
-// Redraw the menu. With no world picked, it shows the world cards.
-// With a world picked, it shows a card for each of that world's routes
-// that passes the filters (its name, its grade, and a Start Climb button).
+// Redraw the menu panel for the world the switcher is on: its name, how
+// many climbs you've finished (or what unlocks it), and its route cards.
 function showRouteCards() {
-  if (chosenWorld === null) {
-    worldSelect.style.display = "block";
-    routeBrowser.style.display = "none";
-    showWorldCards();
-    return;
-  }
-  worldSelect.style.display = "none";
-  routeBrowser.style.display = "block";
+  worldName.classList.remove("locked");
 
   if (chosenWorld === "mine") {
+    worldName.textContent = "My climbs";
+    worldInfo.textContent = countMyRoutes() + " routes you made";
+    filters.style.display = "block";
     showMyClimbs();
-  } else {
+    return;
+  }
+
+  if (worldIsUnlocked(chosenWorld)) {
+    worldName.textContent = chosenWorld.name;
+    worldInfo.textContent = "Finished " + finishedClimbsIn(chosenWorld) + " of " + chosenWorld.routeIds.length + " climbs";
+    filters.style.display = "block";
     showWorldRoutes();
+  } else {
+    // Locked: say what you still need, and show no routes.
+    const previous = worldBefore(chosenWorld);
+    worldName.textContent = "\u{1F512} " + chosenWorld.name; // \u{1F512} is a lock
+    worldName.classList.add("locked");
+    worldInfo.textContent = "Finish " + chosenWorld.climbsToUnlock + " climbs in " + previous.name +
+      " to unlock (" + finishedClimbsIn(previous) + "/" + chosenWorld.climbsToUnlock + ")";
+    filters.style.display = "none";
+    routeList.innerHTML = "";
+    myRouteList.innerHTML = "";
+    noRoutesText.style.display = "none";
+    noMyRoutesText.style.display = "none";
   }
 }
 
+// What the world behind the menu shows. main.js hands its function over
+// by calling this once (like whenStartClimbPressed).
+let showWorldFunction = null;
+function whenWorldShown(theFunction) {
+  showWorldFunction = theFunction;
+}
+
+// Show the whole menu: the panel, and the switcher's world behind it.
+function showMenuScreen() {
+  showRouteCards();
+  const route = routeToShowBehind();
+  if (route !== null && showWorldFunction !== null) {
+    showWorldFunction(route);
+  }
+}
+
+// Which route's strip to show behind the menu: the middle climb of the
+// world, so the whole strip is centered. For My climbs, your first route
+// (or nothing, if you haven't made any, so the old wall stays).
+function routeToShowBehind() {
+  if (chosenWorld === "mine") {
+    const myRoute = allRoutes.find(function (oneRoute) {
+      return oneRoute.madeByYou;
+    });
+    if (myRoute === undefined) {
+      return null;
+    }
+    return myRoute;
+  }
+  const middleId = chosenWorld.routeIds[Math.floor(chosenWorld.routeIds.length / 2)];
+  const middleRoute = allRoutes.find(function (oneRoute) {
+    return oneRoute.id === middleId;
+  });
+  if (middleRoute === undefined) {
+    return null;
+  }
+  return middleRoute;
+}
+
+// The switcher's arrows: step is 1 for the next world, -1 for the one before.
+// After the last world comes My climbs, then it goes round to World 1 again.
+function switchWorld(step) {
+  const choices = worlds.concat(["mine"]);
+  const place = choices.indexOf(chosenWorld);
+  // + choices.length, then % choices.length, wraps round at both ends.
+  const newPlace = (place + step + choices.length) % choices.length;
+  chosenWorld = choices[newPlace];
+  menuMessage.textContent = "";
+  showMenuScreen();
+}
+
+document.getElementById("world-next").addEventListener("click", function () {
+  switchWorld(1);
+});
+document.getElementById("world-back").addEventListener("click", function () {
+  switchWorld(-1);
+});
+
 // The routes of the world you picked.
 function showWorldRoutes() {
-  worldTitle.textContent = chosenWorld.name;
   routeList.innerHTML = ""; // clear out any old cards
   myRouteList.style.display = "none";
   noMyRoutesText.style.display = "none";
@@ -117,7 +185,6 @@ function showWorldRoutes() {
 
 // The routes you saved from the route maker.
 function showMyClimbs() {
-  worldTitle.textContent = "My climbs";
   myRouteList.innerHTML = "";
   routeList.innerHTML = "";
   noRoutesText.style.display = "none";
@@ -144,54 +211,6 @@ function showMyClimbs() {
   }
 }
 
-// The world-select screen: one card per world, then a My climbs card.
-function showWorldCards() {
-  worldList.innerHTML = "";
-
-  for (const world of worlds) {
-    const card = document.createElement("div");
-    card.className = "world-card";
-
-    const name = document.createElement("h3");
-    const info = document.createElement("p");
-
-    if (worldIsUnlocked(world)) {
-      name.textContent = world.name;
-      info.textContent = "Finished " + finishedClimbsIn(world) + " of " + world.routeIds.length + " climbs";
-      card.addEventListener("click", function () {
-        chosenWorld = world;
-        showRouteCards();
-      });
-    } else {
-      // Locked: grayed out, says what you still need, and clicking does nothing.
-      card.classList.add("locked");
-      const previous = worldBefore(world);
-      name.textContent = "\u{1F512} " + world.name; // \u{1F512} is a lock
-      info.textContent = "Finish " + world.climbsToUnlock + " climbs in " + previous.name +
-        " to unlock (" + finishedClimbsIn(previous) + "/" + world.climbsToUnlock + ")";
-    }
-
-    card.appendChild(name);
-    card.appendChild(info);
-    worldList.appendChild(card);
-  }
-
-  // The My climbs card is always open.
-  const myCard = document.createElement("div");
-  myCard.className = "world-card";
-  const myName = document.createElement("h3");
-  myName.textContent = "My climbs";
-  const myInfo = document.createElement("p");
-  myInfo.textContent = countMyRoutes() + " routes you made";
-  myCard.appendChild(myName);
-  myCard.appendChild(myInfo);
-  myCard.addEventListener("click", function () {
-    chosenWorld = "mine";
-    showRouteCards();
-  });
-  worldList.appendChild(myCard);
-}
-
 // How many routes have you saved from the route maker?
 function countMyRoutes() {
   let count = 0;
@@ -203,12 +222,6 @@ function countMyRoutes() {
   return count;
 }
 
-// Back to worlds: forget the world and show the world cards again.
-document.getElementById("back-to-worlds").addEventListener("click", function () {
-  chosenWorld = null;
-  menuMessage.textContent = "";
-  showRouteCards();
-});
 
 // Have you saved any routes from the route maker at all?
 function myRoutesSaved() {
@@ -286,7 +299,7 @@ function makeRouteCard(oneRoute) {
       }
       deleteMyRoute(oneRoute.id); // second click: delete it (maker.js)
       menuMessage.textContent = oneRoute.name + " was deleted.";
-      showRouteCards();
+      showMenuScreen(); // (the deleted route might have been the one behind the menu)
     });
     card.appendChild(deleteButton);
   }
@@ -335,11 +348,11 @@ document.getElementById("confirm-yes").addEventListener("click", function () {
   resetKeys(); // the keys go back to the starting keys too
   resetMakerRoute(); // and the route in the route maker is erased
   confirmPopup.style.display = "none";
-  chosenWorld = null; // the worlds are locked again, so start from the world cards
+  chosenWorld = worlds[0]; // the worlds are locked again, so go back to World 1
   showAccount();    // the stats are all zero now
-  showRouteCards(); // no more Liked or Completed on the cards
+  showMenuScreen(); // no more Liked or Completed on the cards
   menuMessage.textContent = "Your account, keys, and the routes you made were reset.";
 });
 
 // Share these with the other files.
-export { isTyping, gameKeysAreOff, showRouteCards, whenStartClimbPressed };
+export { isTyping, gameKeysAreOff, showRouteCards, showMenuScreen, whenStartClimbPressed, whenWorldShown };

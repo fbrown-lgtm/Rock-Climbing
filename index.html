@@ -8,27 +8,20 @@
 <body>
   <!-- The 3D game fills the whole window. Everything else floats on top of it. -->
   <div id="game-area">
-    <!-- The menu: the first screen. It shows the worlds, then the routes of the world you pick. -->
+    <!-- The menu: the first screen. A panel on the left (the game's name,
+         the world switcher, the filters and the routes), a bar of buttons
+         across the bottom, and the world's wall showing behind it all. -->
     <div id="menu-screen">
-      <h1>Summit Sequence</h1>
-      <button id="account-button">Account</button>
-      <button id="settings-button">Settings</button>
-      <button id="maker-button">Route maker</button>
+      <div id="menu-panel">
+        <h1>Summit Sequence</h1>
 
-      <!-- Messages about the saved account (empty most of the time). -->
-      <p id="menu-message"></p>
-
-      <!-- The world-select screen (step 37). JavaScript fills world-list
-           with one card per world, plus a card for My climbs. -->
-      <div id="world-select">
-        <p>Choose a world.</p>
-        <div id="world-list"></div>
-      </div>
-
-      <!-- The routes of the world you picked. Starts hidden. -->
-      <div id="route-browser">
-        <button id="back-to-worlds">Back to worlds</button>
-        <h2 id="world-title"></h2>
+        <!-- The world switcher: the arrows go to the world before or after. -->
+        <div id="world-switcher">
+          <button id="world-back" title="World before">&#9664;</button>
+          <span id="world-name"></span>
+          <button id="world-next" title="Next world">&#9654;</button>
+        </div>
+        <p id="world-info"></p>
 
         <!-- Filters: type part of a name, or pick a grade. -->
         <div id="filters">
@@ -45,6 +38,9 @@
           <label class="filter-check"><input type="checkbox" id="filter-completed"> Completed</label>
         </div>
 
+        <!-- Messages about the saved account (empty most of the time). -->
+        <p id="menu-message"></p>
+
         <!-- A world's routes go here... -->
         <div id="route-list"></div>
         <p id="no-routes">No routes match.</p>
@@ -52,6 +48,13 @@
         <!-- ...and the routes you saved from the route maker go here. -->
         <div id="my-route-list"></div>
         <p id="no-my-routes"></p>
+      </div>
+
+      <!-- The bar across the bottom of the screen. -->
+      <div id="menu-bar">
+        <button id="account-button">Account</button>
+        <button id="settings-button">Settings</button>
+        <button id="maker-button">Route maker</button>
       </div>
     </div>
 
