@@ -10,7 +10,7 @@ export const worlds = [
   {
     id: "world-1",
     name: "World 1",
-    routeIds: ["warm-up-wall", "hold-sampler", "pocket-line", "crimp-tower"],
+    routeIds: ["warm-up-wall", "hold-sampler", "sloper-slab", "pocket-line", "undercling-roof", "crimp-tower"],
     climbsToUnlock: 0
   },
   {
