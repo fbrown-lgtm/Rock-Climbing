@@ -88,8 +88,20 @@ function buildHolds() {
   }
 }
 
+// Bare wall (Amy): a limb can be put down anywhere, not just on a hold.
+// A spot of bare wall is a pretend hold with an id like "wall 0.25 1.80"
+// (its x and y). It's never drawn; it just tells the game where the limb is.
+function wallSpotFor(x, y) {
+  return findHold("wall " + x.toFixed(2) + " " + y.toFixed(2));
+}
+
 // Give this function a hold id (like "h3") and it gives back that hold.
 function findHold(id) {
+  if (id.startsWith("wall ")) {
+    // A bare wall spot: read its x and y back out of the id.
+    const parts = id.split(" "); // ["wall", "0.25", "1.80"]
+    return { id: id, kind: "wall", type: "wall", x: parseFloat(parts[1]), y: parseFloat(parts[2]) };
+  }
   for (const hold of game.route.holds) {
     if (hold.id === id) {
       return hold;
@@ -107,8 +119,9 @@ const holdExtraCost = {
   // New holds (step 32)
   pinch: 2,
   undercling: 1,
-  volume: 1
+  volume: 1,
+  wall: 0 // bare wall: just the normal move cost
 };
 
 // Share these with the other files.
-export { buildHolds, findHold, holdExtraCost };
+export { buildHolds, findHold, holdExtraCost, wallSpotFor };

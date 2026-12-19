@@ -9,7 +9,7 @@ import { scene, camera, renderer } from "./scene.js";
 // Load the shared values (game.route) and the list of every route (state.js).
 import { game, allRoutes } from "./state.js";
 // Load the holds: building them, finding one by id, and their extra costs (holds.js).
-import { buildHolds, findHold, holdExtraCost } from "./holds.js";
+import { buildHolds, findHold, holdExtraCost, wallSpotFor } from "./holds.js";
 // Load the account: saving, recording climbs, and the Account screen (account.js).
 import { account, recordAscent, recordHighPoint, recordFall, addClimbSecond } from "./account.js";
 // Load the menu's helpers (menu.js).
@@ -478,11 +478,14 @@ function isLongMove(limb, hold) {
 }
 
 // How much stamina would it cost to move this limb to this hold?
-// Normal or long move, plus the extra for the hold's type.
+// Normal or long move, plus the extra for the hold's type (or half, for bare wall).
 function moveCost(limb, hold) {
   let cost = normalMoveCost;
   if (isLongMove(limb, hold)) {
     cost = longMoveCost;
+  }
+  if (hold.kind === "wall") {
+    return cost / 2; // moving onto the bare wall costs half (Amy): 2, or 3 for a long move
   }
   return cost + holdExtraCost[hold.type];
 }
@@ -686,6 +689,31 @@ function findClosestHold(x, y) {
     }
   }
   return closestHold;
+}
+
+// Where would this limb go if it were dropped here? The closest hold, or if
+// there's none, the bare wall (Amy). A limb already on the bare wall close by
+// stays on its own spot, so a tiny wiggle isn't a new move.
+function findSpotFor(limb, x, y) {
+  const hold = findClosestHold(x, y);
+  if (hold !== null) {
+    return hold;
+  }
+  const ownSpot = findHold(climber[limb]);
+  const dx = ownSpot.x - x;
+  const dy = ownSpot.y - y;
+  if (ownSpot.kind === "wall" && Math.sqrt(dx * dx + dy * dy) < 0.3) {
+    return ownSpot;
+  }
+  return wallSpotFor(x, y);
+}
+
+// A name for a hold in messages, like "h5", or "the bare wall".
+function holdName(hold) {
+  if (hold.kind === "wall") {
+    return "the bare wall";
+  }
+  return hold.id;
 }
 
 // The feet rule: no foot can be higher than the higher hand.
@@ -997,9 +1025,7 @@ function dropLimb() {
     return;
   }
   const moves = movesForDrop();
-  if (moves === null) {
-    statusText.textContent = "No hold there.";
-  } else if (moves.length === 0) {
+  if (moves.length === 0) {
     // Dropped back on the same hold, so it isn't a move and costs nothing.
     statusText.textContent = "Selected: " + limbLabels[draggingLimb];
   } else {
@@ -1021,7 +1047,7 @@ function dropLimb() {
 
 // The holds the dragged cube (or cubes) would snap onto, as a list like
 // [{ limb: "leftHand", hold: someHold }]. A cube on its own hold isn't a move,
-// so it's left out. Gives back null if a cube has no hold near it.
+// so it's left out. With no hold near a cube, it goes on the bare wall.
 function movesForDrop() {
   const limbs = [draggingLimb];
   if (secondLimb !== null) {
@@ -1030,10 +1056,7 @@ function movesForDrop() {
   const moves = [];
   for (const limb of limbs) {
     const marker = limbMarkers[limb];
-    const hold = findClosestHold(marker.position.x, marker.position.y);
-    if (hold === null) {
-      return null;
-    }
+    const hold = findSpotFor(limb, marker.position.x, marker.position.y);
     if (hold.id !== climber[limb]) {
       moves.push({ limb: limb, hold: hold });
     }
@@ -1111,14 +1134,18 @@ function makeMove(moves) {
   let message = "";
   if (moves.length === 1) {
     const move = moves[0];
-    message = limbLabels[move.limb] + " moved to " + move.hold.id + " (" + move.hold.type + ", -" + cost + " stamina";
+    message = limbLabels[move.limb] + " moved to " + holdName(move.hold) + " (";
+    if (move.hold.kind !== "wall") {
+      message = message + move.hold.type + ", ";
+    }
+    message = message + "-" + cost + " stamina";
     if (isLongMove(move.limb, move.hold)) {
       message = message + ", long move";
     }
     message = message + ")";
   } else {
     message = limbLabels[moves[0].limb] + " and " + limbLabels[moves[1].limb].toLowerCase() +
-              " moved to " + moves[0].hold.id + " and " + moves[1].hold.id + " (-" + cost + " stamina)";
+              " moved to " + holdName(moves[0].hold) + " and " + holdName(moves[1].hold) + " (-" + cost + " stamina)";
   }
   statusText.textContent = message;
 
@@ -1179,8 +1206,8 @@ function updateCostLabel() {
     return;
   }
   const moves = movesForDrop();
-  if (moves === null || moves.length === 0) {
-    costLabel.style.display = "none"; // no hold here, or its own hold (free)
+  if (moves.length === 0) {
+    costLabel.style.display = "none"; // its own hold (free)
     return;
   }
 
@@ -1218,7 +1245,9 @@ const restButton = document.getElementById("rest-button");
 // How good is each hold type for a hand, and for a foot?
 // (A hand on a volume isn't in this list: it counts as a hand in the air.)
 const handRestScore = { jug: 6, pocket: 2, sloper: 0, crimp: 0, pinch: -1, undercling: 0 };
-const footRestScore = { jug: 2, pocket: 0, sloper: 2, crimp: 0, pinch: -1, undercling: 1, volume: 3 };
+const footRestScore = { jug: 2, pocket: 0, sloper: 2, crimp: 0, pinch: -1, undercling: 1, volume: 3, wall: 0 };
+// (A foot on the bare wall is a smear: 0 for the hold. A hand on the bare wall
+// counts as a hand in the air, like a hand on a volume.)
 
 // Underclings (step 32) work the other way round: you pull UP on them, so
 // they're good when your hand is low, and bad when it's high.
@@ -1252,10 +1281,11 @@ function restScore(limbHolds, liftedLimbs = []) {
   // A hand on a volume (step 32) can't really hold it, so it counts as a
   // hand in the air: no score for it, and it adds to liftedPenalty.
   const inAir = liftedLimbs.slice(); // a copy, so we don't change the list we were given
-  if (inAir.includes("leftHand") === false && leftHandHold.type === "volume") {
+  // The same goes for a hand on the bare wall.
+  if (inAir.includes("leftHand") === false && handCantHold(leftHandHold)) {
     inAir.push("leftHand");
   }
-  if (inAir.includes("rightHand") === false && rightHandHold.type === "volume") {
+  if (inAir.includes("rightHand") === false && handCantHold(rightHandHold)) {
     inAir.push("rightHand");
   }
 
@@ -1330,6 +1360,11 @@ function restScore(limbHolds, liftedLimbs = []) {
   score = score + liftedPenalty(inAir);
 
   return Math.min(score, maxRestScore);
+}
+
+// Can a hand hold on to this? Not a volume, and not the bare wall.
+function handCantHold(hold) {
+  return hold.type === "volume" || hold.type === "wall";
 }
 
 // The extra penalty for limbs in the air:
@@ -1760,18 +1795,22 @@ function fallFromJump(message) {
 function catchHold() {
   const limb = draggingLimb;
   const marker = limbMarkers[limb];
-  const hold = findClosestHold(marker.position.x, marker.position.y);
+  const isHand = limb === "leftHand" || limb === "rightHand";
+  let hold = findClosestHold(marker.position.x, marker.position.y);
+  if (hold === null && isHand === false) {
+    hold = wallSpotFor(marker.position.x, marker.position.y); // a foot can smear on the bare wall
+  }
   stopDragging();
   controls.enabled = true;
 
   if (hold === null) {
+    // A hand can't catch the bare wall: that's a miss.
     statusText.textContent = "No hold there. Keep trying!";
     placeAirCubes(); // the cube goes back to hanging from the body
     return;
   }
 
   // Hands can slip off anything but a jug (Amy's chances).
-  const isHand = limb === "leftHand" || limb === "rightHand";
   if (isHand && Math.random() < handSlipChance[hold.type]) {
     marker.position.set(hold.x, hold.y, 0.35);
     fallFromJump("Your hand slipped off the " + hold.type + "!");
@@ -1792,7 +1831,7 @@ function catchHold() {
     isFlying = false;
     firstCatchTime = Date.now();
   }
-  let message = limbLabels[limb] + " caught " + hold.id + " (" + hold.type;
+  let message = limbLabels[limb] + " caught " + holdName(hold) + " (" + hold.type;
   if (cost > 0) {
     message = message + ", -" + cost + " stamina";
   }
