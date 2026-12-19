@@ -184,6 +184,7 @@ function showAccount() {
 
   addStatLine("Total ascents: " + account.totalAscents);
   addStatLine("5.6: " + account.ascentsByDifficulty["5.6"] +
+    " | 5.7: " + (account.ascentsByDifficulty["5.7"] || 0) +
     " | 5.9: " + account.ascentsByDifficulty["5.9"] +
     " | 5.12: " + account.ascentsByDifficulty["5.12"]);
   addStatLine("Total falls: " + account.totalFalls);

@@ -1215,8 +1215,14 @@ let restCounts = {};        // how many times each position has been rested on
 const restButton = document.getElementById("rest-button");
 
 // How good is each hold type for a hand, and for a foot?
-const handRestScore = { jug: 6, pocket: 2, sloper: 0, crimp: 0 };
-const footRestScore = { jug: 2, pocket: 0, sloper: 2, crimp: 0 };
+// (A hand on a volume isn't in this list: it counts as a hand in the air.)
+const handRestScore = { jug: 6, pocket: 2, sloper: 0, crimp: 0, pinch: -1, undercling: 0 };
+const footRestScore = { jug: 2, pocket: 0, sloper: 2, crimp: 0, pinch: -1, undercling: 1, volume: 3 };
+
+// Underclings (step 32) work the other way round: you pull UP on them, so
+// they're good when your hand is low, and bad when it's high.
+const underclingLowScore = 5;  // a hand on an undercling below the body's middle
+const underclingHighScore = 2; // a hand on an undercling above it
 
 // Hands below the middle of the body, or feet above it, are hard to hold.
 // A limb like that scores ONLY this; nothing else counts for that limb.
@@ -1240,15 +1246,25 @@ function restScore(limbHolds, liftedLimbs = []) {
     bodySpot = liveBodySpot;
   }
 
+  // A hand on a volume (step 32) can't really hold it, so it counts as a
+  // hand in the air: no score for it, and it adds to liftedPenalty.
+  const inAir = liftedLimbs.slice(); // a copy, so we don't change the list we were given
+  if (inAir.includes("leftHand") === false && leftHandHold.type === "volume") {
+    inAir.push("leftHand");
+  }
+  if (inAir.includes("rightHand") === false && rightHandHold.type === "volume") {
+    inAir.push("rightHand");
+  }
+
   let score = 0;
 
   // The hands: what kind of hold each one is on. But a hand below the
   // middle of the body only gets handBelowMiddleScore.
   const hands = [];
-  if (liftedLimbs.includes("leftHand") === false) {
+  if (inAir.includes("leftHand") === false) {
     hands.push(leftHandHold);
   }
-  if (liftedLimbs.includes("rightHand") === false) {
+  if (inAir.includes("rightHand") === false) {
     hands.push(rightHandHold);
   }
   // The lower of the hands that are holding on (feet are scored against it).
@@ -1262,7 +1278,14 @@ function restScore(limbHolds, liftedLimbs = []) {
   }
 
   for (const hand of hands) {
-    if (hand.y < bodySpot.y) {
+    if (hand.type === "undercling") {
+      // Underclings are the opposite: good low, bad high.
+      if (hand.y < bodySpot.y) {
+        score = score + underclingLowScore;
+      } else {
+        score = score + underclingHighScore;
+      }
+    } else if (hand.y < bodySpot.y) {
       score = score + handBelowMiddleScore;
     } else {
       score = score + handRestScore[hand.type];
@@ -1270,10 +1293,10 @@ function restScore(limbHolds, liftedLimbs = []) {
   }
 
   const feet = [];
-  if (liftedLimbs.includes("leftFoot") === false) {
+  if (inAir.includes("leftFoot") === false) {
     feet.push(findHold(limbHolds.leftFoot));
   }
-  if (liftedLimbs.includes("rightFoot") === false) {
+  if (inAir.includes("rightFoot") === false) {
     feet.push(findHold(limbHolds.rightFoot));
   }
   for (const foot of feet) {
@@ -1298,7 +1321,7 @@ function restScore(limbHolds, liftedLimbs = []) {
   }
 
   // Limbs in the air make it harder to hang on (Amy's numbers).
-  score = score + liftedPenalty(liftedLimbs);
+  score = score + liftedPenalty(inAir);
 
   return Math.min(score, maxRestScore);
 }
@@ -1597,7 +1620,8 @@ const slowSpeed = 2;              // moving slower than this, gravity gets weake
 const jumpCost = 8;               // stamina to jump
 const jumpCatchGraceTime = 1000;  // ms after the first catch with no position check
 // The chance a hand slips off when it catches each kind of hold (1 = always).
-const handSlipChance = { jug: 0, sloper: 0.65, pocket: 0.8, crimp: 0.8 };
+const handSlipChance = { jug: 0, sloper: 0.65, pocket: 0.8, crimp: 0.8, pinch: 0.5, undercling: 0.8, volume: 0 };
+// (volume 0: a hand always "lands" on a volume, but it counts as in the air.)
 
 let isInJump = false;  // true from pressing Jump until all four limbs hold on again
 let isFlying = false;  // true until the first limb catches a hold

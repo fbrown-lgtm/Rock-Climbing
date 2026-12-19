@@ -35,6 +35,19 @@ function makeHoldShape(type, size) {
   } else if (type === "pocket") {
     // A donut ("torus") facing out from the wall, so it has a hole in the middle.
     return new THREE.TorusGeometry(size, size * 0.45, 8, 16);
+  } else if (type === "pinch") {
+    // A tall, thin block standing up: you squeeze it from both sides (step 32).
+    return new THREE.BoxGeometry(size * 0.6, size * 2.2, size * 1.0);
+  } else if (type === "undercling") {
+    // A jug turned upside down: the TOP half of a ball, open underneath,
+    // so you grab it from below (step 32).
+    return new THREE.SphereGeometry(size * 1.2, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+  } else if (type === "volume") {
+    // A big pyramid sticking out of the wall (step 32). A cone with only 4
+    // sides is a pyramid; rotateX turns its point to face out from the wall.
+    const volumeShape = new THREE.ConeGeometry(size * 3, size * 2.5, 4);
+    volumeShape.rotateX(Math.PI / 2);
+    return volumeShape;
   } else {
     return new THREE.SphereGeometry(size); // no type: a plain ball
   }
@@ -59,6 +72,8 @@ function buildHolds() {
     } else if (hold.kind === "finish") {
       color = "red";
       size = 0.22;
+    } else if (hold.type === "volume") {
+      color = "gray"; // volumes are big gray shapes (step 32)
     }
 
     const holdShape = makeHoldShape(hold.type, size);
@@ -88,7 +103,11 @@ const holdExtraCost = {
   jug: 0,
   pocket: 1,
   sloper: 2,
-  crimp: 3
+  crimp: 3,
+  // New holds (step 32)
+  pinch: 2,
+  undercling: 1,
+  volume: 1
 };
 
 // Share these with the other files.
