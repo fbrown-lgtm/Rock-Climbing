@@ -37,5 +37,5 @@
 36. Add a route maker: click to place holds, then save the route as a file, to build climbs faster.
 37. Worlds part 1: world data, a world-select screen, and unlocking the next world by finishing climbs.
 38. Worlds part 2: Make the worlds a strip of wall with the climbs next to each other. Make sure you can't go between climbs
-39. Worlds part 3: World 2 with 3 climbs (add more later) on the 3D wall, using the new holds.
+39. Worlds part 3: add 3 climbs to World 2 on the 3D wall, using the new holds.
 40. Add sound effects (grab, fall, finish), have someone else playtest, and fix the most confusing problem they find.

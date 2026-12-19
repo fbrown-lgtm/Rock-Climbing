@@ -267,5 +267,33 @@ document.getElementById("reset-keys").addEventListener("click", function () {
 loadKeys();
 updateKeyLabels();
 
+// Mouse sensitivity: how far the game's dot (and the camera, when you drag
+// to turn it) moves for each bit the real mouse moves. 1 is normal, 2 is
+// twice as far, 0.5 is half. It's saved in localStorage, like the keys.
+const sensitivitySaveKey = "summitSequenceSensitivity";
+const sensitivitySlider = document.getElementById("sensitivity-slider");
+const sensitivityValue = document.getElementById("sensitivity-value");
+let mouseSensitivity = 1;
+
+// Load the saved sensitivity (if there is one) and show it on the slider.
+const savedSensitivity = parseFloat(localStorage.getItem(sensitivitySaveKey));
+if (savedSensitivity > 0) {
+  mouseSensitivity = savedSensitivity;
+}
+sensitivitySlider.value = mouseSensitivity;
+sensitivityValue.textContent = mouseSensitivity;
+
+// Moving the slider: use the new number right away, and save it.
+sensitivitySlider.addEventListener("input", function () {
+  mouseSensitivity = parseFloat(sensitivitySlider.value);
+  sensitivityValue.textContent = mouseSensitivity;
+  localStorage.setItem(sensitivitySaveKey, mouseSensitivity);
+});
+// Let go of the slider: give the keyboard back to the game (so arrow keys
+// don't keep moving the slider).
+sensitivitySlider.addEventListener("change", function () {
+  sensitivitySlider.blur();
+});
+
 // Share these with the other files.
-export { keyBindings, keyFor, pressedKeyIs, isChoosingKey, showSettings, resetKeys };
+export { keyBindings, keyFor, pressedKeyIs, isChoosingKey, showSettings, resetKeys, mouseSensitivity };

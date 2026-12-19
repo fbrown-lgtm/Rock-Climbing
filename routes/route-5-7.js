@@ -22,10 +22,10 @@ export const holdSampler = {
   },
 
   holds: [
-    { id: "h1", kind: "start", type: "jug", x: -0.5, y: 0.4 },
-    { id: "h2", kind: "start", type: "jug", x: 0.4, y: 0.6 },
-    { id: "h3", kind: "start", type: "jug", x: -0.3, y: 1.3 },
-    { id: "h4", kind: "start", type: "jug", x: 0.5, y: 1.6 },
+    { id: "h1", kind: "start", type: "volume", x: -0.4, y: 0.5 },
+    { id: "h2", kind: "start", type: "volume", x: 0.5, y: 0.3 },
+    { id: "h3", kind: "start", type: "pinch", x: -0.5, y: 1.5 },
+    { id: "h4", kind: "start", type: "jug", x: 0.3, y: 1.4 },
     { id: "h5", kind: "normal", type: "volume", x: 0.0, y: 2.2 },
     { id: "h6", kind: "normal", type: "pinch", x: -0.5, y: 2.7 },
     { id: "h7", kind: "normal", type: "undercling", x: 0.4, y: 2.9 },

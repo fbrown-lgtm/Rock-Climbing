@@ -182,6 +182,8 @@ function buildWall() {
     oldPart.geometry.dispose();
     if (oldPart.userData.isSign) {
       oldPart.material.map.dispose(); // the sign's picture
+    }
+    if (oldPart.userData.hasOwnMaterial) {
       oldPart.material.dispose();
     }
   }
@@ -202,7 +204,10 @@ function buildWall() {
     lanes.push({
       route: stripRoutes[i],
       centerX: (i - yourPlace) * width,
-      panels: panelsOf(stripRoutes[i])
+      panels: panelsOf(stripRoutes[i]),
+      // Each lane gets its own copy of the wall's color, so one lane can
+      // light up on its own (see lightUpLane).
+      material: wallMaterial.clone()
     });
   }
   panels = panelsOf(game.route); // the rules use your lane's panels
@@ -212,12 +217,15 @@ function buildWall() {
     for (const panel of lane.panels) {
       const middleY = panel.startY + panel.height / 2;
       const shape = new THREE.BoxGeometry(width, panel.height, wallThickness);
-      const mesh = new THREE.Mesh(shape, wallMaterial);
+      const mesh = new THREE.Mesh(shape, lane.material);
       // The middle of the box: halfway up the panel, and half the thickness
       // back from the front face (on the flat wall, that's z = 0).
       mesh.position.copy(wallPoint(lane.centerX, middleY, 0, lane.panels));
       // Turning around the x axis (the left-right line) tips the top toward +z.
       mesh.rotation.x = panel.tilt;
+      if (panel === lane.panels[0]) {
+        mesh.userData.hasOwnMaterial = true; // dispose the lane's color once, with its first panel
+      }
       scene.add(mesh);
       panelMeshes.push(mesh);
 
@@ -233,6 +241,22 @@ function buildWall() {
     }
     if (isStrip) {
       addSign(lane);
+    }
+  }
+}
+
+// Light up one route's lane (the menu does this when the mouse is over its
+// card), or give null to turn every lane back to normal. "emissive" is a
+// color the material gives off by itself, so it glows even in shadow.
+const laneGlow = new THREE.Color("#6a4a10");
+const noGlow = new THREE.Color("black");
+
+function lightUpLane(route) {
+  for (const lane of lanes) {
+    if (lane.route === route) {
+      lane.material.emissive.copy(laneGlow);
+    } else {
+      lane.material.emissive.copy(noGlow);
     }
   }
 }
@@ -263,4 +287,4 @@ function addSign(lane) {
   panelMeshes.push(sign);
 }
 
-export { buildWall, wallPoint, tiltAt, flatSpotFromRay, lanes, laneHalfWidth };
+export { buildWall, wallPoint, tiltAt, flatSpotFromRay, lanes, laneHalfWidth, lightUpLane };

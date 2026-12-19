@@ -664,3 +664,26 @@ body {
 #game-area.in-menu #hud-bottom {
   display: none;
 }
+
+/* A route card in the menu can be clicked anywhere, and glows a little
+   when the mouse is over it (its lane on the wall lights up too). */
+#menu-panel .route-card {
+  cursor: pointer;
+}
+
+#menu-panel .route-card:hover {
+  background-color: #fff3d6;
+  box-shadow: 0 0 10px #ffcc66;
+}
+
+/* The mouse sensitivity slider on the Settings screen. */
+#sensitivity-label {
+  display: block;
+  margin: 8px 0 12px 0;
+}
+
+#sensitivity-slider {
+  vertical-align: middle;
+  width: 200px;
+  margin: 0 8px;
+}

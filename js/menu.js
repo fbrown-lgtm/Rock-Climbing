@@ -98,6 +98,15 @@ function showRouteCards() {
   }
 }
 
+// What happens when the mouse goes over a climb's card, and leaves it.
+// main.js hands both functions over by calling this once.
+let hoverFunction = null;
+let leaveFunction = null;
+function whenClimbHovered(onHover, onLeave) {
+  hoverFunction = onHover;
+  leaveFunction = onLeave;
+}
+
 // What the world behind the menu shows. main.js hands its function over
 // by calling this once (like whenStartClimbPressed).
 let showWorldFunction = null;
@@ -253,10 +262,25 @@ function makeRouteCard(oneRoute) {
     results.textContent = "Not tried yet";
   }
 
+  // Clicking anywhere on the card (the Start Climb button too) starts the
+  // climb: main.js zooms in, then starts it (see whenStartClimbPressed).
   const startButton = document.createElement("button");
   startButton.textContent = "Start Climb";
-  startButton.addEventListener("click", function () {
-    startClimbFunction(oneRoute); // main.js's startClimb (see whenStartClimbPressed)
+  card.addEventListener("click", function () {
+    startClimbFunction(oneRoute);
+  });
+
+  // The mouse over the card lights up the climb's lane behind the menu and
+  // puts the climber on it (see whenClimbHovered).
+  card.addEventListener("mouseenter", function () {
+    if (hoverFunction !== null) {
+      hoverFunction(oneRoute);
+    }
+  });
+  card.addEventListener("mouseleave", function () {
+    if (leaveFunction !== null) {
+      leaveFunction();
+    }
   });
 
   // The Like button shows a full heart when liked, an empty one when not.
@@ -268,7 +292,8 @@ function makeRouteCard(oneRoute) {
   } else {
     likeButton.textContent = "\u2661 Like";  // \u2661 is an empty heart
   }
-  likeButton.addEventListener("click", function () {
+  likeButton.addEventListener("click", function (event) {
+    event.stopPropagation(); // a Like click is not a click on the card (no climb starts)
     toggleLike(oneRoute.id);
     showRouteCards(); // redraw so the heart changes
   });
@@ -292,7 +317,8 @@ function makeRouteCard(oneRoute) {
     deleteButton.className = "delete-route";
     deleteButton.textContent = "X";
     deleteButton.title = "Delete this route";
-    deleteButton.addEventListener("click", function () {
+    deleteButton.addEventListener("click", function (event) {
+      event.stopPropagation(); // don't start the climb you're deleting
       if (deleteButton.textContent === "X") {
         deleteButton.textContent = "Delete?"; // first click: ask
         return;
@@ -355,4 +381,4 @@ document.getElementById("confirm-yes").addEventListener("click", function () {
 });
 
 // Share these with the other files.
-export { isTyping, gameKeysAreOff, showRouteCards, showMenuScreen, whenStartClimbPressed, whenWorldShown };
+export { isTyping, gameKeysAreOff, showRouteCards, showMenuScreen, whenStartClimbPressed, whenWorldShown, whenClimbHovered };

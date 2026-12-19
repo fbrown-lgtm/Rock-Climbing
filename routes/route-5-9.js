@@ -21,10 +21,10 @@ export const pocketLine = {
   },
 
   holds: [
-    { id: "h1", kind: "start", type: "jug", x: -0.6, y: 0.4 },
-    { id: "h2", kind: "start", type: "jug", x: 0.5, y: 0.5 },
-    { id: "h3", kind: "start", type: "jug", x: -0.4, y: 1.4 },
-    { id: "h4", kind: "start", type: "jug", x: 0.6, y: 1.5 },
+    { id: "h1", kind: "start", type: "pocket", x: -0.4, y: 0.6 },
+    { id: "h2", kind: "start", type: "jug", x: 0.3, y: 0.3 },
+    { id: "h3", kind: "start", type: "pocket", x: -0.6, y: 1.3 },
+    { id: "h4", kind: "start", type: "pocket", x: 0.4, y: 1.6 },
     { id: "h5", kind: "normal", type: "pocket", x: -0.1, y: 2.3 },
     { id: "h6", kind: "normal", type: "jug", x: 0.7, y: 2.8 },
     { id: "h7", kind: "normal", type: "crimp", x: -0.6, y: 3.1 },

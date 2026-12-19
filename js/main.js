@@ -10,16 +10,16 @@ import { gameArea, scene, camera, renderer } from "./scene.js";
 import { game, allRoutes } from "./state.js";
 // Load the holds: building them, finding one by id, and their extra costs (holds.js).
 import { buildHolds, findHold, holdExtraCost, wallSpotFor } from "./holds.js";
-import { buildWall, wallPoint, flatSpotFromRay, tiltAt, lanes } from "./wall.js";
+import { buildWall, wallPoint, flatSpotFromRay, tiltAt, lanes, lightUpLane } from "./wall.js";
 import { addBentCopy, bendEverything } from "./bend.js";
 import { setUpMaker } from "./maker.js";
 // Load the account: saving, recording climbs, and the Account screen (account.js).
 import { account, recordAscent, recordHighPoint, recordFall, addClimbSecond } from "./account.js";
 // Load the menu's helpers (menu.js).
-import { isTyping, gameKeysAreOff, showMenuScreen, whenStartClimbPressed, whenWorldShown } from "./menu.js";
+import { isTyping, gameKeysAreOff, showMenuScreen, whenStartClimbPressed, whenWorldShown, whenClimbHovered } from "./menu.js";
 // Load the keys (settings.js): pressedKeyIs checks if a keydown was the key
 // for an action, since the player can change keys on the Settings screen.
-import { pressedKeyIs, isChoosingKey } from "./settings.js";
+import { pressedKeyIs, isChoosingKey, mouseSensitivity } from "./settings.js";
 // Load the climber: its data, 3D parts, drawing, and reach math (climber.js).
 import {
   climber,
@@ -993,16 +993,19 @@ renderer.domElement.addEventListener("pointermove", function (event) {
     return;
   }
   // Turning the camera? Then the dot stays still and the camera turns instead.
+  // (mouseSensitivity, from the Settings screen, makes every move bigger or smaller.)
+  const moveX = event.movementX * mouseSensitivity;
+  const moveY = event.movementY * mouseSensitivity;
   if (isTurningCamera) {
-    turnCamera(event.movementX, event.movementY);
+    turnCamera(moveX, moveY);
     return;
   }
 
   // Move our dot by however far the mouse moved, but keep it inside the game area.
   if (cursorIsOn) {
     const box = renderer.domElement.getBoundingClientRect();
-    cursorX = keepBetween(cursorX + event.movementX, 0, box.width);
-    cursorY = keepBetween(cursorY + event.movementY, 0, box.height);
+    cursorX = keepBetween(cursorX + moveX, 0, box.width);
+    cursorY = keepBetween(cursorY + moveY, 0, box.height);
     drawGameCursor();
   }
 
@@ -2359,6 +2362,79 @@ function showWorldBehindMenu(route) {
   controls.update();
 }
 
+// The mouse is over a climb's card in the menu: light up its lane and put
+// the climber on its start holds. The climber's own lane is always the one
+// in the middle (x = 0), so the strip is built again around this climb.
+// (showWorldBehindMenu points the camera at the strip's middle, so the
+// picture doesn't jump; only the climber moves over.)
+function showClimbInMenu(route) {
+  if (zoomRoute !== null) {
+    return; // already zooming into a climb
+  }
+  if (game.route !== route) {
+    showWorldBehindMenu(route);
+  }
+  setClimberVisible(true);
+  lightUpLane(route);
+}
+
+// The mouse left the card: the lane stops glowing (the climber stays there).
+function stopShowingClimb() {
+  lightUpLane(null);
+}
+
+// Clicking a climb: the panel goes away, the camera zooms smoothly in to
+// where the climb starts, and then the climb begins (startClimb).
+const zoomTime = 0.8; // seconds
+let zoomRoute = null;  // the climb we're zooming into, or null when not zooming
+let zoomTimePassed = 0;
+const zoomFromPosition = new THREE.Vector3();
+const zoomFromTarget = new THREE.Vector3();
+const zoomToPosition = new THREE.Vector3();
+const zoomToTarget = new THREE.Vector3();
+
+function zoomIntoClimb(route) {
+  if (zoomRoute !== null) {
+    return; // already zooming
+  }
+  if (game.route !== route) {
+    showWorldBehindMenu(route); // (only if the mouse never went over its card)
+  }
+  setClimberVisible(true);
+  lightUpLane(null);
+  menuScreen.style.display = "none"; // the panel and the bottom bar go away
+
+  // Where the camera is now, and where a climb puts it (placeCameraInFront).
+  zoomFromPosition.copy(camera.position);
+  zoomFromTarget.copy(controls.target);
+  placeCameraInFront();
+  zoomToPosition.copy(camera.position);
+  zoomToTarget.copy(controls.target);
+  // Back to the start; updateZoom moves it a little every frame.
+  camera.position.copy(zoomFromPosition);
+  controls.target.copy(zoomFromTarget);
+  controls.update();
+
+  zoomRoute = route;
+  zoomTimePassed = 0;
+}
+
+// Called every frame while zooming.
+function updateZoom(seconds) {
+  zoomTimePassed = zoomTimePassed + seconds;
+  const t = Math.min(zoomTimePassed / zoomTime, 1); // 0 at the start, 1 at the end
+  // Ease in and out: start slowly, speed up, then slow down at the end.
+  const smooth = t * t * (3 - 2 * t);
+  camera.position.lerpVectors(zoomFromPosition, zoomToPosition, smooth);
+  controls.target.lerpVectors(zoomFromTarget, zoomToTarget, smooth);
+  controls.update();
+  if (t === 1) {
+    const route = zoomRoute;
+    zoomRoute = null;
+    startClimb(route); // the camera is already where startClimb puts it
+  }
+}
+
 menuButton.addEventListener("click", showMenu);
 backToMenuButton.addEventListener("click", showMenu);
 
@@ -2376,7 +2452,8 @@ document.addEventListener("keydown", function (event) {
   showMenu();
 });
 
-whenStartClimbPressed(startClimb); // the Start Climb buttons run startClimb
+whenStartClimbPressed(zoomIntoClimb); // clicking a climb zooms in, then starts it
+whenClimbHovered(showClimbInMenu, stopShowingClimb); // the mouse over a climb's card
 
 // The route maker (step 36) needs these too: its Try it button starts a
 // climb, its Back button shows the menu, and it points the camera.
@@ -2411,6 +2488,9 @@ function animate(time) {
     sagIntoCatch(seconds); // caught a hold: the body swings down into it
   }
 
+  if (zoomRoute !== null) {
+    updateZoom(seconds); // zooming in from the menu to a climb
+  }
   followClimber(seconds);
   updateCostLabel(); // the move cost on a dragged cube (part 14)
   if (game.isInMaker === false) {
