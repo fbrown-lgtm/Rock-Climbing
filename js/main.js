@@ -12,6 +12,7 @@ import { game, allRoutes } from "./state.js";
 import { buildHolds, findHold, holdExtraCost, wallSpotFor } from "./holds.js";
 import { buildWall, wallPoint, flatSpotFromRay, tiltAt } from "./wall.js";
 import { addBentCopy, bendEverything } from "./bend.js";
+import { setUpMaker } from "./maker.js";
 // Load the account: saving, recording climbs, and the Account screen (account.js).
 import { account, recordAscent, recordHighPoint, recordFall, addClimbSecond } from "./account.js";
 // Load the menu's helpers (menu.js).
@@ -84,6 +85,9 @@ buildHolds(); // and its holds (holds.js)
 // click: the browser gives an error. This listener is added BEFORE the controls,
 // so it hears each click first and switches the controls off for that click.
 renderer.domElement.addEventListener("pointerdown", function () {
+  if (game.isInMaker) {
+    return; // the route maker handles its own clicks (maker.js)
+  }
   if (cursorIsOn) {
     controls.enabled = false;
   }
@@ -900,6 +904,9 @@ function pickUpWithKey(limb) {
 
 // Mouse pressed: did it press on a limb's cube?
 renderer.domElement.addEventListener("pointerdown", function (event) {
+  if (game.isInMaker) {
+    return; // the route maker handles its own clicks (maker.js)
+  }
   // First click: start our dot where the real cursor is, and ask for Pointer Lock.
   if (cursorIsOn === false) {
     const box = renderer.domElement.getBoundingClientRect();
@@ -980,6 +987,9 @@ renderer.domElement.addEventListener("pointerdown", function (event) {
 
 // Mouse moving: if we're dragging a limb, move its cube and line with the mouse.
 renderer.domElement.addEventListener("pointermove", function (event) {
+  if (game.isInMaker) {
+    return;
+  }
   // Turning the camera? Then the dot stays still and the camera turns instead.
   if (isTurningCamera) {
     turnCamera(event.movementX, event.movementY);
@@ -1100,6 +1110,9 @@ function dragPair() {
 // Mouse let go: drop the limb, unless it was picked up with a number key
 // (that kind is dropped by the next click instead, in pointerdown).
 renderer.domElement.addEventListener("pointerup", function () {
+  if (game.isInMaker) {
+    return;
+  }
   isTurningCamera = false; // letting go always stops turning
   if (draggingLimb === null) {
     controls.enabled = true; // turn the camera controls back on (for scroll zoom)
@@ -2149,6 +2162,8 @@ function finishClimb() {
     const practiceSeconds = Math.round((Date.now() - practiceStartTime) / 1000);
     finishStats.textContent = "Total practice time: " + practiceSeconds + " seconds | Total moves: " + practiceMoves + " | Stamina left: " + Math.ceil(stamina);
     finishNote.textContent = "Practice climb (doesn't count as an ascent)";
+  } else if (game.route.isMakerTest) {
+    finishNote.textContent = "Route maker try (doesn't count as an ascent)";
   } else {
     recordAscent(seconds); // save it in the account (part 20)
     finishNote.textContent = "Ascent recorded! Ascents on this route: " + account.completedRoutes[game.route.id].ascents;
@@ -2167,6 +2182,9 @@ climbAgainButton.addEventListener("click", function () {
 // Glide the camera a little closer to the climber's body every frame.
 // The camera and its target move by the same amount, so the angle and zoom stay the same.
 function followClimber(seconds) {
+  if (game.isInMaker) {
+    return; // no climber in the route maker: the camera stays where you put it
+  }
   if (draggingLimb !== null) {
     return; // hold the camera still while a limb is dragged (the body is stretching)
   }
@@ -2206,6 +2224,8 @@ function resetClimb() {
   restartFrom(game.route.startPositions);
 }
 
+const makerReturnButton = document.getElementById("maker-return");
+
 // Start Climb: hide the menu and load the chosen route.
 function startClimb(chosenRoute) {
   game.route = chosenRoute;
@@ -2215,6 +2235,12 @@ function startClimb(chosenRoute) {
   placeCameraInFront();
   menuScreen.style.display = "none";
   game.isInMenu = false;
+  // "Back to maker" only shows while trying a route from the route maker (step 36).
+  if (chosenRoute.isMakerTest) {
+    makerReturnButton.style.display = "inline-block";
+  } else {
+    makerReturnButton.style.display = "none";
+  }
   statusText.textContent = game.route.name + " (" + game.route.grade + "). Choose a limb to move.";
 }
 
@@ -2245,6 +2271,10 @@ document.addEventListener("keydown", function (event) {
 });
 
 whenStartClimbPressed(startClimb); // the Start Climb buttons run startClimb
+
+// The route maker (step 36) needs these too: its Try it button starts a
+// climb, its Back button shows the menu, and it points the camera.
+setUpMaker({ startClimb: startClimb, showMenu: showMenu, resetClimb: resetClimb, controls: controls });
 showRouteCards();
 
 // 21. The animation loop: redraw the scene again and again (about 60 times a second),
@@ -2274,7 +2304,9 @@ function animate(time) {
 
   followClimber(seconds);
   updateCostLabel(); // the move cost on a dragged cube (part 14)
-  checkLiftedPosition(); // a limb in the air: the position might be too low to hold
+  if (game.isInMaker === false) {
+    checkLiftedPosition(); // a limb in the air: the position might be too low to hold
+  }
 
   // Redraw the limbs every frame, so the body keeps turning smoothly toward
   // its lean even when the mouse is still (see turnBodyToward in climber.js).

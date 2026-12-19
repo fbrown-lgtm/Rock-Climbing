@@ -444,3 +444,78 @@ body {
   color: #ff3333;
 }
 
+
+
+/* The route maker (step 36): a panel down the left side, over the 3D wall. */
+#maker-panel {
+  display: none;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 300px;
+  height: 100%;
+  padding: 12px;
+  box-sizing: border-box;
+  background-color: rgba(20, 20, 20, 0.85);
+  color: white;
+  font-size: 15px;
+  overflow-y: auto;
+  z-index: 6;
+  text-align: left;
+}
+
+#maker-panel h2 {
+  margin-top: 0;
+}
+
+#maker-panel h3 {
+  margin: 14px 0 6px 0;
+  font-size: 16px;
+}
+
+/* Each box on its own line. */
+#maker-panel label {
+  display: block;
+  margin: 6px 0;
+}
+
+#maker-panel input[type="text"] {
+  width: 160px;
+}
+
+/* One wall panel row: two small number boxes and a remove button. */
+.maker-wall-row {
+  white-space: nowrap; /* keep each row on one line */
+  margin-bottom: 4px;
+}
+
+.maker-wall-row input {
+  width: 45px;
+  margin-right: 4px;
+}
+
+/* The hold type and mode buttons. The picked one is highlighted. */
+.maker-choice {
+  margin: 2px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.maker-choice.selected {
+  background-color: gold;
+}
+
+#maker-message {
+  color: lightgreen;
+}
+
+/* While the route maker is open, the climbing HUD is hidden. */
+#game-area.making .hud-box,
+#game-area.making #hud-bottom {
+  display: none;
+}
+
+/* "Back to maker" only shows while trying a route from the maker. */
+#maker-return {
+  display: none;
+}

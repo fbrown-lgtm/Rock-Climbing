@@ -14,6 +14,7 @@
       <p>Choose a route to climb.</p>
       <button id="account-button">Account</button>
       <button id="settings-button">Settings</button>
+      <button id="maker-button">Route maker</button>
 
       <!-- Filters: type part of a name, or pick a grade. -->
       <div id="filters">
@@ -73,6 +74,32 @@
       <button id="settings-back">Back to menu</button>
     </div>
 
+    <!-- The route maker's side panel (step 36). maker.js fills in the lists. -->
+    <div id="maker-panel">
+      <h2>Route maker</h2>
+      <label>Name <input type="text" id="maker-name"></label>
+      <label>Grade <input type="text" id="maker-grade"></label>
+      <label>Hold color <input type="color" id="maker-color"></label>
+
+      <h3>Wall panels (bottom to top)</h3>
+      <!-- One row per panel: its height and angle. Below 0 = slab, above 0 = overhang. -->
+      <div id="maker-wall-list"></div>
+      <button id="maker-add-panel">+ Add panel</button>
+
+      <h3>Hold type</h3>
+      <div id="maker-types"></div>
+
+      <h3>Clicking the wall</h3>
+      <div id="maker-modes"></div>
+
+      <p id="maker-count"></p>
+      <p id="maker-starts"></p>
+      <p id="maker-message">Drag to turn the camera. Click the wall to place a hold.</p>
+
+      <button id="maker-try">Try it</button>
+      <button id="maker-back">Back to menu</button>
+    </div>
+
     <!-- Our own cursor: a dot that the game moves. Hidden until you click the game. -->
     <div id="game-cursor"></div>
 
@@ -106,6 +133,9 @@
     <div id="hud-bottom">
       <!-- Ends the climb and goes back to the route list. -->
       <button id="menu-button">Menu (M)</button>
+
+      <!-- Only while trying a route from the route maker: go back to it. -->
+      <button id="maker-return">Back to maker</button>
 
       <!-- Puts the camera back where it started. -->
       <button id="reset-camera">Reset camera</button>

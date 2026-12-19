@@ -69,8 +69,8 @@ function resetAccount() {
 
 // A climb reached the top: count the ascent and maybe a new fastest time.
 function recordAscent(seconds) {
-  if (game.practiceMode) {
-    return;
+  if (game.practiceMode || game.route.isMakerTest) {
+    return; // practice and route-maker tries count for nothing
   }
 
   // The first ascent of a route needs a new record for it.
@@ -96,8 +96,8 @@ function recordAscent(seconds) {
 // After a move: if either hand is higher than ever before on this route, save it.
 // A hold's y is its height in meters (the floor is at 0).
 function recordHighPoint() {
-  if (game.practiceMode) {
-    return;
+  if (game.practiceMode || game.route.isMakerTest) {
+    return; // practice and route-maker tries count for nothing
   }
   // The real height of the higher hand. On an angled wall (step 34) a hold's
   // y is how far up the wall's surface it is, so wallPoint gives its height.
@@ -113,8 +113,8 @@ function recordHighPoint() {
 
 // Ran out of stamina (Reset player doesn't count as a fall).
 function recordFall() {
-  if (game.practiceMode) {
-    return;
+  if (game.practiceMode || game.route.isMakerTest) {
+    return; // practice and route-maker tries count for nothing
   }
   account.totalFalls = account.totalFalls + 1;
   saveAccount();
@@ -122,8 +122,8 @@ function recordFall() {
 
 // Called once a second by the stamina timer while you climb.
 function addClimbSecond() {
-  if (game.practiceMode) {
-    return;
+  if (game.practiceMode || game.route.isMakerTest) {
+    return; // practice and route-maker tries count for nothing
   }
   account.timeClimbed = account.timeClimbed + 1;
   saveAccount();

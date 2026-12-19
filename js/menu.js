@@ -21,10 +21,11 @@ let chosenGrade = "all";
 let onlyLiked = false;
 let onlyCompleted = false;
 
-// Is the player typing in the search box right now?
-// document.activeElement is whatever the keyboard is typing into.
+// Is the player typing in a text box right now (the search box, or a box in
+// the route maker)? document.activeElement is whatever the keyboard is typing into.
 function isTyping() {
-  return document.activeElement === searchBox;
+  const box = document.activeElement;
+  return box.tagName === "INPUT" && (box.type === "text" || box.type === "number");
 }
 
 // Should the game's keys (1-4, R, X, T, M) do nothing right now?

@@ -748,6 +748,17 @@ function stretchPairToward(limbA, spotA, limbB, spotB) {
   return true;
 }
 
+// Show or hide the whole climber (the route maker hides it, step 36).
+// The shown copies on the wall follow these (see bend.js).
+function setClimberVisible(isVisible) {
+  body.visible = isVisible;
+  for (const limb of limbNames) {
+    limbMarkers[limb].visible = isVisible;
+    limbLines[limb].visible = isVisible;
+    limbJoints[limb].visible = isVisible;
+  }
+}
+
 // Put the climber on its start holds. (This is down here, after everything
 // it uses, like the torso box, has been made.)
 updateClimber();
@@ -783,5 +794,6 @@ export {
   stretchPairToward,
   liveBodySpot,
   areCrossPartners,
-  headTopHeight
+  headTopHeight,
+  setClimberVisible
 };

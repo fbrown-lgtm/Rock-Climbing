@@ -20,5 +20,7 @@ export const game = {
   // Is practice mode on? (The practice checkbox in main.js changes it.)
   practiceMode: false,
   // Is the menu showing? The page starts on the menu.
-  isInMenu: true
+  isInMenu: true,
+  // Is the route maker open? (Step 36, maker.js.)
+  isInMaker: false
 };
