@@ -1005,12 +1005,19 @@ function pretendClimberFor(moves) {
   return pretendClimber;
 }
 
-// The stamina cost of these moves: each move's normal cost, added up.
-// (Step 31 will add an extra cost for moving two limbs at once.)
+// Moving two limbs at once (Amy): 2 stamina cheaper than doing both moves.
+const twoLimbDiscount = 2;
+
+// The stamina cost of these moves: each move's normal cost, added up,
+// minus twoLimbDiscount if two limbs move together.
+// (The cheapest move costs 4, so two together is never less than 6.)
 function costOf(moves) {
   let cost = 0;
   for (const move of moves) {
     cost = cost + moveCost(move.limb, move.hold);
+  }
+  if (moves.length === 2) {
+    cost = cost - twoLimbDiscount;
   }
   return cost;
 }
