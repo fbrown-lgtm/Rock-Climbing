@@ -98,7 +98,10 @@
 
       <p id="maker-count"></p>
       <p id="maker-starts"></p>
-      <p id="maker-message">Drag to turn the camera. Click the wall to place a hold.</p>
+      <p id="maker-hint">Fly: W/S forward and back, up/down arrows up and down, A/D or left/right sideways. Drag to turn, scroll to zoom.</p>
+      <!-- How fast the fly keys move the camera. -->
+      <label>Fly speed <input type="range" id="maker-speed" min="0.5" max="10" step="0.5" value="3"> <span id="maker-speed-text">3</span></label>
+      <p id="maker-message">Click the wall to place a hold.</p>
 
       <button id="maker-try">Try it</button>
       <button id="maker-back">Back to menu</button>

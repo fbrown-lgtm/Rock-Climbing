@@ -7,7 +7,8 @@ import { camera, renderer } from "./scene.js";
 import { game, allRoutes } from "./state.js";
 import { buildWall, wallPoint, flatSpotFromRay } from "./wall.js";
 import { buildHolds } from "./holds.js";
-import { setClimberVisible } from "./climber.js";
+import { setClimberVisible, limbsNotOverstretched } from "./climber.js";
+import { isTyping } from "./menu.js";
 
 // The route being made. It looks just like a route file's route.
 // Holds get ids m1, m2, m3... while you make it.
@@ -213,10 +214,27 @@ function clickWall(x, y) {
       messageText.textContent = "The finish can't be a start hold.";
       return;
     }
+    // Try the new start. Once all four are set, they must be close enough
+    // together for the climber to reach them all (the same reach rule as climbing).
+    const oldStart = makerRoute.startPositions[chosenMode];
     makerRoute.startPositions[chosenMode] = hold.id;
+    if (startsAreReachable() === false) {
+      makerRoute.startPositions[chosenMode] = oldStart; // undo it
+      messageText.textContent = "That's too far from the other starts.";
+      return;
+    }
     messageText.textContent = limbLabels[chosenMode] + " starts on " + hold.id + ".";
   }
   refreshHolds();
+}
+
+// Can the climber reach all four starts at once? (true until all four are set)
+function startsAreReachable() {
+  const starts = makerRoute.startPositions;
+  if (Object.values(starts).includes(null)) {
+    return true; // not all set yet, so nothing to check
+  }
+  return limbsNotOverstretched(starts); // climber.js: is there a body spot that reaches all four?
 }
 
 // --- The side panel ---
@@ -326,6 +344,74 @@ function placeMakerCamera() {
   tools.controls.update();
 }
 
+// --- Flying around (Amy): W/S fly forward and backward (the way the camera
+// looks), the up/down arrows fly up and down the SCREEN, and A/D or
+// left/right fly left and right on the screen. So if you turn the camera,
+// the keys turn with it.
+let flySpeed = 3; // units per second (the Fly speed slider changes it)
+
+const speedSlider = document.getElementById("maker-speed");
+const speedText = document.getElementById("maker-speed-text");
+// "input" happens while you drag the slider.
+speedSlider.addEventListener("input", function () {
+  flySpeed = Number(speedSlider.value);
+  speedText.textContent = speedSlider.value;
+});
+// Once you let go, take the keyboard away from the slider, so the arrow
+// keys fly the camera instead of moving the slider.
+speedSlider.addEventListener("change", function () {
+  speedSlider.blur();
+});
+const keysHeld = {}; // like { KeyW: true } while W is held down
+
+document.addEventListener("keydown", function (event) {
+  if (game.isInMaker && isTyping() === false) {
+    keysHeld[event.code] = true;
+  }
+});
+document.addEventListener("keyup", function (event) {
+  keysHeld[event.code] = false;
+});
+
+let lastFlyTime = null;
+function fly(time) {
+  requestAnimationFrame(fly); // run again next frame
+  // Seconds since the last frame (never more than 0.1).
+  const seconds = lastFlyTime === null ? 0 : Math.min((time - lastFlyTime) / 1000, 0.1);
+  lastFlyTime = time;
+  if (game.isInMaker === false) {
+    return;
+  }
+  let moveRight = 0;
+  let moveUp = 0;
+  let moveForward = 0;
+  if (keysHeld.KeyW) { moveForward = moveForward + 1; }
+  if (keysHeld.KeyS) { moveForward = moveForward - 1; }
+  if (keysHeld.ArrowUp) { moveUp = moveUp + 1; }
+  if (keysHeld.ArrowDown) { moveUp = moveUp - 1; }
+  if (keysHeld.KeyD || keysHeld.ArrowRight) { moveRight = moveRight + 1; }
+  if (keysHeld.KeyA || keysHeld.ArrowLeft) { moveRight = moveRight - 1; }
+  if (moveRight === 0 && moveUp === 0 && moveForward === 0) {
+    return;
+  }
+  // The camera's own "right", "up" and "forward" directions: turn plain right
+  // (1, 0, 0), up (0, 1, 0) and forward (0, 0, -1, a camera looks along -z)
+  // the same way the camera is turned (its quaternion).
+  const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+  const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+  const step = new THREE.Vector3();
+  step.addScaledVector(right, moveRight * flySpeed * seconds);
+  step.addScaledVector(up, moveUp * flySpeed * seconds);
+  step.addScaledVector(forward, moveForward * flySpeed * seconds);
+
+  // Move the camera and the spot it circles by the same amount, so the angle stays.
+  tools.controls.target.add(step);
+  camera.position.add(step);
+  tools.controls.update();
+}
+requestAnimationFrame(fly);
+
 function showMaker() {
   document.exitPointerLock(); // the maker uses the real mouse
   tools.resetClimb(); // stop the climb you were on (its stamina timer, a fall...)
@@ -430,6 +516,10 @@ document.getElementById("maker-try").addEventListener("click", function () {
   }
   if (finishId === null) {
     missing.push("finish");
+  }
+  if (missing.length === 0 && startsAreReachable() === false) {
+    messageText.textContent = "The starts are too far apart to reach.";
+    return;
   }
   if (missing.length > 0) {
     messageText.textContent = "Still needed: " + missing.join(", ") + ".";
