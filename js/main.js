@@ -47,7 +47,8 @@ import {
   stretchToward,
   stretchPairToward,
   liveBodySpot,
-  areCrossPartners
+  areCrossPartners,
+  headTopHeight
 } from "./climber.js";
 
 // The F key turns true fullscreen on or off (hides the browser's tabs too).
@@ -1223,6 +1224,8 @@ const footRestScore = { jug: 2, pocket: 0, sloper: 2, crimp: 0, pinch: -1, under
 // they're good when your hand is low, and bad when it's high.
 const underclingLowScore = 5;  // a hand on an undercling below the body's middle
 const underclingHighScore = 2; // a hand on an undercling above it
+const underclingOverHeadScore = -1; // a hand on an undercling way above your head
+const overHeadGap = 0.2;            // "way above" = more than this over the top of the head
 
 // Hands below the middle of the body, or feet above it, are hard to hold.
 // A limb like that scores ONLY this; nothing else counts for that limb.
@@ -1279,8 +1282,11 @@ function restScore(limbHolds, liftedLimbs = []) {
 
   for (const hand of hands) {
     if (hand.type === "undercling") {
-      // Underclings are the opposite: good low, bad high.
-      if (hand.y < bodySpot.y) {
+      // Underclings are the opposite: good low, worse high, bad way over your head.
+      const headTop = bodySpot.y + headTopHeight;
+      if (hand.y > headTop + overHeadGap) {
+        score = score + underclingOverHeadScore;
+      } else if (hand.y < bodySpot.y) {
         score = score + underclingLowScore;
       } else {
         score = score + underclingHighScore;

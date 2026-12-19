@@ -773,5 +773,6 @@ export {
   stretchToward,
   stretchPairToward,
   liveBodySpot,
-  areCrossPartners
+  areCrossPartners,
+  headTopHeight
 };
