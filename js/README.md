@@ -3,8 +3,9 @@
 JavaScript game logic goes here. index.html loads main.js, and main.js loads the other files with `import`.
 
 - `main.js`: the game itself: choosing limbs, dragging, stamina, resting, falling, practice mode, finishing, starting a climb, and the animation loop.
-- `scene.js`: the 3D world: scene, camera, renderer, lights, wall, and floor.
+- `scene.js`: the 3D world: scene, camera, renderer, lights, and floor.
 - `state.js`: values more than one file changes (`game.route`, `game.practiceMode`, `game.isInMenu`) and the list of every route.
+- `wall.js`: building the wall's panels (straight, slab, or overhang) for the route.
 - `holds.js`: building the holds, finding a hold by id, and each hold type's extra stamina cost.
 - `climber.js`: the climber's data and 3D parts, drawing limbs (lean and sag too), and the reach math.
 - `account.js`: saving the account in localStorage, recording climbs, likes, and the Account screen.

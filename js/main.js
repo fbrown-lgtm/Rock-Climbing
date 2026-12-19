@@ -10,6 +10,7 @@ import { scene, camera, renderer } from "./scene.js";
 import { game, allRoutes } from "./state.js";
 // Load the holds: building them, finding one by id, and their extra costs (holds.js).
 import { buildHolds, findHold, holdExtraCost, wallSpotFor } from "./holds.js";
+import { buildWall } from "./wall.js";
 // Load the account: saving, recording climbs, and the Account screen (account.js).
 import { account, recordAscent, recordHighPoint, recordFall, addClimbSecond } from "./account.js";
 // Load the menu's helpers (menu.js).
@@ -70,7 +71,8 @@ document.addEventListener("keydown", function (event) {
   }
 });
 
-buildHolds(); // build the first route's holds right away (holds.js)
+buildWall();  // build the first route's wall right away (wall.js)
+buildHolds(); // and its holds (holds.js)
 
 // 10. Mouse controls: drag to orbit around the climber, scroll to zoom.
 //     controls.target is the point the camera circles around. It follows
@@ -2107,6 +2109,7 @@ function resetClimb() {
 // Start Climb: hide the menu and load the chosen route.
 function startClimb(chosenRoute) {
   game.route = chosenRoute;
+  buildWall();
   buildHolds();
   resetClimb();
   placeCameraInFront();

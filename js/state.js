@@ -8,10 +8,11 @@ import { warmUpWall } from "../routes/route-5-6.js";
 import { holdSampler } from "../routes/route-5-7.js";
 import { pocketLine } from "../routes/route-5-9.js";
 import { crimpTower } from "../routes/route-5-12.js";
+import { angleTest } from "../routes/route-angle-test.js";
 
 // Every route in the game. The menu shows one card for each.
 // New routes get imported above and added to this list.
-export const allRoutes = [warmUpWall, holdSampler, pocketLine, crimpTower];
+export const allRoutes = [warmUpWall, holdSampler, pocketLine, crimpTower, angleTest];
 
 export const game = {
   // The route being climbed. It changes when you pick one in the menu.

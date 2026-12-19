@@ -53,13 +53,8 @@ const lamp = new THREE.DirectionalLight("white", 1.5);
 lamp.position.set(5, 12, 8);
 scene.add(lamp);
 
-// 5. The climbing wall: a box 6 wide, 10 tall, 0.3 thick (1 unit = about 1 meter).
-//    Its center is at height 5, so the bottom sits on the floor at height 0.
-const wallShape = new THREE.BoxGeometry(6, 10, 0.3);
-const wallMaterial = new THREE.MeshStandardMaterial({ color: "tan" });
-const wall = new THREE.Mesh(wallShape, wallMaterial);
-wall.position.set(0, 5, 0);
-scene.add(wall);
+// 5. The climbing wall is built for each route in wall.js (step 33).
+//    (1 unit = about 1 meter.)
 
 // 6. The floor: a flat 12 by 12 square, like the padded mats in a gym.
 //    A plane starts out standing up, so we tip it back 90 degrees to lie flat.
@@ -69,6 +64,6 @@ const floor = new THREE.Mesh(floorShape, floorMaterial);
 floor.rotation.x = -Math.PI / 2;
 scene.add(floor);
 
-// Share these with the other files. (The lights, wall, and floor are already
+// Share these with the other files. (The lights and floor are already
 // in the scene, so no other file needs them.)
 export { gameArea, scene, camera, renderer };

@@ -1,0 +1,48 @@
+// Route data for "Angle Test" (step 33): a test route to show the new
+// angled wall. Bottom to top: a straight panel, a slab, then an overhang.
+// The holds are the Warm-Up Wall's jugs. They don't follow the angled
+// panels yet (that's step 34), so up high they float or sink into the wall.
+
+export const angleTest = {
+  id: "angle-test",
+  name: "Angle Test",
+  grade: "test",
+  holdColor: "teal",
+
+  // The wall's panels, from the bottom up (see js/wall.js).
+  // angle 0 = straight, below 0 = slab (leans back), above 0 = overhang.
+  wallPanels: [
+    { height: 3, angle: 0 },   // straight
+    { height: 3, angle: -15 }, // slab
+    { height: 4, angle: 30 }   // overhang
+  ],
+
+  // Which hold each limb starts on.
+  startPositions: {
+    leftFoot: "h1",
+    rightFoot: "h2",
+    leftHand: "h3",
+    rightHand: "h4"
+  },
+
+  holds: [
+    { id: "h1", kind: "start", type: "jug", x: -0.5, y: 0.4 },
+    { id: "h2", kind: "start", type: "jug", x: 0.4, y: 0.6 },
+    { id: "h3", kind: "start", type: "jug", x: -0.3, y: 1.3 },
+    { id: "h4", kind: "start", type: "jug", x: 0.5, y: 1.6 },
+    { id: "h5", kind: "normal", type: "jug", x: -0.3, y: 2.2 },
+    { id: "h6", kind: "normal", type: "jug", x: 0.3, y: 2.7 },
+    { id: "h7", kind: "normal", type: "jug", x: -0.4, y: 3.4 },
+    { id: "h8", kind: "normal", type: "jug", x: 0.5, y: 3.8 },
+    { id: "h9", kind: "normal", type: "jug", x: -0.2, y: 4.5 },
+    { id: "h10", kind: "normal", type: "jug", x: 0.6, y: 5.0 },
+    { id: "h11", kind: "normal", type: "jug", x: -0.2, y: 5.6 },
+    { id: "h12", kind: "normal", type: "jug", x: 0.4, y: 6.2 },
+    { id: "h13", kind: "normal", type: "jug", x: -0.4, y: 6.8 },
+    { id: "h14", kind: "normal", type: "jug", x: 0.3, y: 7.3 },
+    { id: "h15", kind: "normal", type: "jug", x: -0.3, y: 8.0 },
+    { id: "h16", kind: "normal", type: "jug", x: 0.5, y: 8.5 },
+    { id: "h17", kind: "normal", type: "jug", x: -0.2, y: 9.0 },
+    { id: "h18", kind: "finish", type: "jug", x: 0.2, y: 9.2 }
+  ]
+};
