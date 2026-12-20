@@ -29,6 +29,10 @@ const makerRoute = {
 };
 let nextHoldNumber = 1; // for the next hold's id
 let finishId = null;    // the id of the finish hold (null = not picked yet)
+// The start holds (Amy): just a list of up to 4 hold ids, for no limb in
+// particular. Try it and Save work out which limb goes on which (assignStarts).
+let startIds = [];
+const startHoldsNeeded = 4;
 
 // --- Keeping your work (part 2): the route you're making is saved in
 // localStorage after every change, and loaded again when the page opens.
@@ -40,7 +44,7 @@ function saveMakerWork() {
     grade: makerRoute.grade,
     holdColor: makerRoute.holdColor,
     wallPanels: makerRoute.wallPanels,
-    startPositions: makerRoute.startPositions,
+    startIds: startIds,
     holds: makerRoute.holds,
     nextHoldNumber: nextHoldNumber,
     finishId: finishId
@@ -59,7 +63,17 @@ function loadMakerWork() {
     makerRoute.grade = work.grade;
     makerRoute.holdColor = work.holdColor;
     makerRoute.wallPanels = work.wallPanels;
-    makerRoute.startPositions = work.startPositions;
+    if (work.startIds !== undefined) {
+      startIds = work.startIds;
+    } else if (work.startPositions !== undefined) {
+      // Work saved before Amy's change had a start for each limb: keep those
+      // holds as the start list (each one only once, and no empty ones).
+      for (const id of Object.values(work.startPositions)) {
+        if (id !== null && startIds.includes(id) === false) {
+          startIds.push(id);
+        }
+      }
+    }
     makerRoute.holds = work.holds;
     nextHoldNumber = work.nextHoldNumber;
     finishId = work.finishId;
@@ -80,15 +94,10 @@ const placeModes = [
   { id: "delete", label: "Delete hold" }
 ];
 const setModes = [
-  { id: "finish", label: "Set finish" },
-  { id: "leftHand", label: "Left hand start" },
-  { id: "rightHand", label: "Right hand start" },
-  { id: "leftFoot", label: "Left foot start" },
-  { id: "rightFoot", label: "Right foot start" }
+  { id: "finish", label: "Place finish" },
+  { id: "start", label: "Place start" }
 ];
 let chosenMode = "place";
-
-const limbLabels = { leftHand: "Left hand", rightHand: "Right hand", leftFoot: "Left foot", rightFoot: "Right foot" };
 
 const gridSize = 0.1;     // holds snap to a 0.1 grid
 const tooCloseGap = 0.15; // two holds can't be closer than this
@@ -148,7 +157,6 @@ function holdNear(x, y, gap) {
 
 // Give every hold the right kind: start, finish, or normal. Then redraw them.
 function refreshHolds() {
-  const startIds = Object.values(makerRoute.startPositions);
   for (const hold of makerRoute.holds) {
     if (hold.id === finishId) {
       hold.kind = "finish";
@@ -197,33 +205,54 @@ renderer.domElement.addEventListener("pointerup", function (event) {
   clickWall(snap(clickSpot.x), snap(clickSpot.y));
 });
 
+// Put a new hold of the chosen type at this spot. Gives back the new hold,
+// or null if it can't go there (the message says why).
+function placeHoldAt(x, y) {
+  if (Math.abs(x) > wallHalfWidth || y < gridSize || y > wallLength()) {
+    messageText.textContent = "That's off the wall.";
+    return null;
+  }
+  if (holdNear(x, y, tooCloseGap) !== null) {
+    messageText.textContent = "There's already a hold there.";
+    return null;
+  }
+  const id = "m" + nextHoldNumber;
+  nextHoldNumber = nextHoldNumber + 1;
+  // Number(x.toFixed(1)) turns 1.2000000001 into 1.2.
+  const hold = { id: id, kind: "normal", type: chosenType, x: Number(x.toFixed(1)), y: Number(y.toFixed(1)) };
+  makerRoute.holds.push(hold);
+  messageText.textContent = "Placed " + id + " (" + chosenType + ").";
+  playPlaceHold(); // step 40
+  return hold;
+}
+
 // Do whatever the chosen mode does, at this spot on the (flat) wall.
 function clickWall(x, y) {
   disarmReset(); // doing something else cancels a half-done Reset climb
   if (chosenMode === "place") {
-    if (Math.abs(x) > wallHalfWidth || y < gridSize || y > wallLength()) {
-      messageText.textContent = "That's off the wall.";
-      return;
-    }
-    if (holdNear(x, y, tooCloseGap) !== null) {
-      messageText.textContent = "There's already a hold there.";
-      return;
-    }
-    const id = "m" + nextHoldNumber;
-    nextHoldNumber = nextHoldNumber + 1;
-    // Number(x.toFixed(1)) turns 1.2000000001 into 1.2.
-    makerRoute.holds.push({ id: id, kind: "normal", type: chosenType, x: Number(x.toFixed(1)), y: Number(y.toFixed(1)) });
-    messageText.textContent = "Placed " + id + " (" + chosenType + ").";
-    playPlaceHold(); // step 40
+    placeHoldAt(x, y);
     refreshHolds();
     return;
   }
 
   // Every other mode picks a hold that's already there.
-  const hold = holdNear(x, y, pickGap);
+  let hold = holdNear(x, y, pickGap);
   if (hold === null) {
-    messageText.textContent = "Click on a hold.";
-    return;
+    if (chosenMode === "delete") {
+      messageText.textContent = "Click on a hold.";
+      return;
+    }
+    // Set start / Set finish on bare wall (Amy): place a new hold there
+    // first, and it becomes the start or finish below. (A full set of 4
+    // starts can't take another, so don't place one then.)
+    if (chosenMode === "start" && startIds.length === startHoldsNeeded) {
+      messageText.textContent = "You already have " + startHoldsNeeded + " start holds. Click one to take it away first.";
+      return;
+    }
+    hold = placeHoldAt(x, y);
+    if (hold === null) {
+      return; // off the wall, or too close to another hold
+    }
   }
 
   if (chosenMode === "delete") {
@@ -231,36 +260,72 @@ function clickWall(x, y) {
       return other !== hold;
     });
     // It can't be a start or the finish any more.
-    for (const limb in makerRoute.startPositions) {
-      if (makerRoute.startPositions[limb] === hold.id) {
-        makerRoute.startPositions[limb] = null;
-      }
-    }
+    startIds = startIds.filter(function (id) {
+      return id !== hold.id;
+    });
     if (finishId === hold.id) {
       finishId = null;
     }
     messageText.textContent = "Deleted " + hold.id + ".";
     playDeleteHold(); // step 40
   } else if (chosenMode === "finish") {
-    if (Object.values(makerRoute.startPositions).includes(hold.id)) {
+    if (startIds.includes(hold.id)) {
       messageText.textContent = "A start hold can't be the finish.";
       return;
     }
     finishId = hold.id;
     messageText.textContent = hold.id + " is the finish.";
     playSetHold("finish"); // step 40
-  } else {
-    // One of the four start modes: chosenMode is the limb's name.
+  } else if (chosenMode === "start") {
+    // Click a hold to make it a start hold; click it again to take that away.
     if (hold.id === finishId) {
       messageText.textContent = "The finish can't be a start hold.";
       return;
     }
-    // (Starts that are too far apart are caught by the check screen later.)
-    makerRoute.startPositions[chosenMode] = hold.id;
-    messageText.textContent = limbLabels[chosenMode] + " starts on " + hold.id + ".";
-    playSetHold(chosenMode); // step 40
+    if (startIds.includes(hold.id)) {
+      startIds = startIds.filter(function (id) {
+        return id !== hold.id;
+      });
+      messageText.textContent = hold.id + " isn't a start hold any more (" + startIds.length + " of " + startHoldsNeeded + ").";
+      playSetHold("startOff"); // step 40
+    } else {
+      if (startIds.length === startHoldsNeeded) {
+        messageText.textContent = "You already have " + startHoldsNeeded + " start holds. Click one to take it away first.";
+        return;
+      }
+      // (Starts that are too far apart are caught by the check screen later.)
+      startIds.push(hold.id);
+      messageText.textContent = hold.id + " is a start hold (" + startIds.length + " of " + startHoldsNeeded + ").";
+      playSetHold("start"); // step 40
+    }
   }
   refreshHolds();
+}
+
+// Which limb starts on which start hold (Amy): the two highest holds are
+// for the hands and the two lowest for the feet. In each pair, the one
+// further left is the left one. Only works with exactly 4 start holds.
+function assignStarts() {
+  const starts = startIds.map(function (id) {
+    return makerRoute.holds.find(function (hold) {
+      return hold.id === id;
+    });
+  });
+  // Highest first (and, at the same height, left first).
+  starts.sort(function (a, b) {
+    return b.y - a.y || a.x - b.x;
+  });
+  const hands = [starts[0], starts[1]];
+  const feet = [starts[2], starts[3]];
+  // Left first.
+  hands.sort(function (a, b) { return a.x - b.x; });
+  feet.sort(function (a, b) { return a.x - b.x; });
+  makerRoute.startPositions = {
+    leftHand: hands[0].id,
+    rightHand: hands[1].id,
+    leftFoot: feet[0].id,
+    rightFoot: feet[1].id
+  };
 }
 
 // Can the climber reach all four starts at once? (true until all four are set)
@@ -490,6 +555,7 @@ function clearMakerRoute() {
   makerRoute.holdColor = "#ff8800";
   makerRoute.wallPanels = [{ height: 10, angle: 0 }];
   makerRoute.startPositions = { leftHand: null, rightHand: null, leftFoot: null, rightFoot: null };
+  startIds = [];
   makerRoute.holds = [];
   nextHoldNumber = 1;
   finishId = null;
@@ -558,17 +624,16 @@ document.getElementById("maker-back").addEventListener("click", function () {
 function routeChecks() {
   const checks = [];
   checks.push({ text: "The route has a name", passed: makerRoute.name.trim() !== "" });
-  let allStartsSet = true;
-  for (const limb in limbLabels) {
-    const isSet = makerRoute.startPositions[limb] !== null;
-    if (isSet === false) {
-      allStartsSet = false;
-    }
-    checks.push({ text: limbLabels[limb] + " start is set", passed: isSet });
-  }
+  const allStartsSet = startIds.length === startHoldsNeeded;
+  checks.push({
+    text: "There are " + startHoldsNeeded + " start holds (you have " + startIds.length + ")",
+    passed: allStartsSet
+  });
   checks.push({ text: "There is a finish hold", passed: finishId !== null });
-  // The reach check only works once all four starts are set.
+  // The reach check only works once all four starts are set. Then the
+  // game picks which limb goes on which start hold (assignStarts).
   if (allStartsSet) {
+    assignStarts();
     checks.push({ text: "The starts are close enough to reach", passed: startsAreReachable() });
   } else {
     checks.push({ text: "The starts are close enough to reach (set all four starts first)", passed: false });

@@ -290,11 +290,9 @@ function playAddPanel() {
   playTone(392, 587, 0.2, "triangle", 0.15, 0.15);
 }
 
-// Route maker: making a hold a start or the finish. The finish gets a
-// little two-note fanfare. Starts get one note: left hand is the highest
-// and right foot the lowest, so each limb sounds different.
-const startPitches = { leftHand: 880, rightHand: 784, leftFoot: 659, rightFoot: 587 };
-
+// Route maker: setting the finish or a start hold. The finish gets a little
+// two-note fanfare. A new start hold gets a note going up, and taking a
+// start away gets a note going down.
 function playSetHold(what) {
   if (soundIsOn === false) {
     return;
@@ -302,8 +300,10 @@ function playSetHold(what) {
   if (what === "finish") {
     playTone(784, 784, 0.12, "triangle", 0.25, 0);
     playTone(1047, 1047, 0.3, "triangle", 0.25, 0.12);
+  } else if (what === "start") {
+    playTone(587, 784, 0.15, "sine", 0.25, 0);
   } else {
-    playTone(startPitches[what], startPitches[what], 0.15, "sine", 0.25, 0);
+    playTone(784, 587, 0.15, "sine", 0.2, 0); // "startOff"
   }
 }
 
