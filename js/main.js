@@ -2344,7 +2344,15 @@ function showWorldBehindMenu(route) {
   const halfView = Math.tan(camera.fov * Math.PI / 360); // half the view, per unit away
   const backForWidth = (stripWidth / 2 + 1) / (halfView * camera.aspect * openPart);
   const backForHeight = 6.5 / halfView;
-  const distance = Math.min(Math.max(backForWidth, backForHeight), controls.maxDistance);
+  // Overhangs stick out toward you, so back up that much more (step 39).
+  let mostOut = 0;
+  for (const lane of lanes) {
+    for (const panel of lane.panels) {
+      const topOut = panel.frontZ + panel.height * Math.sin(panel.tilt); // the panel's top edge
+      mostOut = Math.max(mostOut, panel.frontZ, topOut);
+    }
+  }
+  const distance = Math.min(Math.max(backForWidth, backForHeight) + mostOut, controls.maxDistance);
 
   // The panel covers the left part of the screen, so slide the camera left:
   // the strip then sits in the middle of the part you can see.

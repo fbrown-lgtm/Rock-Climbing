@@ -732,3 +732,10 @@ body {
   font-size: 15px;
   color: #cccccc;
 }
+
+/* Keep each checkbox with its word ("Completed" never wraps away from its box). */
+#filters .filter-check {
+  display: inline-block;
+  white-space: nowrap;
+  margin-top: 6px;
+}

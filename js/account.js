@@ -193,6 +193,7 @@ function showAccount() {
     " | 5.8: " + (account.ascentsByDifficulty["5.8"] || 0) +
     " | 5.9: " + account.ascentsByDifficulty["5.9"] +
     " | 5.10: " + (account.ascentsByDifficulty["5.10"] || 0) +
+    " | 5.11: " + (account.ascentsByDifficulty["5.11"] || 0) +
     " | 5.12: " + account.ascentsByDifficulty["5.12"]);
   addStatLine("Total falls: " + account.totalFalls);
   addStatLine("Time climbed: " + formatTime(account.timeClimbed));

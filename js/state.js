@@ -11,10 +11,13 @@ import { pocketLine } from "../routes/route-5-9.js";
 import { underclingRoof } from "../routes/route-5-10.js";
 import { crimpTower } from "../routes/route-5-12.js";
 import { angleTest } from "../routes/route-angle-test.js";
+import { slabDance } from "../routes/route-w2-slab-dance.js";
+import { theProw } from "../routes/route-w2-the-prow.js";
+import { caveRoof } from "../routes/route-w2-cave-roof.js";
 
 // Every route in the game. The menu shows one card for each.
 // New routes get imported above and added to this list.
-export const allRoutes = [warmUpWall, holdSampler, sloperSlab, pocketLine, underclingRoof, crimpTower, angleTest];
+export const allRoutes = [warmUpWall, holdSampler, sloperSlab, pocketLine, underclingRoof, crimpTower, slabDance, angleTest, theProw, caveRoof];
 
 export const game = {
   // The route being climbed. It changes when you pick one in the menu.

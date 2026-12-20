@@ -26,14 +26,17 @@ import { worlds } from "./worlds.js";
 
 const wallWidth = 6;        // left to right (x from -3 to 3) for a climb on its own
 const laneWidth = 3;        // each climb's lane in a world strip
-const dividerWidth = 0.06;  // the dark strip between two lanes
+const joinWidth = 0.4;      // the bent strip that joins two lanes (part of each lane's 3)
+const joinSteps = 80;       // how many little pieces the joining strip is made of
 const wallThickness = 0.3;
 const frontDepth = wallThickness / 2; // on the flat wall, the front face is at z = 0.15
 const plainWall = [{ height: 10, angle: 0 }];
 
 const wallMaterial = new THREE.MeshStandardMaterial({ color: "tan" });
-const dividerMaterial = new THREE.MeshStandardMaterial({ color: "#3a2a1a" });
-const panelMeshes = []; // every panel, divider and sign in the scene, so we can remove them later
+// The joining strip between two lanes: a bit darker, so you can still see
+// where one climb ends. DoubleSide: it's a thin sheet, seen from both sides.
+const joinMaterial = new THREE.MeshStandardMaterial({ color: "#a8875a", side: THREE.DoubleSide });
+const panelMeshes = []; // every panel, join strip and sign in the scene, so we can remove them later
 
 // Your lane: how far the climber may go to each side of x = 0.
 // Changed by buildWall (half of laneWidth, or of wallWidth for a lone climb).
@@ -191,11 +194,13 @@ function buildWall() {
 
   const stripRoutes = stripRoutesFor(game.route);
   const isStrip = stripRoutes.length > 1;
-  let width = wallWidth;
+  let width = wallWidth;       // the room each lane takes up
+  let panelWidth = wallWidth;  // the lane's own panels (a bit less, on a strip)
   if (isStrip) {
     width = laneWidth;
+    panelWidth = laneWidth - joinWidth;
   }
-  laneHalfWidth = width / 2;
+  laneHalfWidth = panelWidth / 2; // the climber stays on your lane's own panels
 
   // Work out each lane: your lane at 0, the others laneWidth apart.
   const yourPlace = stripRoutes.indexOf(game.route);
@@ -216,7 +221,7 @@ function buildWall() {
     const lane = lanes[i];
     for (const panel of lane.panels) {
       const middleY = panel.startY + panel.height / 2;
-      const shape = new THREE.BoxGeometry(width, panel.height, wallThickness);
+      const shape = new THREE.BoxGeometry(panelWidth, panel.height, wallThickness);
       const mesh = new THREE.Mesh(shape, lane.material);
       // The middle of the box: halfway up the panel, and half the thickness
       // back from the front face (on the flat wall, that's z = 0).
@@ -228,21 +233,63 @@ function buildWall() {
       }
       scene.add(mesh);
       panelMeshes.push(mesh);
-
-      // A dark divider strip on the lane's right edge (not after the last lane).
-      if (i < lanes.length - 1) {
-        const dividerShape = new THREE.BoxGeometry(dividerWidth, panel.height, wallThickness + 0.04);
-        const divider = new THREE.Mesh(dividerShape, dividerMaterial);
-        divider.position.copy(wallPoint(lane.centerX + width / 2, middleY, 0, lane.panels));
-        divider.rotation.x = panel.tilt;
-        scene.add(divider);
-        panelMeshes.push(divider);
-      }
+    }
+    // Join this lane smoothly to the next one (not after the last lane).
+    if (i < lanes.length - 1) {
+      addJoin(lane, lanes[i + 1], panelWidth);
     }
     if (isStrip) {
       addSign(lane);
     }
   }
+}
+
+// How tall a lane's wall is, measured up its surface (flat y).
+function laneHeight(lane) {
+  const top = lane.panels[lane.panels.length - 1];
+  return top.startY + top.height;
+}
+
+// The strip that joins two lanes side by side. Their walls can have
+// different angles (a straight one next to an overhang), so the strip bends
+// from the left lane's edge over to the right lane's edge. It's made of many
+// thin pieces from bottom to top: at each step, the same fraction of the way
+// up both walls, joined with two triangles.
+function addJoin(leftLane, rightLane, panelWidth) {
+  const leftX = leftLane.centerX + panelWidth / 2;   // the left lane's right edge
+  const rightX = rightLane.centerX - panelWidth / 2; // the right lane's left edge
+  const leftHeight = laneHeight(leftLane);
+  const rightHeight = laneHeight(rightLane);
+
+  // Two points at each step: one on each lane's front face (flat z = 0.15).
+  const corners = [];
+  for (let step = 0; step <= joinSteps; step = step + 1) {
+    const part = step / joinSteps; // 0 at the bottom, 1 at the top
+    const leftPoint = wallPoint(leftX, part * leftHeight, frontDepth, leftLane.panels);
+    const rightPoint = wallPoint(rightX, part * rightHeight, frontDepth, rightLane.panels);
+    corners.push(leftPoint.x, leftPoint.y, leftPoint.z);
+    corners.push(rightPoint.x, rightPoint.y, rightPoint.z);
+  }
+
+  // Each piece between step and step + 1 is a four-sided patch: two triangles.
+  // (Corner numbers: 2 * step is the left point, 2 * step + 1 the right one.)
+  const triangles = [];
+  for (let step = 0; step < joinSteps; step = step + 1) {
+    const left = 2 * step;
+    const right = 2 * step + 1;
+    const upLeft = 2 * step + 2;
+    const upRight = 2 * step + 3;
+    triangles.push(left, right, upRight);
+    triangles.push(left, upRight, upLeft);
+  }
+
+  const shape = new THREE.BufferGeometry();
+  shape.setAttribute("position", new THREE.Float32BufferAttribute(corners, 3));
+  shape.setIndex(triangles);
+  shape.computeVertexNormals(); // so the light shades it properly
+  const join = new THREE.Mesh(shape, joinMaterial);
+  scene.add(join);
+  panelMeshes.push(join);
 }
 
 // Light up one route's lane (the menu does this when the mouse is over its
