@@ -9,6 +9,9 @@ import { account, isCompleted, isLiked, toggleLike, resetAccount, showAccount } 
 import { resetKeys } from "./settings.js";
 import { resetMakerRoute, deleteMyRoute } from "./maker.js";
 import { worlds, finishedClimbsIn, worldBefore, worldIsUnlocked } from "./worlds.js";
+import {
+  playLike, playSwitchWorld, playResetAccount, playSearchType, playHoverClimb, playGradeButton, playCheckbox
+} from "./sounds.js";
 
 // 20. The menu: the first screen you see. It lists the routes,
 //     and Start Climb loads one. Menu (M) and Back to menu bring it back.
@@ -155,6 +158,7 @@ function switchWorld(step) {
   const newPlace = (place + step + choices.length) % choices.length;
   chosenWorld = choices[newPlace];
   menuMessage.textContent = "";
+  playSwitchWorld(); // step 40
   showMenuScreen();
 }
 
@@ -273,6 +277,7 @@ function makeRouteCard(oneRoute) {
   // The mouse over the card lights up the climb's lane behind the menu and
   // puts the climber on it (see whenClimbHovered).
   card.addEventListener("mouseenter", function () {
+    playHoverClimb(); // step 40
     if (hoverFunction !== null) {
       hoverFunction(oneRoute);
     }
@@ -295,6 +300,7 @@ function makeRouteCard(oneRoute) {
   likeButton.addEventListener("click", function (event) {
     event.stopPropagation(); // a Like click is not a click on the card (no climb starts)
     toggleLike(oneRoute.id);
+    playLike(isLiked(oneRoute.id)); // step 40: a pop up for a like, down for an unlike
     showRouteCards(); // redraw so the heart changes
   });
 
@@ -336,6 +342,7 @@ function makeRouteCard(oneRoute) {
 // The "input" event happens every time the text changes.
 searchBox.addEventListener("input", function () {
   searchText = searchBox.value;
+  playSearchType(); // step 40
   showRouteCards();
 });
 
@@ -345,11 +352,13 @@ const completedCheckbox = document.getElementById("filter-completed");
 
 likedCheckbox.addEventListener("change", function () {
   onlyLiked = likedCheckbox.checked;
+  playCheckbox(likedCheckbox.checked); // step 40
   showRouteCards();
 });
 
 completedCheckbox.addEventListener("change", function () {
   onlyCompleted = completedCheckbox.checked;
+  playCheckbox(completedCheckbox.checked); // step 40
   showRouteCards();
 });
 
@@ -361,6 +370,7 @@ for (const button of gradeButtons) {
       other.classList.remove("selected");
     }
     button.classList.add("selected");
+    playGradeButton(Array.from(gradeButtons).indexOf(button)); // step 40: its place in the row
     showRouteCards();
   });
 }
@@ -370,6 +380,7 @@ const menuMessage = document.getElementById("menu-message");
 const confirmPopup = document.getElementById("confirm-popup");
 document.getElementById("confirm-yes").addEventListener("click", function () {
   // Start a brand-new account, save it, and redraw.
+  playResetAccount(); // step 40
   resetAccount();
   resetKeys(); // the keys go back to the starting keys too
   resetMakerRoute(); // and the route in the route maker is erased

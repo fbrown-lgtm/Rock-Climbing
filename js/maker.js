@@ -10,6 +10,10 @@ import { buildWall, wallPoint, flatSpotFromRay } from "./wall.js";
 import { buildHolds } from "./holds.js";
 import { setClimberVisible, limbsNotOverstretched } from "./climber.js";
 import { isTyping } from "./menu.js";
+import {
+  playPlaceHold, playAddPanel, playSetHold, playDeleteHold, playRemovePanel, playNotReady, playColorChange, setFlyWind,
+  playHoldType, playCheckOk
+} from "./sounds.js";
 
 // The route being made. It looks just like a route file's route.
 // Holds get ids m1, m2, m3... while you make it.
@@ -210,6 +214,7 @@ function clickWall(x, y) {
     // Number(x.toFixed(1)) turns 1.2000000001 into 1.2.
     makerRoute.holds.push({ id: id, kind: "normal", type: chosenType, x: Number(x.toFixed(1)), y: Number(y.toFixed(1)) });
     messageText.textContent = "Placed " + id + " (" + chosenType + ").";
+    playPlaceHold(); // step 40
     refreshHolds();
     return;
   }
@@ -235,6 +240,7 @@ function clickWall(x, y) {
       finishId = null;
     }
     messageText.textContent = "Deleted " + hold.id + ".";
+    playDeleteHold(); // step 40
   } else if (chosenMode === "finish") {
     if (Object.values(makerRoute.startPositions).includes(hold.id)) {
       messageText.textContent = "A start hold can't be the finish.";
@@ -242,6 +248,7 @@ function clickWall(x, y) {
     }
     finishId = hold.id;
     messageText.textContent = hold.id + " is the finish.";
+    playSetHold("finish"); // step 40
   } else {
     // One of the four start modes: chosenMode is the limb's name.
     if (hold.id === finishId) {
@@ -251,6 +258,7 @@ function clickWall(x, y) {
     // (Starts that are too far apart are caught by the check screen later.)
     makerRoute.startPositions[chosenMode] = hold.id;
     messageText.textContent = limbLabels[chosenMode] + " starts on " + hold.id + ".";
+    playSetHold(chosenMode); // step 40
   }
   refreshHolds();
 }
@@ -288,7 +296,7 @@ function showChoices() {
   makeChoiceButtons(typeArea, holdTypes,
     function (type) { return type; },
     function (type) { return type === chosenType; },
-    function (type) { chosenType = type; chosenMode = "place"; });
+    function (type) { chosenType = type; chosenMode = "place"; playHoldType(type); });
   makeChoiceButtons(placeModeArea, placeModes,
     function (mode) { return mode.label; },
     function (mode) { return mode.id === chosenMode; },
@@ -330,6 +338,7 @@ function showWallList() {
     removeButton.disabled = makerRoute.wallPanels.length === 1; // keep at least one
     removeButton.addEventListener("click", function () {
       makerRoute.wallPanels.splice(index, 1); // take this panel out of the list
+      playRemovePanel(); // step 40
       rebuildWall();
     });
 
@@ -340,6 +349,7 @@ function showWallList() {
 
 document.getElementById("maker-add-panel").addEventListener("click", function () {
   makerRoute.wallPanels.push({ height: 3, angle: 0 });
+  playAddPanel(); // step 40
   rebuildWall();
 });
 
@@ -360,6 +370,7 @@ gradeBox.addEventListener("input", function () {
 });
 colorBox.addEventListener("input", function () {
   makerRoute.holdColor = colorBox.value;
+  playColorChange(colorBox.value); // step 40
   refreshHolds();
 });
 
@@ -409,6 +420,7 @@ function fly(time) {
   const seconds = lastFlyTime === null ? 0 : Math.min((time - lastFlyTime) / 1000, 0.1);
   lastFlyTime = time;
   if (game.isInMaker === false) {
+    setFlyWind(false); // step 40: no wind outside the maker
     return;
   }
   let moveRight = 0;
@@ -421,8 +433,10 @@ function fly(time) {
   if (keysHeld.KeyD || keysHeld.ArrowRight) { moveRight = moveRight + 1; }
   if (keysHeld.KeyA || keysHeld.ArrowLeft) { moveRight = moveRight - 1; }
   if (moveRight === 0 && moveUp === 0 && moveForward === 0) {
+    setFlyWind(false); // step 40: the wind fades out when you stop
     return;
   }
+  setFlyWind(true); // step 40: a quiet wind while you fly
   // The camera's own "right", "up" and "forward" directions: turn plain right
   // (1, 0, 0), up (0, 1, 0) and forward (0, 0, -1, a camera looks along -z)
   // the same way the camera is turned (its quaternion).
@@ -583,11 +597,13 @@ function routeIsReady() {
     checkList.appendChild(item);
   }
   checkPopup.style.display = "block";
+  playNotReady(); // step 40
   return false;
 }
 
 document.getElementById("maker-check-ok").addEventListener("click", function () {
   checkPopup.style.display = "none";
+  playCheckOk(); // step 40
 });
 
 // Try it: climb the route right now.

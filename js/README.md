@@ -14,4 +14,4 @@ JavaScript game logic goes here. index.html loads main.js, and main.js loads the
 - `maker.js`: the route maker: placing and deleting holds, picking starts and the finish, changing wall panels, and Try it.
 - `worlds.js`: the worlds (step 37): which routes are in each world, and how many finished climbs unlock the next one.
 - `settings.js`: the Settings screen and the list of every key (`keyBindings`).
-- `sounds.js`: sound effects made with Web Audio (grab, fall, landing, finish) and the "Sound on" checkbox.
+- `sounds.js`: sound effects made with Web Audio (grab, fall, landing, finish, checkpoint, rest, sliders, likes, menu scrolling and world switching, starting a climb) and the "Sound on" checkbox.

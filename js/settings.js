@@ -2,6 +2,8 @@
 // keys, lets the player change them, and saves them in localStorage. The rest
 // of the game asks this file which key does what (pressedKeyIs / keyFor).
 
+import { playKeyChanged, playResetKeys, playTargetHit } from "./sounds.js";
+
 // Every key in the game. "id" is the name the code uses, "action" is what the
 // player sees, and "key" is the key (written the way the browser names it in
 // event.key, in lowercase). "fixed: true" means it can't be changed.
@@ -226,6 +228,7 @@ document.addEventListener("keydown", function (event) {
 
   waitingForKey = null;
   settingsMessage.textContent = message;
+  playKeyChanged(); // step 40
   saveKeys();
   drawKeyTable();
   updateKeyLabels();
@@ -261,6 +264,7 @@ function resetKeys() {
 document.getElementById("reset-keys").addEventListener("click", function () {
   resetKeys();
   settingsMessage.textContent = "All keys are back to the starting keys.";
+  playResetKeys(); // step 40
 });
 
 // When the game loads: use the saved keys, and show them on the buttons.
@@ -357,6 +361,7 @@ testBox.addEventListener("mousemove", function (event) {
   if (Math.sqrt(dx * dx + dy * dy) < targetSize / 2) {
     targetsHit = targetsHit + 1;
     testText.textContent = "Targets hit: " + targetsHit + ". Esc stops.";
+    playTargetHit(targetsHit); // step 40
     moveTestTarget();
   }
 });

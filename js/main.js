@@ -21,7 +21,7 @@ import { isTyping, gameKeysAreOff, showMenuScreen, whenStartClimbPressed, whenWo
 // for an action, since the player can change keys on the Settings screen.
 import { pressedKeyIs, isChoosingKey, mouseSensitivity } from "./settings.js";
 // Sound effects (step 40).
-import { playGrab, playFall, playLanding, playFinish } from "./sounds.js";
+import { playGrab, playFall, playLanding, playFinish, playCheckpoint, playRest, playRestTick, playStartClimb, playBackToMenu } from "./sounds.js";
 // Load the climber: its data, 3D parts, drawing, and reach math (climber.js).
 import {
   climber,
@@ -1547,6 +1547,7 @@ function rest() {
   } else {
     statusText.textContent = "Bad rest spot! (score " + score + ")";
   }
+  playRest(score > 0); // step 40
 
   // Math.abs makes a number positive (-4 becomes 4): how many 1-point steps to take.
   const steps = Math.abs(score);
@@ -1566,6 +1567,7 @@ function rest() {
       }
     }
     stepsDone = stepsDone + 1;
+    playRestTick(stepsDone, score > 0); // step 40: a blip for each point
 
     if (stepsDone === steps) {
       // The rest is finished.
@@ -2186,6 +2188,7 @@ saveCheckpointButton.addEventListener("click", function () {
   resetPressedSinceMove = false;
   updateGhost();
   statusText.textContent = "Checkpoint saved.";
+  playCheckpoint(); // step 40
 });
 
 // The T key presses the Save checkpoint button for you. A greyed-out
@@ -2316,6 +2319,7 @@ function startClimb(chosenRoute) {
   gameArea.classList.remove("in-menu"); // and the climbing HUD (style.css)
   // "Back to maker" only shows while trying a route from the route maker (step 36).
   if (chosenRoute.isMakerTest) {
+    playStartClimb(); // step 40 (a menu climb already played it when the zoom began)
     makerReturnButton.style.display = "inline-block";
   } else {
     makerReturnButton.style.display = "none";
@@ -2325,6 +2329,7 @@ function startClimb(chosenRoute) {
 
 // Back to the menu: end the climb and show the route list.
 function showMenu() {
+  playBackToMenu(); // step 40
   document.exitPointerLock(); // the menu uses the real mouse
   resetClimb();
   menuScreen.style.display = "block";
@@ -2447,6 +2452,7 @@ function zoomIntoClimb(route) {
   if (game.route !== route) {
     showWorldBehindMenu(route); // (only if the mouse never went over its card)
   }
+  playStartClimb(); // step 40: a whoosh while the camera zooms in
   setClimberVisible(true);
   lightUpLane(null);
   menuScreen.style.display = "none"; // the panel and the bottom bar go away

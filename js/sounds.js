@@ -1,4 +1,6 @@
-// Sound effects (step 40): grab, fall, finish.
+// Sound effects (step 40): grab, fall, finish, and (Amy) checkpoint, menu
+// scrolling, resting, sliders, liking and starting a climb, then going back
+// to the menu, the menu's bottom buttons and the route maker.
 // There are no sound files. The browser's Web Audio makes each sound from
 // simple waves (beeps) and noise (a "shhh" sound), the way old arcade games did.
 
@@ -81,13 +83,22 @@ function playNoise(startFilter, endFilter, seconds, volume, delay) {
   noise.stop(start + seconds);
 }
 
-// A limb grabs a hold: a short, low "tock".
+// A random number between low and high (for sounds that change a little each time).
+function randomBetween(low, high) {
+  return low + Math.random() * (high - low);
+}
+
+// A limb grabs a hold: a short, low "tock". Amy: it's slightly different
+// every time (pitch, length, loudness and scrape), so moves don't all
+// sound exactly the same.
 function playGrab() {
   if (soundIsOn === false) {
     return;
   }
-  playTone(500, 180, 0.08, "triangle", 0.35, 0);
-  playNoise(3000, 500, 0.04, 0.15, 0); // a tiny scrape at the start
+  const pitch = randomBetween(0.85, 1.15); // 1 = the normal pitch
+  const length = randomBetween(0.07, 0.1);
+  playTone(500 * pitch, 180 * pitch, length, "triangle", randomBetween(0.28, 0.4), 0);
+  playNoise(randomBetween(2200, 3800), 500, 0.04, randomBetween(0.1, 0.2), 0); // a tiny scrape at the start
 }
 
 // Letting go: wind rushing past, with a falling tone.
@@ -123,4 +134,428 @@ function playFinish() {
   }
 }
 
-export { playGrab, playFall, playLanding, playFinish };
+// Saving a checkpoint: two quick bright "ding-ding" notes.
+function playCheckpoint() {
+  if (soundIsOn === false) {
+    return;
+  }
+  playTone(880, 880, 0.12, "sine", 0.3, 0);
+  playTone(1320, 1320, 0.25, "sine", 0.3, 0.1);
+}
+
+// Starting a rest: a slow breath (soft noise), then a calm low note for a
+// good rest, or a sad falling note for a bad rest spot.
+function playRest(isGoodRest) {
+  if (soundIsOn === false) {
+    return;
+  }
+  playNoise(1200, 300, 0.8, 0.12, 0);
+  if (isGoodRest) {
+    playTone(392, 523, 0.5, "sine", 0.2, 0.1);
+  } else {
+    playTone(330, 196, 0.5, "sine", 0.2, 0.1);
+  }
+}
+
+// Each point of stamina a rest gives or takes: a tiny blip. The blips go up
+// in pitch as the rest goes on (or down, for a bad rest).
+function playRestTick(stepNumber, isGoodRest) {
+  if (soundIsOn === false) {
+    return;
+  }
+  let pitch = 600 + stepNumber * 40;
+  if (isGoodRest === false) {
+    pitch = 500 - stepNumber * 25;
+  }
+  playTone(pitch, pitch, 0.05, "sine", 0.08, 0);
+}
+
+// Moving any slider: a tiny click. The higher the slider, the higher the
+// click, so you can "hear" where it is. "fraction" is 0 at the left end and
+// 1 at the right end.
+function playSlide(fraction) {
+  if (soundIsOn === false) {
+    return;
+  }
+  const pitch = 300 + fraction * 900;
+  playTone(pitch, pitch, 0.03, "square", 0.05, 0);
+}
+
+// Every slider on every screen: one listener on the whole page hears them
+// all (an "input" event bubbles up from the slider to the document).
+document.addEventListener("input", function (event) {
+  const slider = event.target;
+  if (slider.type !== "range") {
+    return; // a text box or checkbox, not a slider
+  }
+  const min = parseFloat(slider.min);
+  const max = parseFloat(slider.max);
+  playSlide((parseFloat(slider.value) - min) / (max - min));
+});
+
+// Liking a climb: a happy "pop" going up. Unliking: the same pop going down.
+function playLike(isNowLiked) {
+  if (soundIsOn === false) {
+    return;
+  }
+  if (isNowLiked) {
+    playTone(500, 1000, 0.12, "triangle", 0.3, 0);
+  } else {
+    playTone(700, 350, 0.12, "triangle", 0.2, 0);
+  }
+}
+
+// Scrolling the menu's route list: a soft tick every scrollTickGap pixels.
+// Switching worlds with the arrows: a quick swish.
+const scrollTickGap = 40;
+let lastTickScroll = 0; // where the list was the last time it ticked
+
+function playScrollTick() {
+  if (soundIsOn === false) {
+    return;
+  }
+  playTone(1000, 800, 0.02, "sine", 0.06, 0);
+}
+
+document.getElementById("menu-panel").addEventListener("scroll", function (event) {
+  const scroll = event.target.scrollTop;
+  if (Math.abs(scroll - lastTickScroll) >= scrollTickGap) {
+    lastTickScroll = scroll;
+    playScrollTick();
+  }
+});
+
+function playSwitchWorld() {
+  if (soundIsOn === false) {
+    return;
+  }
+  playNoise(800, 4000, 0.2, 0.15, 0);
+  playTone(400, 700, 0.15, "triangle", 0.12, 0);
+}
+
+// Starting a climb: a rising "whoosh" while the camera zooms in, then a
+// "go!" note.
+function playStartClimb() {
+  if (soundIsOn === false) {
+    return;
+  }
+  playNoise(300, 3000, 0.7, 0.18, 0);
+  playTone(300, 600, 0.7, "sine", 0.12, 0);
+  playTone(784, 784, 0.2, "triangle", 0.25, 0.75);
+}
+
+// Going back to the menu: a falling swish.
+function playBackToMenu() {
+  if (soundIsOn === false) {
+    return;
+  }
+  playNoise(3000, 400, 0.3, 0.15, 0);
+  playTone(700, 350, 0.25, "triangle", 0.15, 0);
+}
+
+// The buttons on the menu's bottom bar (Account, Settings, Route maker):
+// a short "click-up".
+function playMenuButton() {
+  if (soundIsOn === false) {
+    return;
+  }
+  playTone(600, 900, 0.08, "square", 0.08, 0);
+}
+
+for (const button of document.querySelectorAll("#menu-bar button")) {
+  button.addEventListener("click", playMenuButton);
+}
+// The Back buttons on the Account and Settings screens go back to the menu too.
+document.getElementById("account-back").addEventListener("click", playBackToMenu);
+document.getElementById("settings-back").addEventListener("click", playBackToMenu);
+
+// Route maker: placing a hold. A "clunk", like bolting a hold onto the
+// wall, a little different each time.
+function playPlaceHold() {
+  if (soundIsOn === false) {
+    return;
+  }
+  const pitch = randomBetween(0.9, 1.1);
+  playTone(260 * pitch, 120 * pitch, 0.12, "square", 0.12, 0);
+  playNoise(2000, 300, 0.08, 0.2, 0);
+}
+
+// Route maker: adding a wall panel. A deep wooden thud, then a rising note.
+function playAddPanel() {
+  if (soundIsOn === false) {
+    return;
+  }
+  playTone(110, 55, 0.35, "sine", 0.6, 0);
+  playNoise(500, 100, 0.25, 0.3, 0);
+  playTone(392, 587, 0.2, "triangle", 0.15, 0.15);
+}
+
+// Route maker: making a hold a start or the finish. The finish gets a
+// little two-note fanfare. Starts get one note: left hand is the highest
+// and right foot the lowest, so each limb sounds different.
+const startPitches = { leftHand: 880, rightHand: 784, leftFoot: 659, rightFoot: 587 };
+
+function playSetHold(what) {
+  if (soundIsOn === false) {
+    return;
+  }
+  if (what === "finish") {
+    playTone(784, 784, 0.12, "triangle", 0.25, 0);
+    playTone(1047, 1047, 0.3, "triangle", 0.25, 0.12);
+  } else {
+    playTone(startPitches[what], startPitches[what], 0.15, "sine", 0.25, 0);
+  }
+}
+
+// Route maker: deleting a hold. A "pop" going down.
+function playDeleteHold() {
+  if (soundIsOn === false) {
+    return;
+  }
+  playTone(600, 150, 0.12, "triangle", 0.25, 0);
+  playNoise(1500, 200, 0.06, 0.15, 0);
+}
+
+// Route maker: removing a panel. The add-panel sound backwards: a falling
+// note, then the thud.
+function playRemovePanel() {
+  if (soundIsOn === false) {
+    return;
+  }
+  playTone(587, 392, 0.2, "triangle", 0.15, 0);
+  playTone(110, 45, 0.35, "sine", 0.6, 0.15);
+  playNoise(500, 100, 0.25, 0.3, 0.15);
+}
+
+// Settings: a key was changed. A "click-clack", like pressing a key.
+function playKeyChanged() {
+  if (soundIsOn === false) {
+    return;
+  }
+  playNoise(5000, 2000, 0.03, 0.2, 0);
+  playTone(1200, 900, 0.04, "square", 0.08, 0);
+  playNoise(4000, 1500, 0.03, 0.15, 0.07);
+  playTone(1000, 700, 0.04, "square", 0.06, 0.07);
+}
+
+// Settings: Reset keys. Three notes going down (back to the start).
+function playResetKeys() {
+  if (soundIsOn === false) {
+    return;
+  }
+  const notes = [784, 659, 523];
+  for (let i = 0; i < notes.length; i++) {
+    playTone(notes[i], notes[i], 0.12, "triangle", 0.2, i * 0.1);
+  }
+}
+
+// Settings: hitting the target in the sensitivity test. A bright "pop".
+// Each hit is a little higher than the last, and it starts over every 8 hits.
+function playTargetHit(hitNumber) {
+  if (soundIsOn === false) {
+    return;
+  }
+  const pitch = 700 + (hitNumber % 8) * 80;
+  playTone(pitch, pitch * 1.5, 0.1, "sine", 0.3, 0);
+}
+
+// Reset account: everything is wiped. A long sweep down to a low hum.
+function playResetAccount() {
+  if (soundIsOn === false) {
+    return;
+  }
+  playNoise(5000, 100, 1.0, 0.25, 0);
+  playTone(800, 60, 1.0, "sawtooth", 0.12, 0);
+}
+
+// Typing in the search box: a soft typewriter tick, a bit different each key.
+function playSearchType() {
+  if (soundIsOn === false) {
+    return;
+  }
+  playNoise(randomBetween(3000, 6000), 1500, 0.03, 0.12, 0);
+}
+
+// Menu: the mouse moves onto a climb's card. A very soft, short tick.
+function playHoverClimb() {
+  if (soundIsOn === false) {
+    return;
+  }
+  playTone(1400, 1400, 0.03, "sine", 0.05, 0);
+}
+
+// Menu: picking a grade button. Each grade has its own note: "All" is the
+// lowest and harder grades are higher. "place" is the button's number in
+// the row (0 for All, 1 for 5.6, ...).
+function playGradeButton(place) {
+  if (soundIsOn === false) {
+    return;
+  }
+  const pitch = 400 * Math.pow(2, place / 12 * 2); // two half-steps higher for each grade
+  playTone(pitch, pitch, 0.1, "triangle", 0.2, 0);
+}
+
+// Menu: ticking (on) or unticking (off) the Liked or Completed box.
+function playCheckbox(isTicked) {
+  if (soundIsOn === false) {
+    return;
+  }
+  if (isTicked) {
+    playTone(600, 900, 0.06, "square", 0.08, 0);
+  } else {
+    playTone(900, 600, 0.06, "square", 0.08, 0);
+  }
+}
+
+// Route maker: Try it or Save to menu when the route isn't ready. A low
+// "uh-oh": two buzzy notes going down.
+function playNotReady() {
+  if (soundIsOn === false) {
+    return;
+  }
+  playTone(330, 330, 0.15, "sawtooth", 0.12, 0);
+  playTone(220, 220, 0.3, "sawtooth", 0.12, 0.15);
+}
+
+// Route maker: changing the hold color. One smooth tone that keeps playing
+// while you drag in the color picker: its pitch glides to follow the color's
+// hue (red low, through green, to purple high), and it fades away a moment
+// after you stop.
+let colorTone = null; // { tone, loudness } once it has been made
+const colorToneVolume = 0.1;
+const colorFadeDelay = 0.15; // seconds after the last change before it fades
+const colorLowPitch = 150;  // the pitch for red (Hz)
+const colorHighPitch = 500; // the pitch for purple (Amy: lowered from 300-1200)
+
+// A color like "#ff8800" -> its hue, from 0 to 1 around the color wheel.
+function hueOf(color) {
+  const red = parseInt(color.slice(1, 3), 16) / 255;
+  const green = parseInt(color.slice(3, 5), 16) / 255;
+  const blue = parseInt(color.slice(5, 7), 16) / 255;
+  const biggest = Math.max(red, green, blue);
+  const smallest = Math.min(red, green, blue);
+  if (biggest === smallest) {
+    return 0; // a gray: no hue
+  }
+  const range = biggest - smallest;
+  let hue = 0;
+  if (biggest === red) {
+    hue = ((green - blue) / range + 6) % 6;
+  } else if (biggest === green) {
+    hue = (blue - red) / range + 2;
+  } else {
+    hue = (red - green) / range + 4;
+  }
+  return hue / 6;
+}
+
+function playColorChange(color) {
+  if (soundIsOn === false) {
+    return;
+  }
+  const sound = getAudio();
+  if (colorTone === null) {
+    // One sine tone that never stops; it's silent until a color changes.
+    const tone = sound.createOscillator();
+    tone.type = "sine";
+    const loudness = sound.createGain();
+    loudness.gain.value = 0;
+    tone.connect(loudness);
+    loudness.connect(sound.destination);
+    tone.start();
+    colorTone = { tone: tone, loudness: loudness };
+  }
+  const now = sound.currentTime;
+  const pitch = colorLowPitch + hueOf(color) * (colorHighPitch - colorLowPitch);
+  // Glide to the new pitch (setTargetAtTime slides there smoothly).
+  colorTone.tone.frequency.cancelScheduledValues(now);
+  colorTone.tone.frequency.setTargetAtTime(pitch, now, 0.05);
+  // Fade in now, then fade out a moment later. Every new change cancels the
+  // old fade-out, so the tone keeps going while you keep dragging.
+  colorTone.loudness.gain.cancelScheduledValues(now);
+  colorTone.loudness.gain.setTargetAtTime(colorToneVolume, now, 0.03);
+  colorTone.loudness.gain.setTargetAtTime(0, now + colorFadeDelay, 0.08);
+}
+
+// Route maker: a quiet wind while you fly around. It's one long, looping
+// "shhh" that fades in while you move and fades out when you stop.
+let flyWind = null; // { loudness, wanted } once it has been made
+const flyWindVolume = 0.05; // quiet!
+
+function setFlyWind(isMoving) {
+  if (flyWind === null) {
+    if (isMoving === false || soundIsOn === false) {
+      return; // no wind made yet, and none needed
+    }
+    // Make 2 seconds of noise that loops forever, through a filter that
+    // keeps only the low "whoosh".
+    const sound = getAudio();
+    const buffer = sound.createBuffer(1, sound.sampleRate * 2, sound.sampleRate);
+    const samples = buffer.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) {
+      samples[i] = Math.random() * 2 - 1;
+    }
+    const noise = sound.createBufferSource();
+    noise.buffer = buffer;
+    noise.loop = true;
+    const filter = sound.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = 600;
+    const loudness = sound.createGain();
+    loudness.gain.value = 0;
+    noise.connect(filter);
+    filter.connect(loudness);
+    loudness.connect(sound.destination);
+    noise.start();
+    flyWind = { loudness: loudness, wanted: 0 };
+  }
+  // Glide toward the wanted loudness (setTargetAtTime makes a smooth fade).
+  // This runs every frame, so only change it when the loudness should change.
+  let wanted = 0;
+  if (isMoving && soundIsOn) {
+    wanted = flyWindVolume;
+  }
+  if (wanted !== flyWind.wanted) {
+    flyWind.wanted = wanted;
+    flyWind.loudness.gain.setTargetAtTime(wanted, audio.currentTime, 0.1);
+  }
+}
+
+// Route maker: picking a hold type. Each type has its own sound that
+// matches its shape: big holds sound low and round, small sharp holds high
+// and buzzy. [start pitch, end pitch, wave]
+const holdTypeSounds = {
+  jug: [220, 260, "sine"],          // big and friendly
+  crimp: [1100, 1000, "square"],    // tiny and sharp
+  sloper: [500, 300, "sine"],       // slides down, like a slopey hold
+  pocket: [700, 500, "triangle"],   // a hollow "pok"
+  pinch: [800, 900, "triangle"],    // a quick squeeze
+  undercling: [300, 600, "sine"],   // goes UP (it's upside down)
+  volume: [110, 90, "triangle"]     // huge and deep
+};
+
+function playHoldType(type) {
+  if (soundIsOn === false) {
+    return;
+  }
+  const sound = holdTypeSounds[type];
+  playTone(sound[0], sound[1], 0.15, sound[2], 0.2, 0);
+}
+
+// Route maker: OK on the "Your route isn't ready yet" screen. A soft,
+// short note going down, like closing the pop-up.
+function playCheckOk() {
+  if (soundIsOn === false) {
+    return;
+  }
+  playTone(660, 440, 0.12, "sine", 0.2, 0);
+}
+
+export {
+  playHoldType, playCheckOk,
+  playHoverClimb, playGradeButton, playCheckbox, playNotReady, playColorChange, setFlyWind,
+  playDeleteHold, playRemovePanel, playKeyChanged, playResetKeys, playTargetHit, playResetAccount, playSearchType,
+  playBackToMenu, playPlaceHold, playAddPanel, playSetHold,
+  playGrab, playFall, playLanding, playFinish, playCheckpoint, playRest, playRestTick,
+  playLike, playSwitchWorld, playStartClimb
+};
