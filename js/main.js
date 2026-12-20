@@ -20,6 +20,8 @@ import { isTyping, gameKeysAreOff, showMenuScreen, whenStartClimbPressed, whenWo
 // Load the keys (settings.js): pressedKeyIs checks if a keydown was the key
 // for an action, since the player can change keys on the Settings screen.
 import { pressedKeyIs, isChoosingKey, mouseSensitivity } from "./settings.js";
+// Sound effects (step 40).
+import { playGrab, playFall, playLanding, playFinish } from "./sounds.js";
 // Load the climber: its data, 3D parts, drawing, and reach math (climber.js).
 import {
   climber,
@@ -1260,6 +1262,7 @@ function makeMove(moves) {
               " moved to " + holdName(moves[0].hold) + " and " + holdName(moves[1].hold) + " (-" + cost + " stamina)";
   }
   statusText.textContent = message;
+  playGrab(); // step 40
 
   for (const move of moves) {
     climber[move.limb] = move.hold.id;
@@ -1715,6 +1718,7 @@ function fall(startMessage, endMessage, restartHolds) {
   isResting = false;
 
   statusText.textContent = startMessage;
+  playFall(); // step 40
 
   // Start dropping. The animation loop moves the climber down a bit every frame.
   fallSpeed = 0;
@@ -1752,6 +1756,7 @@ function updateFall(seconds) {
 
   if (everythingLanded) {
     isDropping = false;
+    playLanding(); // step 40: thump on the mat
 
     // Lie on the mat for a moment, then start again from the ground.
     fallTimer = setTimeout(function () {
@@ -1994,6 +1999,7 @@ function catchHold() {
   }
 
   // Caught it!
+  playGrab(); // step 40
   climber[limb] = hold.id;
   limbInAir[limb] = false;
   marker.position.set(hold.x, hold.y, 0.35);
@@ -2237,6 +2243,7 @@ function finishClimb() {
 
   finishScreen.style.display = "block"; // show the screen (our dot can click "Climb again")
   statusText.textContent = "You reached the top!";
+  playFinish(); // step 40
 }
 
 // Climb again: hide the screen and start over from the ground.
