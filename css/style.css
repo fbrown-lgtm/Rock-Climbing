@@ -142,10 +142,12 @@ body {
   color: white;
   font-size: 18px;
   z-index: 7;
+  pointer-events: none; /* clicks on the see-through part reach the wall behind (to turn the view) */
 }
 
 /* The panel on the left side of the menu. It scrolls if it gets too long. */
 #menu-panel {
+  pointer-events: auto; /* the panel and the bar still get their clicks */
   position: absolute;
   top: 0;
   left: 0;
@@ -159,6 +161,7 @@ body {
 
 /* The bar of buttons across the bottom of the screen. */
 #menu-bar {
+  pointer-events: auto;
   position: absolute;
   left: 0;
   right: 0;

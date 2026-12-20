@@ -87,8 +87,8 @@ buildHolds(); // and its holds (holds.js)
 // click: the browser gives an error. This listener is added BEFORE the controls,
 // so it hears each click first and switches the controls off for that click.
 renderer.domElement.addEventListener("pointerdown", function () {
-  if (game.isInMaker) {
-    return; // the route maker handles its own clicks (maker.js)
+  if (game.isInMaker || game.isInMenu) {
+    return; // the route maker handles its own clicks (maker.js), and the menu has no game cursor
   }
   if (cursorIsOn) {
     controls.enabled = false;
@@ -906,8 +906,8 @@ function pickUpWithKey(limb) {
 
 // Mouse pressed: did it press on a limb's cube?
 renderer.domElement.addEventListener("pointerdown", function (event) {
-  if (game.isInMaker) {
-    return; // the route maker handles its own clicks (maker.js)
+  if (game.isInMaker || game.isInMenu) {
+    return; // the route maker handles its own clicks (maker.js); in the menu a drag just turns the view
   }
   // First click: start our dot where the real cursor is, and ask for Pointer Lock.
   if (cursorIsOn === false) {
@@ -989,7 +989,7 @@ renderer.domElement.addEventListener("pointerdown", function (event) {
 
 // Mouse moving: if we're dragging a limb, move its cube and line with the mouse.
 renderer.domElement.addEventListener("pointermove", function (event) {
-  if (game.isInMaker) {
+  if (game.isInMaker || game.isInMenu) {
     return;
   }
   // Turning the camera? Then the dot stays still and the camera turns instead.
@@ -1115,7 +1115,7 @@ function dragPair() {
 // Mouse let go: drop the limb, unless it was picked up with a number key
 // (that kind is dropped by the next click instead, in pointerdown).
 renderer.domElement.addEventListener("pointerup", function () {
-  if (game.isInMaker) {
+  if (game.isInMaker || game.isInMenu) {
     return;
   }
   isTurningCamera = false; // letting go always stops turning
@@ -2284,6 +2284,7 @@ const backToMenuButton = document.getElementById("back-to-menu");
 // Stop whatever the climb was doing and put the climber back at the start,
 // with no checkpoint and no finish screen.
 function resetClimb() {
+  freeCamera(); // the menu limits the camera's turning (limitMenuTurning)
   finishScreen.style.display = "none";
   isFinished = false;
   checkpoint = null;
@@ -2368,6 +2369,37 @@ function showWorldBehindMenu(route) {
   controls.target.set(stripMiddle - slide, 4.5, 0);
   camera.position.set(stripMiddle - slide, 5.5, distance);
   controls.update();
+  limitMenuTurning();
+}
+
+// In the menu you can drag the background to turn the view a LITTLE, but
+// never all the way around: the camera can swing only menuTurnSide to the
+// left or right, and menuTurnUp / menuTurnDown up or down, from where it
+// started (all in radians; 0.35 is about 20 degrees). No zooming either.
+const menuTurnSide = 0.35;
+const menuTurnUp = 0.2;
+const menuTurnDown = 0.15;
+const menuTurnSpeed = 0.3; // turn slower than normal, so a small drag doesn't hit the limit right away
+
+function limitMenuTurning() {
+  const startUpDown = controls.getPolarAngle();       // how far the camera is tipped from straight up
+  const startSide = controls.getAzimuthalAngle();     // how far it's swung around (0 = straight in front)
+  controls.minAzimuthAngle = startSide - menuTurnSide;
+  controls.maxAzimuthAngle = startSide + menuTurnSide;
+  controls.minPolarAngle = startUpDown - menuTurnUp;
+  controls.maxPolarAngle = startUpDown + menuTurnDown;
+  controls.enableZoom = false;
+  controls.rotateSpeed = menuTurnSpeed;
+}
+
+// Climbing (or the route maker): the camera can turn freely again.
+function freeCamera() {
+  controls.minAzimuthAngle = -Infinity;
+  controls.maxAzimuthAngle = Infinity;
+  controls.minPolarAngle = 0;
+  controls.maxPolarAngle = Math.PI * 0.85; // same as at the top of this file
+  controls.enableZoom = true;
+  controls.rotateSpeed = 1; // OrbitControls' normal speed
 }
 
 // The mouse is over a climb's card in the menu: light up its lane and put
@@ -2411,6 +2443,7 @@ function zoomIntoClimb(route) {
   setClimberVisible(true);
   lightUpLane(null);
   menuScreen.style.display = "none"; // the panel and the bottom bar go away
+  freeCamera(); // so the zoom isn't stopped by the menu's turning limits
 
   // Where the camera is now, and where a climb puts it (placeCameraInFront).
   zoomFromPosition.copy(camera.position);
