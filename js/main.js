@@ -1945,12 +1945,31 @@ function updateJump(seconds) {
     body.position.y = body.position.y + jumpSpeed * step;
 
     if (jumpSpeed < 0 && body.position.y < jumpStartY) {
-      // Back down where you started and nothing caught: you missed.
+      // Back down where you started and no hand caught: you missed.
       fallFromJump("You missed the dyno!");
       return;
     }
   }
+  feetComeOff();
   placeAirCubes();
+}
+
+// While flying (Amy): a foot that caught a hold stays on it only while the
+// leg can still reach it from the moving body. Too far, and it comes off.
+function feetComeOff() {
+  for (const foot of ["leftFoot", "rightFoot"]) {
+    if (limbInAir[foot] || foot === draggingLimb) {
+      continue; // in the air already
+    }
+    const hold = findHold(climber[foot]);
+    const dx = hold.x - body.position.x;
+    const dy = hold.y - (body.position.y + limbJoinHeight[foot]);
+    if (Math.sqrt(dx * dx + dy * dy) > maxLimbStretch[foot]) {
+      limbInAir[foot] = true;
+      airOffset[foot] = limbMarkers[foot].position.clone().sub(body.position); // hang where it is now
+      statusText.textContent = limbLabels[foot] + " came off! Catch a hold with a hand!";
+    }
+  }
 }
 
 // Put the cubes that are in the air where they hang from the body.
@@ -2006,8 +2025,8 @@ function sagIntoCatch(seconds) {
     return limb === "leftHand" || limb === "rightHand";
   });
 
-  // Where the body wants to hang: below the caught hands (or where it is now
-  // if only feet caught).
+  // Where the body wants to hang: below the caught hands. (Only a hand
+  // stops the flight, so there is always one by now.)
   const target = { x: body.position.x, y: body.position.y };
   if (caughtHands.length > 0) {
     target.x = 0;
@@ -2115,10 +2134,13 @@ function catchHold() {
   if (isFalling) {
     return; // out of stamina
   }
-  if (isFlying) {
-    // The first catch: the body stops falling and hangs from this limb.
+  // Amy: only a HAND stops the fall. A foot catches its hold, but the body
+  // keeps flying (and falling), so the foot can come off again if the body
+  // drops too far below it (see feetComeOff).
+  if (isFlying && isHand) {
     isFlying = false;
     firstCatchTime = Date.now();
+    jumpSpeed = 0; // the hand holds the body: no more falling speed
   }
   let message = limbLabels[limb] + " caught " + holdName(hold) + " (" + hold.type;
   if (cost > 0) {
@@ -2137,6 +2159,37 @@ function catchHold() {
   }
 }
 
+// Amy: when the 4th limb catches, the body doesn't teleport to its real spot.
+// It starts where it was and slides there smoothly over a moment.
+const settleSpeed = 8;  // bigger = the body gets there faster
+let settleTarget = null; // the body's real spot (null = not sliding)
+let settleOffset = null; // how far from the real spot it still is
+let settleLastSpot = null; // where we put the body last frame
+
+function startSettle(fromSpot) {
+  settleTarget = body.position.clone();
+  settleOffset = fromSpot.clone().sub(settleTarget);
+  body.position.copy(fromSpot);
+  settleLastSpot = fromSpot.clone();
+}
+
+// Called every frame while the body slides into place.
+function updateSettle(seconds) {
+  if (body.position.distanceTo(settleLastSpot) > 0.0001) {
+    settleTarget = null; // something else moved the body (a new move, a fall)
+    return;
+  }
+  settleOffset.multiplyScalar(Math.exp(-settleSpeed * seconds)); // a part of the way
+  if (settleOffset.length() < 0.005) {
+    settleOffset.set(0, 0, 0); // close enough: arrive
+  }
+  body.position.copy(settleTarget).add(settleOffset);
+  settleLastSpot.copy(body.position);
+  if (settleOffset.length() === 0) {
+    settleTarget = null; // done sliding
+  }
+}
+
 // The jump is over. It counts as one move.
 function finishJump() {
   endJump();
@@ -2146,7 +2199,9 @@ function finishJump() {
   if (practiceStartTime === null) {
     practiceStartTime = Date.now();
   }
-  updateClimber(); // the body goes to its real spot between the four holds
+  const bodyBeforeLanding = body.position.clone();
+  updateClimber(); // the body's real spot between the four holds
+  startSettle(bodyBeforeLanding); // but it slides there instead of teleporting
   recordHighPoint();
   updateDrainText();
   if (handOnFinish()) {
@@ -2162,6 +2217,7 @@ function finishJump() {
 function endJump() {
   isInJump = false;
   isFlying = false;
+  jumpSpeed = 0;
   firstCatchTime = null;
   for (const limb of limbNames) {
     limbInAir[limb] = false;
@@ -2671,6 +2727,10 @@ function animate(time) {
   updateCostLabel(); // the move cost on a dragged cube (part 14)
   if (game.isInMaker === false) {
     checkLiftedPosition(); // a limb in the air: the position might be too low to hold
+  }
+
+  if (settleTarget !== null) {
+    updateSettle(seconds); // the body slides into place after a dyno
   }
 
   // Redraw the limbs every frame, so the body keeps turning smoothly toward
