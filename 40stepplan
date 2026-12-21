@@ -39,23 +39,23 @@
 38. Worlds part 2: Make the worlds a strip of wall with the climbs next to each other. Make sure you can't go between climbs
 39. Worlds part 3: add 3 climbs to World 2 on the 3D wall, using the new holds.
 40. Add sound effects (grab, fall, finish), have someone else playtest, and fix the most confusing problem they find.
-41. Balancing part 1: measure every climb at a normal human pace and make a table of what each one costs.
-42. Balancing part 2: tune the numbers so the difficulty is fair and the grades go in order from easy to hard.
-43. Saving more climbs part 1: the route maker keeps several drafts, with New and Open buttons.
-44. Saving more climbs part 2: rename, copy, and delete drafts.
-45. Graphics part 1: better lighting and shadows, and a wall texture.
-46. Graphics part 2: nicer climber and hold shapes.
-47. More holds part 1: a first batch of new holds (like edge, side pull, gaston, foot chip).
+41. Saving more climbs part 1: the route maker keeps several drafts, with New and Open buttons.
+42. Saving more climbs part 2: rename, copy, and delete drafts.
+43. Impossible positions part 1: find weird poses and show screenshots.
+44. Impossible positions part 2: block the poses that are picked.
+45. More holds part 1: a first batch of new holds (like edge, side pull, gaston, foot chip).
+46. Underclings: stand up into underclings (the body rises and the feet go higher).
+47. Side pulls and laybacks: lean away from the hold and push with your feet.
 48. More holds part 2: a second batch of new holds, and put all the new holds in the route maker.
 49. Corner part 1: walls that meet at an angle, like a real corner.
 50. Corner part 2: holds on both walls, and feet that can push on both sides (stemming).
-51. Impossible positions part 1: find weird poses and show screenshots.
-52. Impossible positions part 2: block the poses that are picked.
-53. Underclings: stand up into underclings (the body rises and the feet go higher).
-54. Side pulls and laybacks: lean away from the hold and push with your feet.
-55. Resting part 1: change the rules so the best strategy is resting only at a few good spots spread out, not at every spot.
-56. Resting part 2: test the new resting rules with the solver and in the game.
-57. Longer climb part 1: taller walls, with the camera and checkpoints working on them.
-58. Longer climb part 2: build one long climb.
-59. More climbs part 1: new climbs for the worlds.
-60. More climbs part 2: put the climbs in order (by difficulty and unlocking), maybe adding a World 3.
+51. Resting part 1: change the rules so the best strategy is resting only at a few good spots spread out, not at every spot.
+52. Resting part 2: test the new resting rules with the solver and in the game.
+53. Longer climb part 1: taller walls, with the camera and checkpoints working on them.
+54. Balancing part 1: measure every climb at a normal human pace and make a table of what each one costs.
+55. Balancing part 2: tune the numbers so the difficulty is fair and the grades go in order from easy to hard.
+56. Longer climb part 2: build one long climb.
+57. More climbs part 1: new climbs for the worlds.
+58. More climbs part 2: put the climbs in order (by difficulty and unlocking), maybe adding a World 3.
+59. Graphics part 1: better lighting and shadows, and a wall texture.
+60. Graphics part 2: nicer climber and hold shapes.
