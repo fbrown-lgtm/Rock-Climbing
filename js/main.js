@@ -1140,6 +1140,7 @@ function dropLimb() {
     return;
   }
   const moves = movesForDrop();
+  let slippedMove = null; // a hand that slipped off by bad luck (Amy)
   if (moves.length === 0) {
     // Dropped back on the same hold, so it isn't a move and costs nothing.
     statusText.textContent = "Selected: " + limbLabels[draggingLimb];
@@ -1148,7 +1149,7 @@ function dropLimb() {
     if (problem !== "") {
       statusText.textContent = problem; // the move doesn't work: say why
     } else {
-      makeMove(moves);
+      slippedMove = makeMove(moves);
     }
   }
 
@@ -1158,6 +1159,15 @@ function dropLimb() {
 
   stopDragging();
   controls.enabled = true; // the camera can turn again
+
+  // A hand slipped off but you held on (Amy): it stays in the air, picked
+  // up, at the hold it slipped off, so you can grab another hold with it.
+  if (slippedMove !== null && isFalling === false) {
+    const message = statusText.textContent; // pickUpWithKey changes the status
+    limbMarkers[slippedMove.limb].position.set(slippedMove.hold.x, slippedMove.hold.y, 0.35);
+    pickUpWithKey(slippedMove.limb);
+    statusText.textContent = message;
+  }
 }
 
 // The holds the dragged cube (or cubes) would snap onto, as a list like
@@ -1243,6 +1253,47 @@ function whyMoveFails(moves) {
 }
 
 // The moves are OK: do them.
+// Amy: every time a limb grabs a hold, there's a tiny chance it just slips
+// off: 1 in 10,000 for a hand, 1 in 1,000 for a foot. Math.random() gives a
+// number from 0 up to (not including) 1, so it's below 1/10000 only 1 time
+// in 10,000.
+const handRandomSlipChance = 1 / 10000;
+const footRandomSlipChance = 1 / 1000;
+
+function isHandLimb(limb) {
+  return limb === "leftHand" || limb === "rightHand";
+}
+
+// Did any limb in these moves slip off by bad luck? Gives back that move
+// (its limb and the hold it slipped off), or null.
+function limbSlippedByChance(moves) {
+  for (const move of moves) {
+    let chance = footRandomSlipChance;
+    if (isHandLimb(move.limb)) {
+      chance = handRandomSlipChance;
+    }
+    // Bare wall isn't a hold to slip off: a hand there is in the air
+    // anyway, and a foot is smearing.
+    if (move.hold.kind !== "wall" && Math.random() < chance) {
+      return move;
+    }
+  }
+  return null;
+}
+
+// The message for a bad-luck slip, like "Your foot slipped off h7 (1 in 1,000 bad luck)".
+function slipMessage(move) {
+  if (isHandLimb(move.limb)) {
+    return "Your hand slipped off " + holdName(move.hold) + " (1 in 10,000 bad luck)";
+  }
+  return "Your foot slipped off " + holdName(move.hold) + " (1 in 1,000 bad luck)";
+}
+
+// Amy: a slip doesn't make you fall straight away. The limb comes off the
+// wall, and the position is worked out with it in the air. Below
+// slipFallScore, you fall; otherwise you hang on and grab again.
+const slipFallScore = 0;
+
 function makeMove(moves) {
   // Work out the cost and the message before the limbs move.
   const cost = costOf(moves);
@@ -1265,8 +1316,13 @@ function makeMove(moves) {
   statusText.textContent = message;
   playGrab(); // step 40
 
+  // Bad luck (1 in 10,000): did a hand slip off? It keeps its old hold in the
+  // data, but it's in the air (dropLimb picks it up again).
+  const slippedMove = limbSlippedByChance(moves);
   for (const move of moves) {
-    climber[move.limb] = move.hold.id;
+    if (move !== slippedMove) {
+      climber[move.limb] = move.hold.id;
+    }
   }
   resetPressedSinceMove = false; // a move happened, so Reset counts from 1 again
   moveCount = moveCount + 1;
@@ -1278,7 +1334,25 @@ function makeMove(moves) {
   recordHighPoint(); // a new high point? (part 20)
   updateDrainText(); // the new position might drain more or less (step 24)
 
-  if (handOnFinish()) {
+  if (slippedMove !== null) {
+    // The position with the slipped limb in the air (Amy). The limb isn't
+    // reaching any more, so the body hangs where it was before the move
+    // (the slipped limb still has its old hold in the data).
+    const bodyBefore = findBodySpot(climber);
+    liveBodySpot.x = bodyBefore.x;
+    liveBodySpot.y = bodyBefore.y;
+    const score = restScore(climber, [slippedMove.limb]);
+    const slipText = slipMessage(slippedMove);
+    if (score < slipFallScore) {
+      stamina = stamina - cost;
+      updateStaminaBar();
+      fallAndCount(slipText + " and you couldn't hold on!");
+    } else {
+      loseStamina(cost);
+      statusText.textContent = slipText + "! Grab another hold.";
+    }
+    return slippedMove; // dropLimb picks the hand up again
+  } else if (handOnFinish()) {
     // Reaching the top counts, even if it uses your last bit of stamina
     // (or the position is bad).
     stamina = stamina - cost;
@@ -1293,6 +1367,7 @@ function makeMove(moves) {
   } else {
     loseStamina(cost);
   }
+  return null; // no hand slipped
 }
 
 // The cost label (step 25): while a limb is dragged over a hold, the cube
@@ -1784,8 +1859,15 @@ const slowSpeed = 2;              // moving slower than this, gravity gets weake
 const jumpCost = 8;               // stamina to jump
 const jumpCatchGraceTime = 1000;  // ms after the first catch with no position check
 // The chance a hand slips off when it catches each kind of hold (1 = always).
-const handSlipChance = { jug: 0.15, sloper: 0.65, pocket: 0.8, crimp: 0.8, pinch: 0.5, undercling: 0.8, volume: 0 };
-// (volume 0: a hand always "lands" on a volume, but it counts as in the air.)
+// Amy (2026-12-21): every chance lowered by 5% (was jug 0.15, sloper 0.65,
+// pocket 0.8, crimp 0.8, pinch 0.5, undercling 0.8).
+// Amy: a hand can't hold a volume in a jump, so it always slips (1).
+const handSlipChance = { jug: 0.1, sloper: 0.6, pocket: 0.75, crimp: 0.75, pinch: 0.45, undercling: 0.75, volume: 1 };
+// The chance a FOOT slips off when it catches each kind of hold (Amy,
+// 2026-12-21): jug, sloper, volume and undercling 10%; crimp, pinch and
+// pocket 25% (both lowered by 5% from 15% and 30%). (A foot on the bare
+// wall is smearing: it never slips.)
+const footSlipChance = { jug: 0.1, sloper: 0.1, volume: 0.1, undercling: 0.1, pocket: 0.25, crimp: 0.25, pinch: 0.25, wall: 0 };
 
 let isInJump = false;  // true from pressing Jump until all four limbs hold on again
 let isFlying = false;  // true until the first limb catches a hold
@@ -1994,10 +2076,32 @@ function catchHold() {
     return;
   }
 
-  // Hands can slip off anything but a jug (Amy's chances).
+  // Hands and feet can slip off when they catch a hold (Amy's chances for
+  // each type), and any grab has the bad-luck chance too.
+  let slipText = "";
+  const catchMove = { limb: limb, hold: hold };
   if (isHand && Math.random() < handSlipChance[hold.type]) {
-    marker.position.set(hold.x, hold.y, 0.35);
-    fallFromJump("Your hand slipped off the " + hold.type + "!");
+    slipText = "Your hand slipped off the " + hold.type;
+  } else if (isHand === false && Math.random() < footSlipChance[hold.type]) {
+    slipText = "Your foot slipped off the " + hold.type;
+  } else if (limbSlippedByChance([catchMove]) !== null) {
+    slipText = slipMessage(catchMove);
+  }
+  if (slipText !== "") {
+    // Amy: you don't fall straight away. The hand stays in the air.
+    placeAirCubes(); // its cube goes back to hanging from the body
+    if (isFlying) {
+      // Nothing has caught a hold yet, so you're still flying: try again!
+      statusText.textContent = slipText + "! Keep trying!";
+      return;
+    }
+    // Something is holding on: work out the position with every limb that's
+    // still in the air. Below slipFallScore, you fall.
+    if (restScore(climber, liftedLimbs()) < slipFallScore) {
+      fallFromJump(slipText + " and you couldn't hold on!");
+    } else {
+      statusText.textContent = slipText + "! Grab another hold.";
+    }
     return;
   }
 
