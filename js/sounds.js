@@ -551,7 +551,26 @@ function playCheckOk() {
   playTone(660, 440, 0.12, "sine", 0.2, 0);
 }
 
+// Route maker drafts (step 41). New draft: two notes going up, like a fresh
+// page. Open: a paper "shff" and one note, like turning to another page.
+function playNewDraft() {
+  if (soundIsOn === false) {
+    return;
+  }
+  playTone(523, 523, 0.1, "triangle", 0.2, 0);
+  playTone(784, 784, 0.18, "triangle", 0.2, 0.1);
+}
+
+function playOpenDraft() {
+  if (soundIsOn === false) {
+    return;
+  }
+  playNoise(5000, 1500, 0.15, 0.15, 0);
+  playTone(659, 659, 0.15, "sine", 0.2, 0.08);
+}
+
 export {
+  playNewDraft, playOpenDraft,
   playHoldType, playCheckOk,
   playHoverClimb, playGradeButton, playCheckbox, playNotReady, playColorChange, setFlyWind,
   playDeleteHold, playRemovePanel, playKeyChanged, playResetKeys, playTargetHit, playResetAccount, playSearchType,

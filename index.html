@@ -113,6 +113,12 @@
     <!-- The route maker's side panel (step 36). maker.js fills in the lists. -->
     <div id="maker-panel">
       <h2>Route maker</h2>
+      <!-- Your drafts (step 41): pick one in the list and click Open. -->
+      <div id="maker-drafts">
+        Draft <select id="maker-draft-list"></select>
+        <button id="maker-open">Open</button>
+        <button id="maker-new">New draft</button>
+      </div>
       <label>Name <input type="text" id="maker-name"></label>
       <label>Grade <input type="text" id="maker-grade"></label>
       <label>Hold color <input type="color" id="maker-color"></label>

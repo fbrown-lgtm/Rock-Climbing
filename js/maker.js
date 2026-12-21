@@ -12,7 +12,7 @@ import { setClimberVisible, limbsNotOverstretched } from "./climber.js";
 import { isTyping } from "./menu.js";
 import {
   playPlaceHold, playAddPanel, playSetHold, playDeleteHold, playRemovePanel, playNotReady, playColorChange, setFlyWind,
-  playHoldType, playCheckOk
+  playHoldType, playCheckOk, playNewDraft, playOpenDraft
 } from "./sounds.js";
 
 // The route being made. It looks just like a route file's route.
@@ -34,12 +34,22 @@ let finishId = null;    // the id of the finish hold (null = not picked yet)
 let startIds = [];
 const startHoldsNeeded = 4;
 
-// --- Keeping your work (part 2): the route you're making is saved in
-// localStorage after every change, and loaded again when the page opens.
-const workKey = "summitSequenceMakerRoute";
+// --- Keeping your work (step 36 part 2, then step 41): the route you're
+// making is saved in localStorage after every change. Step 41: you can keep
+// several routes ("drafts"). The open one is the one you're working on.
+const draftsKey = "summitSequenceMakerDrafts";      // every draft, as a list
+const openDraftKey = "summitSequenceMakerOpenDraft"; // the id of the open one
+const oldWorkKey = "summitSequenceMakerRoute";       // before step 41 there was just one draft, saved here
+let drafts = [];        // each draft is the "work" object that saveMakerWork makes
+let openDraftId = null; // which draft is open
 
-function saveMakerWork() {
-  const work = {
+// The drafts row at the top of the panel (step 41).
+const draftList = document.getElementById("maker-draft-list");
+
+// Everything about the route you're making, as one object (so it can be saved).
+function currentWork() {
+  return {
+    draftId: openDraftId,
     name: makerRoute.name,
     grade: makerRoute.grade,
     holdColor: makerRoute.holdColor,
@@ -49,40 +59,153 @@ function saveMakerWork() {
     nextHoldNumber: nextHoldNumber,
     finishId: finishId
   };
-  localStorage.setItem(workKey, JSON.stringify(work));
 }
 
-function loadMakerWork() {
-  const saved = localStorage.getItem(workKey);
-  if (saved === null) {
-    return; // nothing saved yet
-  }
-  try {
-    const work = JSON.parse(saved);
-    makerRoute.name = work.name;
-    makerRoute.grade = work.grade;
-    makerRoute.holdColor = work.holdColor;
-    makerRoute.wallPanels = work.wallPanels;
-    if (work.startIds !== undefined) {
-      startIds = work.startIds;
-    } else if (work.startPositions !== undefined) {
-      // Work saved before Amy's change had a start for each limb: keep those
-      // holds as the start list (each one only once, and no empty ones).
-      for (const id of Object.values(work.startPositions)) {
-        if (id !== null && startIds.includes(id) === false) {
-          startIds.push(id);
-        }
+// Save the open draft (every change ends up here, through refreshHolds).
+function saveMakerWork() {
+  const index = drafts.findIndex(function (draft) {
+    return draft.draftId === openDraftId;
+  });
+  drafts[index] = currentWork();
+  localStorage.setItem(draftsKey, JSON.stringify(drafts));
+  localStorage.setItem(openDraftKey, openDraftId);
+  showDraftList(); // the name might have changed
+}
+
+// Put a saved draft into the route maker.
+function useWork(work) {
+  openDraftId = work.draftId;
+  makerRoute.name = work.name;
+  makerRoute.grade = work.grade;
+  makerRoute.holdColor = work.holdColor;
+  makerRoute.wallPanels = work.wallPanels;
+  startIds = [];
+  if (work.startIds !== undefined) {
+    startIds = work.startIds;
+  } else if (work.startPositions !== undefined) {
+    // Work saved before Amy's change had a start for each limb: keep those
+    // holds as the start list (each one only once, and no empty ones).
+    for (const id of Object.values(work.startPositions)) {
+      if (id !== null && startIds.includes(id) === false) {
+        startIds.push(id);
       }
     }
-    makerRoute.holds = work.holds;
-    nextHoldNumber = work.nextHoldNumber;
-    finishId = work.finishId;
+  }
+  makerRoute.holds = work.holds;
+  nextHoldNumber = work.nextHoldNumber;
+  finishId = work.finishId;
+}
+
+// An empty route (makerRoute's own starting values).
+function emptyWork(name) {
+  return {
+    draftId: "d" + Date.now(), // the time in milliseconds: a new number every time
+    name: name,
+    grade: "5.8",
+    holdColor: "#ff8800",
+    wallPanels: [{ height: 10, angle: 0 }],
+    startIds: [],
+    holds: [],
+    nextHoldNumber: 1,
+    finishId: null
+  };
+}
+
+// Read a list from localStorage (or null if it's missing or broken).
+function readSaved(key) {
+  const saved = localStorage.getItem(key);
+  if (saved === null) {
+    return null;
+  }
+  try {
+    return JSON.parse(saved);
   } catch (error) {
-    // The saved text was broken. Start with an empty route instead.
-    localStorage.removeItem(workKey);
+    return null; // broken text
   }
 }
-loadMakerWork();
+
+// When the page opens: load the drafts, and open the one that was open.
+function loadDrafts() {
+  drafts = readSaved(draftsKey) || [];
+  if (drafts.length === 0) {
+    // Before step 41 there was only one draft: it becomes the first one.
+    const oldWork = readSaved(oldWorkKey);
+    if (oldWork !== null) {
+      oldWork.draftId = "d1";
+      drafts.push(oldWork);
+      localStorage.removeItem(oldWorkKey); // it lives in the list now
+    } else {
+      drafts.push(emptyWork("My Route"));
+    }
+  }
+  const savedOpenId = localStorage.getItem(openDraftKey);
+  let open = drafts.find(function (draft) {
+    return draft.draftId === savedOpenId;
+  });
+  if (open === undefined) {
+    open = drafts[0];
+  }
+  useWork(open);
+}
+loadDrafts();
+
+// Fill the drop-down list with every draft's name; the open one is picked.
+function showDraftList() {
+  draftList.innerHTML = "";
+  for (const draft of drafts) {
+    const option = document.createElement("option");
+    option.value = draft.draftId;
+    option.textContent = draft.name;
+    option.selected = draft.draftId === openDraftId;
+    draftList.appendChild(option);
+  }
+}
+
+// A name no other draft has: "My Route 2", "My Route 3"...
+function newDraftName() {
+  let number = drafts.length + 1;
+  const isUsed = function (name) {
+    return drafts.some(function (draft) {
+      return draft.name === name;
+    });
+  };
+  while (isUsed("My Route " + number)) {
+    number = number + 1;
+  }
+  return "My Route " + number;
+}
+
+// New draft: save this one, then start an empty route.
+document.getElementById("maker-new").addEventListener("click", function () {
+  saveMakerWork();
+  const work = emptyWork(newDraftName());
+  drafts.push(work);
+  useWork(work);
+  showPanelValues(); // shows the empty route (and saves it)
+  messageText.textContent = "Started a new draft: " + work.name + ".";
+  playNewDraft(); // step 41 sound
+});
+
+// Open: save this one, then load the draft picked in the list.
+document.getElementById("maker-open").addEventListener("click", function () {
+  const work = drafts.find(function (draft) {
+    return draft.draftId === draftList.value;
+  });
+  if (work === undefined || work.draftId === openDraftId) {
+    messageText.textContent = "That draft is already open.";
+    return;
+  }
+  saveMakerWork();
+  useWork(work);
+  showPanelValues();
+  messageText.textContent = "Opened " + work.name + ".";
+  playOpenDraft(); // step 41 sound
+});
+
+// Picking in the list gives the keyboard back (so the fly keys don't change it).
+draftList.addEventListener("change", function () {
+  draftList.blur();
+});
 
 const holdTypes = ["jug", "crimp", "sloper", "pocket", "pinch", "undercling", "volume"];
 let chosenType = "jug";
@@ -538,6 +661,7 @@ function showMaker() {
 
 // Fill the panel's boxes and lists from makerRoute, and redraw the wall.
 function showPanelValues() {
+  showDraftList();
   nameBox.value = makerRoute.name;
   gradeBox.value = makerRoute.grade;
   colorBox.value = makerRoute.holdColor;
@@ -585,7 +709,11 @@ resetButton.addEventListener("click", function () {
 
 // Reset account (menu.js) erases the maker's route and your saved routes too.
 function resetMakerRoute() {
-  clearMakerRoute();
+  // Every draft is erased (step 41): just one empty draft is left.
+  const work = emptyWork("My Route");
+  drafts = [work];
+  useWork(work);
+  saveMakerWork();
   deleteMyRoutes();
   // If the last climb was a maker try or a saved route, that route is gone
   // now. Go back to a real route.

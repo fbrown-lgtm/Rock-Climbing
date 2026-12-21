@@ -748,3 +748,12 @@ body {
   display: block;
   margin: 8px 0 16px 0;
 }
+
+/* The drafts row at the top of the route maker (step 41). */
+#maker-drafts {
+  margin: 4px 0 12px 0;
+}
+
+#maker-draft-list {
+  max-width: 160px;
+}
