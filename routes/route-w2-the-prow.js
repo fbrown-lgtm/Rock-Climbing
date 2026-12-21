@@ -1,11 +1,12 @@
-// Route data for "The Prow", graded 5.10 (step 39), in World 2.
-// Straight, then a 25 degree overhang in the middle, then straight again.
+// Route data for "The Prow", graded 5.11 (was 5.10; Amy regraded after the climbs got longer) (step 39), in World 2.
+// Straight, then a 25 degree overhang, then straight again, then (Amy: 5
+// longer) a second prow at 30 degrees and straight to the top.
 // Underclings and pinches on the overhang, with jugs before and after it.
 
 export const theProw = {
   id: "the-prow",
   name: "The Prow",
-  grade: "5.10",
+  grade: "5.11",
   holdColor: "darkorange",
 
   // The wall's panels, from the bottom up (see js/wall.js).
@@ -13,7 +14,9 @@ export const theProw = {
   wallPanels: [
     { height: 3.5, angle: 0 },
     { height: 3, angle: 25 },
-    { height: 3.5, angle: 0 }
+    { height: 3.5, angle: 0 },
+    { height: 2, angle: 30 },
+    { height: 3, angle: 0 }
   ],
 
   // Which hold each limb starts on.
@@ -41,6 +44,14 @@ export const theProw = {
     { id: "h14", kind: "normal", type: "jug", x: -0.2, y: 7.4 },
     { id: "h15", kind: "normal", type: "crimp", x: 0.4, y: 8.0 },
     { id: "h16", kind: "normal", type: "pinch", x: -0.3, y: 8.6 },
-    { id: "h17", kind: "finish", type: "jug", x: 0.1, y: 9.4 }
+    { id: "h17", kind: "normal", type: "undercling", x: 0.1, y: 9.4 },
+    { id: "h18", kind: "normal", type: "jug", x: -0.2, y: 10.0 },
+    { id: "h19", kind: "normal", type: "pinch", x: 0.4, y: 10.6 },
+    { id: "h20", kind: "normal", type: "undercling", x: -0.4, y: 11.1 },
+    { id: "h21", kind: "normal", type: "pinch", x: 0.3, y: 11.7 },
+    { id: "h22", kind: "normal", type: "jug", x: -0.2, y: 12.4 },
+    { id: "h23", kind: "normal", type: "crimp", x: 0.4, y: 13.0 },
+    { id: "h24", kind: "normal", type: "pinch", x: -0.3, y: 13.6 },
+    { id: "h25", kind: "finish", type: "jug", x: 0.1, y: 14.4 }
   ]
 };

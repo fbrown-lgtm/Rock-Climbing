@@ -8,6 +8,11 @@ export const sloperSlab = {
   grade: "5.8",
   holdColor: "green",
 
+  // The wall: one straight panel, 15 tall (Amy made every climb 5 longer).
+  wallPanels: [
+    { height: 15, angle: 0 }
+  ],
+
   // Which hold each limb starts on.
   startPositions: {
     leftFoot: "h1",
@@ -34,6 +39,15 @@ export const sloperSlab = {
     { id: "h15", kind: "normal", type: "sloper", x: -0.2, y: 7.6 },
     { id: "h16", kind: "normal", type: "jug", x: 0.3, y: 8.3 },
     { id: "h17", kind: "normal", type: "sloper", x: -0.2, y: 8.8 },
-    { id: "h18", kind: "finish", type: "jug", x: 0.2, y: 9.4 }
+    { id: "h18", kind: "normal", type: "pinch", x: 0.2, y: 9.4 },
+    { id: "h19", kind: "normal", type: "pinch", x: 0.5, y: 9.7 },
+    { id: "h20", kind: "normal", type: "jug", x: -0.4, y: 10.3 },
+    { id: "h21", kind: "normal", type: "jug", x: 0.2, y: 10.8 },
+    { id: "h22", kind: "normal", type: "jug", x: -0.3, y: 11.5 },
+    { id: "h23", kind: "normal", type: "pinch", x: 0.4, y: 12.0 },
+    { id: "h24", kind: "normal", type: "sloper", x: -0.2, y: 12.6 },
+    { id: "h25", kind: "normal", type: "jug", x: 0.3, y: 13.3 },
+    { id: "h26", kind: "normal", type: "sloper", x: -0.2, y: 13.8 },
+    { id: "h27", kind: "finish", type: "jug", x: 0.2, y: 14.4 }
   ]
 };

@@ -12,6 +12,11 @@ export const crimpTower = {
   grade: "5.12",
   holdColor: "black",
 
+  // The wall: one straight panel, 15 tall (Amy made every climb 5 longer).
+  wallPanels: [
+    { height: 15, angle: 0 }
+  ],
+
   // Which hold each limb starts on.
   startPositions: {
     leftFoot: "h1",
@@ -36,6 +41,14 @@ export const crimpTower = {
     { id: "h13", kind: "normal", type: "sloper", x: -0.5, y: 7.4 },
     { id: "h14", kind: "normal", type: "crimp", x: 0.5, y: 8.0 },
     { id: "h15", kind: "normal", type: "crimp", x: -0.5, y: 8.7 },
-    { id: "h16", kind: "finish", type: "jug", x: 0.2, y: 9.4 }
+    { id: "h16", kind: "normal", type: "pocket", x: 0.2, y: 9.4 },
+    { id: "h17", kind: "normal", type: "pocket", x: 1.1, y: 9.6 },
+    { id: "h18", kind: "normal", type: "crimp", x: 0.3, y: 10.3 },
+    { id: "h19", kind: "normal", type: "crimp", x: -0.7, y: 10.9 },
+    { id: "h20", kind: "normal", type: "crimp", x: 0.5, y: 11.6 },
+    { id: "h21", kind: "normal", type: "sloper", x: -0.5, y: 12.4 },
+    { id: "h22", kind: "normal", type: "crimp", x: 0.5, y: 13.0 },
+    { id: "h23", kind: "normal", type: "crimp", x: -0.5, y: 13.7 },
+    { id: "h24", kind: "finish", type: "jug", x: 0.2, y: 14.4 }
   ]
 };

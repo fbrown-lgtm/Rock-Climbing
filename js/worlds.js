@@ -16,7 +16,7 @@ export const worlds = [
   {
     id: "world-2",
     name: "World 2",
-    routeIds: ["slab-dance", "angle-test", "the-prow", "cave-roof"],
+    routeIds: ["slab-dance", "angle-test", "cave-roof", "the-prow"],
     climbsToUnlock: 3
   }
 ];

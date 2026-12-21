@@ -1,4 +1,4 @@
-// Route data for "Mixed Bag" (first called "Hold Sampler"), graded 5.7 (step 32).
+// Route data for "Mixed Bag" (first called "Hold Sampler"), graded 5.8 (was 5.7; Amy regraded after the climbs got longer) (step 32).
 // A short route to try the three new holds:
 //   pinch      - a tall thin block you squeeze from both sides
 //   undercling - a ledge you grab from underneath; best when your hand
@@ -10,8 +10,13 @@
 export const holdSampler = {
   id: "hold-sampler",
   name: "Mixed Bag",
-  grade: "5.7",
+  grade: "5.8",
   holdColor: "purple",
+
+  // The wall: one straight panel, 15 tall (Amy made every climb 5 longer).
+  wallPanels: [
+    { height: 15, angle: 0 }
+  ],
 
   // Which hold each limb starts on.
   startPositions: {
@@ -39,6 +44,15 @@ export const holdSampler = {
     { id: "h15", kind: "normal", type: "undercling", x: -0.4, y: 7.1 },
     { id: "h16", kind: "normal", type: "jug", x: 0.4, y: 7.7 },
     { id: "h17", kind: "normal", type: "pinch", x: -0.2, y: 8.4 },
-    { id: "h18", kind: "finish", type: "jug", x: 0.2, y: 9.3 }
+    { id: "h18", kind: "normal", type: "volume", x: 0.2, y: 9.3 },
+    { id: "h19", kind: "normal", type: "pinch", x: -0.5, y: 9.5 },
+    { id: "h20", kind: "normal", type: "undercling", x: 0.2, y: 9.9 },
+    { id: "h21", kind: "normal", type: "jug", x: 0.5, y: 10.6 },
+    { id: "h22", kind: "normal", type: "volume", x: -0.4, y: 11.0 },
+    { id: "h23", kind: "normal", type: "pinch", x: 0.1, y: 11.6 },
+    { id: "h24", kind: "normal", type: "undercling", x: -0.4, y: 12.1 },
+    { id: "h25", kind: "normal", type: "jug", x: 0.4, y: 12.7 },
+    { id: "h26", kind: "normal", type: "pinch", x: -0.2, y: 13.4 },
+    { id: "h27", kind: "finish", type: "jug", x: 0.2, y: 14.3 }
   ]
 };

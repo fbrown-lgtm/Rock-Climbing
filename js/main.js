@@ -242,7 +242,7 @@ document.addEventListener("keydown", function (event) {
 
 // 13. Stamina. The climber starts with full stamina and loses some
 //     every second and with every move.
-const maxStamina = 250;
+const maxStamina = 375; // Amy: was 250, raised by half when every climb got 5 longer (10 -> 15 tall)
 let stamina = maxStamina;
 const normalMoveCost = 4;    // stamina used by a normal move
 const longMoveCost = 6;      // stamina used by a long move
@@ -262,10 +262,11 @@ function updateStaminaBar() {
   staminaText.textContent = "Stamina: " + Math.ceil(stamina);
 
   // Change the bar's color when stamina gets low.
-  // Red is checked first, because 15 is also "100 or less".
-  if (stamina <= 50) {
+  // Red is checked first, because 15 is also "150 or less".
+  // (These went up by half with maxStamina: they were 50 and 100.)
+  if (stamina <= 75) {
     staminaFill.style.backgroundColor = "red";
-  } else if (stamina <= 100) {
+  } else if (stamina <= 150) {
     staminaFill.style.backgroundColor = "orange";
   } else {
     staminaFill.style.backgroundColor = "green";
@@ -2350,13 +2351,22 @@ function showWorldBehindMenu(route) {
   gameArea.classList.add("in-menu");
 
   // Far enough back to see the whole strip (each lane is 3 wide) and the
-  // whole wall (10 high), in the part of the screen the panel doesn't cover.
+  // whole wall, in the part of the screen the panel doesn't cover.
   const stripWidth = Math.max(lanes.length * 3, 6);
   const canvasWidth = renderer.domElement.clientWidth;
   const openPart = 1 - menuPanelWidth / canvasWidth; // how much of the screen you can see
   const halfView = Math.tan(camera.fov * Math.PI / 360); // half the view, per unit away
   const backForWidth = (stripWidth / 2 + 1) / (halfView * camera.aspect * openPart);
-  const backForHeight = 6.5 / halfView;
+  // The tallest wall in the strip (a tilted panel is a bit less tall than its length).
+  let wallTop = 0;
+  for (const lane of lanes) {
+    let top = 0;
+    for (const panel of lane.panels) {
+      top = top + panel.height * Math.cos(panel.tilt);
+    }
+    wallTop = Math.max(wallTop, top);
+  }
+  const backForHeight = (wallTop / 2 + 1.5) / halfView;
   // Overhangs stick out toward you, so back up that much more (step 39).
   let mostOut = 0;
   for (const lane of lanes) {
@@ -2378,8 +2388,10 @@ function showWorldBehindMenu(route) {
     stripMiddle = (lanes[0].centerX + lanes[lanes.length - 1].centerX) / 2;
   }
 
-  controls.target.set(stripMiddle - slide, 4.5, 0);
-  camera.position.set(stripMiddle - slide, 5.5, distance);
+  // Look at the middle of the wall (a little lower, for the floor and signs).
+  const lookHeight = wallTop / 2 - 0.5;
+  controls.target.set(stripMiddle - slide, lookHeight, 0);
+  camera.position.set(stripMiddle - slide, lookHeight + 1, distance);
   controls.update();
   limitMenuTurning();
 }

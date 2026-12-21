@@ -7,7 +7,7 @@
 //          Harder shapes cost more stamina. This easy route is all jugs.
 //   x    - left/right position (0 is the middle of the wall)
 //   y    - height above the floor
-// The wall is 6 wide (x from -3 to 3) and 10 tall (y from 0 to 10).
+// The wall is 6 wide (x from -3 to 3) and 15 tall (y from 0 to 15).
 // Holds are listed from bottom to top, and each one is within 1 unit of the next.
 
 export const warmUpWall = {
@@ -15,6 +15,11 @@ export const warmUpWall = {
   name: "Warm-Up Wall",
   grade: "5.6",
   holdColor: "orange",
+
+  // The wall: one straight panel, 15 tall (Amy made every climb 5 longer).
+  wallPanels: [
+    { height: 15, angle: 0 }
+  ],
 
   // Which hold each limb starts on.
   startPositions: {
@@ -42,6 +47,15 @@ export const warmUpWall = {
     { id: "h15", kind: "normal", type: "jug", x: -0.3, y: 8.0 },
     { id: "h16", kind: "normal", type: "jug", x: 0.5, y: 8.5 },
     { id: "h17", kind: "normal", type: "jug", x: -0.2, y: 9.0 },
-    { id: "h18", kind: "finish", type: "jug", x: 0.2, y: 9.5 }
+    { id: "h18", kind: "normal", type: "jug", x: 0.2, y: 9.5 },
+    { id: "h19", kind: "normal", type: "jug", x: 0.6, y: 10.0 },
+    { id: "h20", kind: "normal", type: "jug", x: -0.2, y: 10.6 },
+    { id: "h21", kind: "normal", type: "jug", x: 0.4, y: 11.2 },
+    { id: "h22", kind: "normal", type: "jug", x: -0.4, y: 11.8 },
+    { id: "h23", kind: "normal", type: "jug", x: 0.3, y: 12.3 },
+    { id: "h24", kind: "normal", type: "jug", x: -0.3, y: 13.0 },
+    { id: "h25", kind: "normal", type: "jug", x: 0.5, y: 13.5 },
+    { id: "h26", kind: "normal", type: "jug", x: -0.2, y: 14.0 },
+    { id: "h27", kind: "finish", type: "jug", x: 0.2, y: 14.5 }
   ]
 };

@@ -1,6 +1,6 @@
 // Route data for "Slab Dance", graded 5.8 (step 39), in World 2.
 // The wall leans back: a steep slab at the bottom, a gentler slab, then
-// straight. Slopers, volumes and pinches are hard to hang on, but on a slab
+// straight (5 longer, Amy). Slopers, volumes and pinches are hard to hang on, but on a slab
 // your feet carry you (the slab gives + position and - drain, see main.js).
 
 export const slabDance = {
@@ -14,7 +14,8 @@ export const slabDance = {
   wallPanels: [
     { height: 3, angle: -30 },
     { height: 3, angle: -15 },
-    { height: 4, angle: 0 }
+    { height: 4, angle: 0 },
+    { height: 5, angle: 0 }
   ],
 
   // Which hold each limb starts on.
@@ -42,6 +43,14 @@ export const slabDance = {
     { id: "h14", kind: "normal", type: "pinch", x: 0.3, y: 7.2 },
     { id: "h15", kind: "normal", type: "sloper", x: -0.4, y: 7.8 },
     { id: "h16", kind: "normal", type: "pinch", x: 0.2, y: 8.5 },
-    { id: "h17", kind: "finish", type: "jug", x: -0.1, y: 9.4 }
+    { id: "h17", kind: "normal", type: "volume", x: -0.1, y: 9.4 },
+    { id: "h18", kind: "normal", type: "sloper", x: 0.5, y: 9.8 },
+    { id: "h19", kind: "normal", type: "pinch", x: -0.2, y: 10.4 },
+    { id: "h20", kind: "normal", type: "sloper", x: 0.4, y: 11.0 },
+    { id: "h21", kind: "normal", type: "jug", x: -0.3, y: 11.6 },
+    { id: "h22", kind: "normal", type: "pinch", x: 0.3, y: 12.2 },
+    { id: "h23", kind: "normal", type: "sloper", x: -0.4, y: 12.8 },
+    { id: "h24", kind: "normal", type: "pinch", x: 0.2, y: 13.5 },
+    { id: "h25", kind: "finish", type: "jug", x: -0.1, y: 14.4 }
   ]
 };

@@ -1,12 +1,12 @@
-// Route data for "Cave Roof", graded 5.11 (step 39), in World 2.
+// Route data for "Cave Roof", graded 5.10 (was 5.11; Amy regraded after the climbs got longer) (step 39), in World 2.
 // A straight start, a 45 degree steep overhang (+3 drain, -4 position),
-// a 30 degree overhang, then straight to the top. Big jugs and pockets on the
-// steep part. Without a rest it's just out of reach (about 250 stamina).
+// a 30 degree overhang, then straight, then (Amy: 5 longer) a second roof at
+// 40 degrees and straight to the top. Big jugs and pockets on the steep parts.
 
 export const caveRoof = {
   id: "cave-roof",
   name: "Cave Roof",
-  grade: "5.11",
+  grade: "5.10",
   holdColor: "gold",
 
   // The wall's panels, from the bottom up (see js/wall.js).
@@ -15,6 +15,8 @@ export const caveRoof = {
     { height: 3, angle: 0 },
     { height: 2, angle: 45 },
     { height: 2, angle: 30 },
+    { height: 3, angle: 0 },
+    { height: 2, angle: 40 },
     { height: 3, angle: 0 }
   ],
 
@@ -41,6 +43,13 @@ export const caveRoof = {
     { id: "h12", kind: "normal", type: "jug", x: 0.6, y: 6.8 },
     { id: "h13", kind: "normal", type: "jug", x: -0.3, y: 7.6 },
     { id: "h14", kind: "normal", type: "pocket", x: 0.4, y: 8.4 },
-    { id: "h15", kind: "finish", type: "jug", x: 0.0, y: 9.4 }
+    { id: "h15", kind: "normal", type: "jug", x: 0.0, y: 9.4 },
+    { id: "h16", kind: "normal", type: "pocket", x: 0.5, y: 9.9 },
+    { id: "h17", kind: "normal", type: "jug", x: -0.4, y: 10.5 },
+    { id: "h18", kind: "normal", type: "jug", x: 0.2, y: 11.2 },
+    { id: "h19", kind: "normal", type: "jug", x: 0.6, y: 11.8 },
+    { id: "h20", kind: "normal", type: "jug", x: -0.3, y: 12.6 },
+    { id: "h21", kind: "normal", type: "pocket", x: 0.4, y: 13.4 },
+    { id: "h22", kind: "finish", type: "jug", x: 0.0, y: 14.4 }
   ]
 };

@@ -12,6 +12,11 @@ export const pocketLine = {
   grade: "5.9",
   holdColor: "blue",
 
+  // The wall: one straight panel, 15 tall (Amy made every climb 5 longer).
+  wallPanels: [
+    { height: 15, angle: 0 }
+  ],
+
   // Which hold each limb starts on.
   startPositions: {
     leftFoot: "h1",
@@ -37,6 +42,14 @@ export const pocketLine = {
     { id: "h14", kind: "normal", type: "jug", x: 0.1, y: 7.3 },
     { id: "h15", kind: "normal", type: "pocket", x: -0.5, y: 8.0 },
     { id: "h16", kind: "normal", type: "crimp", x: 0.5, y: 8.4 },
-    { id: "h17", kind: "finish", type: "jug", x: 0.0, y: 9.4 }
+    { id: "h17", kind: "normal", type: "pocket", x: 0.0, y: 9.4 },
+    { id: "h18", kind: "normal", type: "jug", x: 0.7, y: 9.9 },
+    { id: "h19", kind: "normal", type: "sloper", x: -0.1, y: 10.5 },
+    { id: "h20", kind: "normal", type: "pocket", x: 0.6, y: 11.2 },
+    { id: "h21", kind: "normal", type: "crimp", x: -0.6, y: 11.6 },
+    { id: "h22", kind: "normal", type: "jug", x: 0.1, y: 12.3 },
+    { id: "h23", kind: "normal", type: "pocket", x: -0.5, y: 13.0 },
+    { id: "h24", kind: "normal", type: "crimp", x: 0.5, y: 13.4 },
+    { id: "h25", kind: "finish", type: "jug", x: 0.0, y: 14.4 }
   ]
 };

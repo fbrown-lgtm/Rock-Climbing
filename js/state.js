@@ -17,7 +17,7 @@ import { caveRoof } from "../routes/route-w2-cave-roof.js";
 
 // Every route in the game. The menu shows one card for each.
 // New routes get imported above and added to this list.
-export const allRoutes = [warmUpWall, holdSampler, sloperSlab, pocketLine, underclingRoof, crimpTower, slabDance, angleTest, theProw, caveRoof];
+export const allRoutes = [warmUpWall, holdSampler, sloperSlab, pocketLine, underclingRoof, crimpTower, slabDance, angleTest, caveRoof, theProw];
 
 export const game = {
   // The route being climbed. It changes when you pick one in the menu.
