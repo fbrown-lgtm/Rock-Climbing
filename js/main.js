@@ -2350,9 +2350,15 @@ function showWorldBehindMenu(route) {
   setClimberVisible(false);
   gameArea.classList.add("in-menu");
 
-  // Far enough back to see the whole strip (each lane is 3 wide) and the
+  // Far enough back to see the whole strip and the
   // whole wall, in the part of the screen the panel doesn't cover.
-  const stripWidth = Math.max(lanes.length * 3, 6);
+  // (The gap between two lanes' middles is the room each lane takes up:
+  // 3 in a world, more for your own climbs, which are 6 wide.)
+  let stripWidth = 6;
+  if (lanes.length > 1) {
+    const laneGap = (lanes[lanes.length - 1].centerX - lanes[0].centerX) / (lanes.length - 1);
+    stripWidth = laneGap * lanes.length;
+  }
   const canvasWidth = renderer.domElement.clientWidth;
   const openPart = 1 - menuPanelWidth / canvasWidth; // how much of the screen you can see
   const halfView = Math.tan(camera.fov * Math.PI / 360); // half the view, per unit away

@@ -569,7 +569,27 @@ function playOpenDraft() {
   playTone(659, 659, 0.15, "sine", 0.2, 0.08);
 }
 
+// Copying a draft: the same note twice (a copy!).
+function playCopyDraft() {
+  if (soundIsOn === false) {
+    return;
+  }
+  playTone(659, 659, 0.1, "triangle", 0.2, 0);
+  playTone(659, 659, 0.1, "triangle", 0.2, 0.13);
+}
+
+// Deleting a draft: a crumple (noise) and a note going down, like throwing
+// a page away.
+function playDeleteDraft() {
+  if (soundIsOn === false) {
+    return;
+  }
+  playNoise(3000, 400, 0.25, 0.2, 0);
+  playTone(500, 200, 0.25, "triangle", 0.2, 0.05);
+}
+
 export {
+  playCopyDraft, playDeleteDraft,
   playNewDraft, playOpenDraft,
   playHoldType, playCheckOk,
   playHoverClimb, playGradeButton, playCheckbox, playNotReady, playColorChange, setFlyWind,

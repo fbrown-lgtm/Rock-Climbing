@@ -12,7 +12,7 @@ import { setClimberVisible, limbsNotOverstretched } from "./climber.js";
 import { isTyping } from "./menu.js";
 import {
   playPlaceHold, playAddPanel, playSetHold, playDeleteHold, playRemovePanel, playNotReady, playColorChange, setFlyWind,
-  playHoldType, playCheckOk, playNewDraft, playOpenDraft
+  playHoldType, playCheckOk, playNewDraft, playOpenDraft, playCopyDraft, playDeleteDraft
 } from "./sounds.js";
 
 // The route being made. It looks just like a route file's route.
@@ -66,7 +66,11 @@ function saveMakerWork() {
   const index = drafts.findIndex(function (draft) {
     return draft.draftId === openDraftId;
   });
-  drafts[index] = currentWork();
+  if (index === -1) {
+    drafts.push(currentWork()); // not in the list yet
+  } else {
+    drafts[index] = currentWork();
+  }
   localStorage.setItem(draftsKey, JSON.stringify(drafts));
   localStorage.setItem(openDraftKey, openDraftId);
   showDraftList(); // the name might have changed
@@ -161,19 +165,78 @@ function showDraftList() {
   }
 }
 
+// Does a draft already have this name?
+function nameIsUsed(name) {
+  return drafts.some(function (draft) {
+    return draft.name === name;
+  });
+}
+
 // A name no other draft has: "My Route 2", "My Route 3"...
 function newDraftName() {
   let number = drafts.length + 1;
-  const isUsed = function (name) {
-    return drafts.some(function (draft) {
-      return draft.name === name;
-    });
-  };
-  while (isUsed("My Route " + number)) {
+  while (nameIsUsed("My Route " + number)) {
     number = number + 1;
   }
   return "My Route " + number;
 }
+
+// Copy (step 42): a copy of the open draft, called "Name copy" (or
+// "Name copy 2"...), which then opens. The original stays as it was.
+document.getElementById("maker-copy").addEventListener("click", function () {
+  saveMakerWork();
+  // JSON.stringify then JSON.parse makes a full copy, so changing the copy's
+  // holds can't change the original's.
+  const copy = JSON.parse(JSON.stringify(currentWork()));
+  copy.draftId = "d" + Date.now();
+  let name = makerRoute.name + " copy";
+  let number = 2;
+  while (nameIsUsed(name)) {
+    name = makerRoute.name + " copy " + number;
+    number = number + 1;
+  }
+  copy.name = name;
+  drafts.push(copy);
+  useWork(copy);
+  showPanelValues();
+  messageText.textContent = "Made a copy: " + copy.name + ".";
+  playCopyDraft(); // step 42 sound
+});
+
+// Delete (step 42): two clicks, like Reset climb. Then the next draft opens
+// (or a new empty one, if it was the last). A climb you already saved to
+// the menu stays there.
+const deleteDraftButton = document.getElementById("maker-delete-draft");
+const deleteDraftLabel = "Delete";
+let deleteIsArmed = false;
+
+function disarmDeleteDraft() {
+  deleteIsArmed = false;
+  deleteDraftButton.textContent = deleteDraftLabel;
+}
+
+deleteDraftButton.addEventListener("click", function () {
+  if (deleteIsArmed === false) {
+    disarmReset(); // only one "click again" button at a time
+    deleteIsArmed = true;
+    deleteDraftButton.textContent = "Delete?";
+    messageText.textContent = "Click Delete? again to delete " + makerRoute.name + ".";
+    return;
+  }
+  const index = drafts.findIndex(function (draft) {
+    return draft.draftId === openDraftId;
+  });
+  const deletedName = makerRoute.name;
+  drafts.splice(index, 1); // take it out of the list
+  if (drafts.length === 0) {
+    drafts.push(emptyWork("My Route")); // never zero drafts
+  }
+  // The one that slid into its place, or the last one if it was at the end.
+  useWork(drafts[Math.min(index, drafts.length - 1)]);
+  showPanelValues(); // also saves the list without the deleted draft
+  messageText.textContent = "Deleted " + deletedName + ". Opened " + makerRoute.name + ".";
+  playDeleteDraft(); // step 42 sound
+});
 
 // New draft: save this one, then start an empty route.
 document.getElementById("maker-new").addEventListener("click", function () {
@@ -693,10 +756,12 @@ const resetLabel = "Reset climb";
 function disarmReset() {
   resetIsArmed = false;
   resetButton.textContent = resetLabel;
+  disarmDeleteDraft(); // doing anything else cancels a half-done Delete too
 }
 
 resetButton.addEventListener("click", function () {
   if (resetIsArmed === false) {
+    disarmDeleteDraft(); // only one "click again" button at a time
     resetIsArmed = true;
     resetButton.textContent = "Click again to erase";
     messageText.textContent = "Click Reset climb again to erase this route.";

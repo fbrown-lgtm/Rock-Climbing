@@ -118,8 +118,11 @@
         Draft <select id="maker-draft-list"></select>
         <button id="maker-open">Open</button>
         <button id="maker-new">New draft</button>
+        <button id="maker-copy">Copy</button>
+        <!-- Two clicks, so one slip can't delete a draft (step 42). -->
+        <button id="maker-delete-draft">Delete</button>
       </div>
-      <label>Name <input type="text" id="maker-name"></label>
+      <label title="Type a new name to rename this draft">Name <input type="text" id="maker-name"></label>
       <label>Grade <input type="text" id="maker-grade"></label>
       <label>Hold color <input type="color" id="maker-color"></label>
 

@@ -160,6 +160,13 @@ function flatSpotFromRay(ray, z, target) {
 // in the world's order. A route that's in no world (the route maker's, or
 // one you made) stands on its own.
 function stripRoutesFor(route) {
+  // Your saved climbs (step 42): all of them side by side, in the order they
+  // are in allRoutes.
+  if (route.madeByYou) {
+    return allRoutes.filter(function (oneRoute) {
+      return oneRoute.madeByYou;
+    });
+  }
   for (const world of worlds) {
     if (world.routeIds.includes(route.id)) {
       const stripRoutes = [];
@@ -196,7 +203,12 @@ function buildWall() {
   const isStrip = stripRoutes.length > 1;
   let width = wallWidth;       // the room each lane takes up
   let panelWidth = wallWidth;  // the lane's own panels (a bit less, on a strip)
-  if (isStrip) {
+  if (isStrip && game.route.madeByYou) {
+    // Your own climbs (step 42) were made on the route maker's 6 wide wall,
+    // so each lane keeps that width, with a join between them.
+    width = wallWidth + joinWidth;
+    panelWidth = wallWidth;
+  } else if (isStrip) {
     width = laneWidth;
     panelWidth = laneWidth - joinWidth;
   }
