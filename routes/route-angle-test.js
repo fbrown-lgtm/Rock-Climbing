@@ -9,6 +9,7 @@ export const angleTest = {
   id: "angle-test",
   name: "Bend in the Wall",
   grade: "5.7",
+  difficulty: 348.5, // the grading score (stamina + position + wall angle, 2026-12-22)
   holdColor: "teal",
 
   // The wall's panels, from the bottom up (see js/wall.js).

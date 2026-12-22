@@ -8,6 +8,7 @@ export const slabDance = {
   id: "slab-dance",
   name: "Slab Dance",
   grade: "5.9",
+  difficulty: 436, // the grading score (stamina + position + wall angle, 2026-12-22)
   holdColor: "orchid",
 
   // The wall's panels, from the bottom up (see js/wall.js).

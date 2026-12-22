@@ -8,6 +8,7 @@ export const caveRoof = {
   id: "cave-roof",
   name: "Cave Roof",
   grade: "5.11",
+  difficulty: 543, // the grading score (stamina + position + wall angle, 2026-12-22)
   holdColor: "gold",
 
   // The wall's panels, from the bottom up (see js/wall.js).

@@ -11,6 +11,7 @@ export const crimpTower = {
   id: "crimp-tower",
   name: "Crimp Tower",
   grade: "5.13",
+  difficulty: 641, // the grading score (stamina + position + wall angle, 2026-12-22)
   holdColor: "black",
 
   // The wall: one straight panel, 15 tall (Amy made every climb 5 longer).

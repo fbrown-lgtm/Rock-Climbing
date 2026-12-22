@@ -320,27 +320,67 @@ function lightUpLane(route) {
   }
 }
 
-// A sign on the floor in front of a lane, with the route's name and grade.
-// The words are drawn on a hidden canvas, which becomes the sign's picture.
+// A little tag on the wall next to the start holds (Amy: it used to be a
+// sign on the floor). It shows the route's name, its grade, and its grading
+// score (the "difficulty" number in the route file, if it has one). The words
+// are drawn on a hidden canvas, which becomes the tag's picture.
+const tagWidth = 0.8;
+const tagHeight = 0.5;
+const tagHeightUp = 1.0; // how high up the wall the tag's middle is
+
+// Amy: the tag is the wall's own color (tan), and it's lit like the wall,
+// so it looks painted on. The canvas is big (1024 wide) so the words are sharp.
+const tagScale = 3.2; // the canvas and its words are this many times bigger than before
+
 function addSign(lane) {
   const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 128;
+  canvas.width = 320 * tagScale;
+  canvas.height = 200 * tagScale;
   const pen = canvas.getContext("2d");
-  pen.fillStyle = "#f2f2f2";
+  pen.fillStyle = "tan"; // the same color as the wall
   pen.fillRect(0, 0, canvas.width, canvas.height);
-  pen.fillStyle = "#222222";
-  pen.font = "bold 44px sans-serif";
+  pen.strokeStyle = "#3b2a14";
+  pen.lineWidth = 8 * tagScale;
+  pen.strokeRect(0, 0, canvas.width, canvas.height);
+  pen.fillStyle = "#3b2a14"; // dark brown words
   pen.textAlign = "center";
   pen.textBaseline = "middle";
-  pen.fillText(lane.route.name + " (" + lane.route.grade + ")", canvas.width / 2, canvas.height / 2);
+  // The name, made smaller if it's too wide to fit.
+  let nameSize = 44 * tagScale;
+  pen.font = "bold " + nameSize + "px sans-serif";
+  while (pen.measureText(lane.route.name).width > canvas.width - 24 * tagScale && nameSize > 16 * tagScale) {
+    nameSize = nameSize - 2 * tagScale;
+    pen.font = "bold " + nameSize + "px sans-serif";
+  }
+  pen.fillText(lane.route.name, canvas.width / 2, 50 * tagScale);
+  pen.font = "bold " + 56 * tagScale + "px sans-serif";
+  pen.fillText(lane.route.grade, canvas.width / 2, 115 * tagScale);
+  if (lane.route.difficulty !== undefined) {
+    pen.font = 30 * tagScale + "px sans-serif";
+    pen.fillText("Score " + lane.route.difficulty, canvas.width / 2, 168 * tagScale);
+  }
 
   const picture = new THREE.CanvasTexture(canvas);
-  const material = new THREE.MeshBasicMaterial({ map: picture });
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.6), material);
-  // Lying flat on the floor, just in front of the wall.
-  sign.rotation.x = -Math.PI / 2;
-  sign.position.set(lane.centerX, 0.01, 1.2);
+  picture.colorSpace = THREE.SRGBColorSpace; // so "tan" comes out the same tan as the wall
+  picture.anisotropy = 8;                    // stays sharp when seen at an angle
+  // Lit like the wall (MeshStandardMaterial), so it matches the wall's shade.
+  const material = new THREE.MeshStandardMaterial({ map: picture });
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(tagWidth, tagHeight), material);
+
+  // Just left of the left-most start hold, stuck flat on the wall.
+  let leftMostX = 0;
+  for (const limb of ["leftHand", "rightHand", "leftFoot", "rightFoot"]) {
+    const hold = lane.route.holds.find(function (oneHold) {
+      return oneHold.id === lane.route.startPositions[limb];
+    });
+    if (hold !== undefined) {
+      leftMostX = Math.min(leftMostX, hold.x);
+    }
+  }
+  // (But never hanging off the left edge of the wall.)
+  const tagX = Math.max(leftMostX - 0.25 - tagWidth / 2, -laneHalfWidth + tagWidth / 2 + 0.05);
+  sign.position.copy(wallPoint(lane.centerX + tagX, tagHeightUp, 0.16, lane.panels));
+  sign.rotation.x = tiltAt(tagHeightUp, lane.panels);
   sign.userData.isSign = true;
   scene.add(sign);
   panelMeshes.push(sign);

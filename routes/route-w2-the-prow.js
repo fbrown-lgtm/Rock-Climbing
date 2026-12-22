@@ -8,6 +8,7 @@ export const theProw = {
   id: "the-prow",
   name: "The Prow",
   grade: "5.10",
+  difficulty: 495, // the grading score (stamina + position + wall angle, 2026-12-22)
   holdColor: "darkorange",
 
   // The wall's panels, from the bottom up (see js/wall.js).
