@@ -30,7 +30,8 @@ function halfCircleShape(size, turn) {
 }
 
 // Make the 3D shape for one type of hold. "size" is about how big it is.
-function makeHoldShape(type, size) {
+// (side is only for side pulls: which way the flat side faces, step 47.)
+function makeHoldShape(type, size, side) {
   if (type === "jug") {
     // A bowl: the bottom half of a ball, open at the top so you can grab into it.
     // The numbers after "8" say which part of the ball to draw:
@@ -60,7 +61,11 @@ function makeHoldShape(type, size) {
     return halfCircleShape(size, Math.PI);
   } else if (type === "sidepull") {
     // The same half circle turned on its side: the flat side faces sideways,
-    // so you pull on it from the side.
+    // so you pull on it from the side. Step 47: it faces right unless the
+    // hold says side: "left".
+    if (side === "left") {
+      return halfCircleShape(size, -Math.PI / 2);
+    }
     return halfCircleShape(size, Math.PI / 2);
   } else if (type === "footchip") {
     // Step 45: a tiny bump, only big enough for a toe.
@@ -126,7 +131,7 @@ function addHoldMesh(hold, routeColor, shiftX, panelList, isYours) {
     color = "gray"; // volumes are big gray shapes (step 32)
   }
 
-  const holdShape = makeHoldShape(hold.type, size);
+  const holdShape = makeHoldShape(hold.type, size, hold.side);
   // DoubleSide colors both sides of each surface, so we can see inside the jug's bowl.
   const holdMaterial = new THREE.MeshStandardMaterial({ color: color, side: THREE.DoubleSide });
   const holdMesh = new THREE.Mesh(holdShape, holdMaterial);

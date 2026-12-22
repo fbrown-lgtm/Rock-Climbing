@@ -55,6 +55,7 @@ import {
   stretchToward,
   stretchPairToward,
   liveBodySpot,
+  sidePullLeanFor,
   areCrossPartners,
   headTopHeight
 } from "./climber.js";
@@ -1555,6 +1556,8 @@ const footRestScore = { jug: 2, pocket: 0, sloper: 2, crimp: 0, pinch: -1, under
 
 // Underclings (step 32) work the other way round: you pull UP on them, so
 // they're good when your hand is low, and bad when it's high.
+const sidePullWrongSideScore = -2; // a hand on a side pull from the wrong side (step 47)
+const laybackFootScore = 1;        // each foot pushing in a layback (step 47)
 const underclingLowScore = 5;  // a hand on an undercling below the body's middle
 const underclingHighScore = 2; // a hand on an undercling above it
 const underclingOverHeadScore = -1; // a hand on an undercling way above your head
@@ -1612,8 +1615,20 @@ function restScore(limbHolds, liftedLimbs = []) {
     lowerHandY = lowerHandForFeet(hands, bodySpot);
   }
 
+  // Laybacks (step 47): which way the body leans away from a side pull it's
+  // on the good side of (-1 left, 1 right, 0 none). Feet push the other way.
+  let laybackLeanX = 0;
   for (const hand of hands) {
-    if (hand.type === "undercling") {
+    if (hand.type === "sidepull" && laybackLeanX === 0) {
+      laybackLeanX = sidePullLeanFor(hand, bodySpot);
+    }
+  }
+
+  for (const hand of hands) {
+    if (hand.type === "sidepull" && sidePullLeanFor(hand, bodySpot) === 0) {
+      // On the wrong side of a side pull (Amy): hard to hold.
+      score = score + sidePullWrongSideScore;
+    } else if (hand.type === "undercling") {
       // Underclings are the opposite: good low, worse high, bad way over your head.
       const headTop = bodySpot.y + headTopHeight;
       if (hand.y > headTop + overHeadGap) {
@@ -1646,6 +1661,12 @@ function restScore(limbHolds, liftedLimbs = []) {
 
     // The foot's hold.
     score = score + footRestScore[foot.type];
+
+    // Laybacks (step 47): a foot on the side pull's side of the body
+    // pushes back against the pull, which helps.
+    if (laybackLeanX !== 0 && (foot.x - bodySpot.x) * laybackLeanX < 0) {
+      score = score + laybackFootScore;
+    }
 
     // The foot's position: stretched out (1 m or more below the lower hand) is good,
     // scrunched up (at or above the lower hand) is bad, in between is a little bad.

@@ -460,7 +460,52 @@ function findBodySpot(limbHolds) {
       bodySpot.y = low;
     }
   }
+
+  // Step 47 (Amy): laybacks. With a hand on a side pull and the body on the
+  // right side of it (the side away from its flat face), the body leans
+  // further away, up to laybackLean sideways, as far as the limbs can reach.
+  const leanDirection = laybackDirection(limbHolds, bodySpot);
+  if (leanDirection !== 0) {
+    let low = 0;
+    let high = laybackLean;
+    for (let i = 0; i < 12; i = i + 1) {
+      const middle = (low + high) / 2;
+      if (allLimbsReach({ x: bodySpot.x + leanDirection * middle, y: bodySpot.y }, limbSpots)) {
+        low = middle;
+      } else {
+        high = middle;
+      }
+    }
+    bodySpot.x = bodySpot.x + leanDirection * low;
+  }
   return bodySpot;
+}
+
+// Laybacks (step 47): a side pull's flat side faces "right" (unless it says
+// "left"), and your fingers pull on it, so your body belongs on the OTHER
+// side. Is this body on the good side of a hand's side pull? Gives back the
+// way to lean: -1 (left), 1 (right), or 0 (no side pull, or wrong side).
+const laybackLean = 0.15;
+
+function sidePullLeanFor(hold, bodySpot) {
+  const awayX = hold.side === "left" ? 1 : -1; // the good side for the body
+  if ((bodySpot.x - hold.x) * awayX >= 0) {
+    return awayX;
+  }
+  return 0;
+}
+
+function laybackDirection(limbHolds, bodySpot) {
+  for (const hand of ["leftHand", "rightHand"]) {
+    const hold = findHold(limbHolds[hand]);
+    if (hold.type === "sidepull") {
+      const direction = sidePullLeanFor(hold, bodySpot);
+      if (direction !== 0) {
+        return direction;
+      }
+    }
+  }
+  return 0;
 }
 
 // Can every limb reach its spot from a body at bodySpot?
@@ -881,6 +926,7 @@ export {
   stretchToward,
   stretchPairToward,
   liveBodySpot,
+  sidePullLeanFor,
   areCrossPartners,
   headTopHeight,
   setClimberVisible,

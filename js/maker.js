@@ -275,6 +275,14 @@ const holdTypes = ["jug", "crimp", "sloper", "pocket", "pinch", "undercling", "v
 const holdTypeLabels = { sidepull: "side pull", footchip: "foot chip" };
 // Step 45 (Amy): new holds are turned this many degrees (only the look changes).
 const rotationBox = document.getElementById("maker-rotation");
+// Step 47: which way new side pulls face (their flat side).
+const sideButton = document.getElementById("maker-side");
+let chosenSide = "right";
+sideButton.addEventListener("click", function () {
+  chosenSide = chosenSide === "right" ? "left" : "right";
+  sideButton.textContent = "Side pulls face: " + chosenSide;
+  sideButton.blur(); // give the keyboard back to the fly keys
+});
 const minRotation = -20;
 const maxRotation = 20;
 let chosenType = "jug";
@@ -417,6 +425,9 @@ function placeHoldAt(x, y) {
   rotationBox.value = rotation; // show the number that was really used
   if (rotation !== 0) {
     hold.rotation = rotation; // only saved when the hold is turned
+  }
+  if (chosenType === "sidepull") {
+    hold.side = chosenSide;
   }
   makerRoute.holds.push(hold);
   messageText.textContent = "Placed " + id + " (" + chosenType + ").";
@@ -977,7 +988,7 @@ function finishedRoute() {
     newIds[hold.id] = "h" + (index + 1);
   });
   const holds = sorted.map(function (hold) {
-    return { id: newIds[hold.id], kind: hold.kind, type: hold.type, x: hold.x, y: hold.y, rotation: hold.rotation };
+    return { id: newIds[hold.id], kind: hold.kind, type: hold.type, x: hold.x, y: hold.y, rotation: hold.rotation, side: hold.side };
   });
   const starts = makerRoute.startPositions;
   return {
