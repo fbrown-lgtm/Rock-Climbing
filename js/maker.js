@@ -270,7 +270,13 @@ draftList.addEventListener("change", function () {
   draftList.blur();
 });
 
-const holdTypes = ["jug", "crimp", "sloper", "pocket", "pinch", "undercling", "volume"];
+const holdTypes = ["jug", "crimp", "sloper", "pocket", "pinch", "undercling", "volume", "edge", "sidepull", "footchip"];
+// The words on the buttons (a type without one here shows its own name).
+const holdTypeLabels = { sidepull: "side pull", footchip: "foot chip" };
+// Step 45 (Amy): new holds are turned this many degrees (only the look changes).
+const rotationBox = document.getElementById("maker-rotation");
+const minRotation = -20;
+const maxRotation = 20;
 let chosenType = "jug";
 
 // What clicking the wall does. They're in two lists, so the panel can show
@@ -406,6 +412,12 @@ function placeHoldAt(x, y) {
   nextHoldNumber = nextHoldNumber + 1;
   // Number(x.toFixed(1)) turns 1.2000000001 into 1.2.
   const hold = { id: id, kind: "normal", type: chosenType, x: Number(x.toFixed(1)), y: Number(y.toFixed(1)) };
+  // Amy: holds only turn from -20 to 20 degrees.
+  const rotation = Math.max(minRotation, Math.min(maxRotation, Number(rotationBox.value) || 0));
+  rotationBox.value = rotation; // show the number that was really used
+  if (rotation !== 0) {
+    hold.rotation = rotation; // only saved when the hold is turned
+  }
   makerRoute.holds.push(hold);
   messageText.textContent = "Placed " + id + " (" + chosenType + ").";
   playPlaceHold(); // step 40
@@ -545,7 +557,7 @@ function makeChoiceButtons(area, choices, labelOf, isPicked, pick) {
 
 function showChoices() {
   makeChoiceButtons(typeArea, holdTypes,
-    function (type) { return type; },
+    function (type) { return holdTypeLabels[type] || type; },
     function (type) { return type === chosenType; },
     function (type) { chosenType = type; chosenMode = "place"; playHoldType(type); });
   makeChoiceButtons(placeModeArea, placeModes,
@@ -965,7 +977,7 @@ function finishedRoute() {
     newIds[hold.id] = "h" + (index + 1);
   });
   const holds = sorted.map(function (hold) {
-    return { id: newIds[hold.id], kind: hold.kind, type: hold.type, x: hold.x, y: hold.y };
+    return { id: newIds[hold.id], kind: hold.kind, type: hold.type, x: hold.x, y: hold.y, rotation: hold.rotation };
   });
   const starts = makerRoute.startPositions;
   return {

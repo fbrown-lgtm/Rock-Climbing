@@ -18,6 +18,17 @@ import { wallPoint, tiltAt, lanes } from "./wall.js";
 // We save every hold's ball in this list, so other code can find them later.
 const holdMeshes = [];
 
+// A half circle, as thick as a hold, for edges and side pulls (Amy).
+// It's half a short cylinder (a "can"): thetaStart and thetaLength draw
+// only half of it. rotateX turns the can so its round face looks out from
+// the wall; turn then spins it (0 = flat side down, Math.PI = flat side up).
+function halfCircleShape(size, turn) {
+  const shape = new THREE.CylinderGeometry(size * 1.3, size * 1.3, size * 1.2, 16, 1, false, Math.PI / 2, Math.PI);
+  shape.rotateX(Math.PI / 2);
+  shape.rotateZ(turn);
+  return shape;
+}
+
 // Make the 3D shape for one type of hold. "size" is about how big it is.
 function makeHoldShape(type, size) {
   if (type === "jug") {
@@ -43,6 +54,17 @@ function makeHoldShape(type, size) {
     // A jug turned upside down: the TOP half of a ball, open underneath,
     // so you grab it from below (step 32).
     return new THREE.SphereGeometry(size * 1.2, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+  } else if (type === "edge") {
+    // Step 45 (Amy): a half circle sticking out of the wall, flat side UP,
+    // so you can stand or pull on the flat top.
+    return halfCircleShape(size, Math.PI);
+  } else if (type === "sidepull") {
+    // The same half circle turned on its side: the flat side faces sideways,
+    // so you pull on it from the side.
+    return halfCircleShape(size, Math.PI / 2);
+  } else if (type === "footchip") {
+    // Step 45: a tiny bump, only big enough for a toe.
+    return new THREE.SphereGeometry(size * 0.5, 10, 6);
   } else if (type === "volume") {
     // A big pyramid sticking out of the wall (step 32). A cone with only 4
     // sides is a pyramid; rotateX turns its point to face out from the wall.
@@ -111,6 +133,13 @@ function addHoldMesh(hold, routeColor, shiftX, panelList, isYours) {
   // Put the hold on the (maybe angled) wall, tipped to match it (step 34).
   holdMesh.position.copy(wallPoint(shiftX + hold.x, hold.y, 0.15, panelList));
   holdMesh.rotation.x = tiltAt(hold.y, panelList);
+  // Step 45 (Amy): a hold can be turned (hold.rotation, in degrees, like 45).
+  // It turns around the line straight out of the wall. Only the look
+  // changes: the rules never use it. ("YXZ" turns it on the wall first,
+  // and the tip with the panel happens after.)
+  if (hold.rotation) {
+    holdMesh.rotation.z = hold.rotation * Math.PI / 180;
+  }
   if (isYours) {
     holdMesh.userData.holdId = hold.id; // remember which hold this ball is
   }
@@ -151,6 +180,10 @@ const holdExtraCost = {
   pinch: 2,
   undercling: 1,
   volume: 1,
+  // New holds (step 45)
+  edge: 0,
+  sidepull: 2,
+  footchip: 0,
   wall: 0 // bare wall: just the normal move cost
 };
 

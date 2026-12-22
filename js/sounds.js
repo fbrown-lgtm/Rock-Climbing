@@ -531,7 +531,10 @@ const holdTypeSounds = {
   pocket: [700, 500, "triangle"],   // a hollow "pok"
   pinch: [800, 900, "triangle"],    // a quick squeeze
   undercling: [300, 600, "sine"],   // goes UP (it's upside down)
-  volume: [110, 90, "triangle"]     // huge and deep
+  volume: [110, 90, "triangle"],    // huge and deep
+  edge: [600, 560, "triangle"],     // a solid flat "tok" (step 45)
+  sidepull: [450, 650, "sawtooth"], // slides sideways
+  footchip: [1500, 1600, "sine"]    // a tiny "tink"
 };
 
 function playHoldType(type) {

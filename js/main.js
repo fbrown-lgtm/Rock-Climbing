@@ -1518,8 +1518,10 @@ const restButton = document.getElementById("rest-button");
 
 // How good is each hold type for a hand, and for a foot?
 // (A hand on a volume isn't in this list: it counts as a hand in the air.)
-const handRestScore = { jug: 6, pocket: 2, sloper: 0, crimp: 0, pinch: -1, undercling: 0 };
-const footRestScore = { jug: 2, pocket: 0, sloper: 2, crimp: 0, pinch: -1, undercling: 1, volume: 3, wall: 0 };
+// Step 45 (Amy): edge is better than the planned numbers in every way; side
+// pull is good for a hand but the worst for a foot; foot chip is feet only.
+const handRestScore = { jug: 6, pocket: 2, sloper: 0, crimp: 0, pinch: -1, undercling: 0, edge: 3, sidepull: 2 };
+const footRestScore = { jug: 2, pocket: 0, sloper: 2, crimp: 0, pinch: -1, undercling: 1, volume: 3, wall: 0, edge: 2, sidepull: -1, footchip: 0 };
 // (A foot on the bare wall is a smear: 0 for the hold. A hand on the bare wall
 // counts as a hand in the air, like a hand on a volume.)
 
@@ -1639,9 +1641,10 @@ function restScore(limbHolds, liftedLimbs = []) {
   return Math.min(score, maxRestScore);
 }
 
-// Can a hand hold on to this? Not a volume, and not the bare wall.
+// Can a hand hold on to this? Not a volume, not a foot chip (step 45, it's
+// too small), and not the bare wall.
 function handCantHold(hold) {
-  return hold.type === "volume" || hold.type === "wall";
+  return hold.type === "volume" || hold.type === "footchip" || hold.type === "wall";
 }
 
 // The extra penalty for limbs in the air:
@@ -1945,12 +1948,14 @@ const jumpCatchGraceTime = 1000;  // ms after the first catch with no position c
 // Amy (2026-12-21): every chance lowered by 5% (was jug 0.15, sloper 0.65,
 // pocket 0.8, crimp 0.8, pinch 0.5, undercling 0.8).
 // Amy: a hand can't hold a volume in a jump, so it always slips (1).
-const handSlipChance = { jug: 0.1, sloper: 0.6, pocket: 0.75, crimp: 0.75, pinch: 0.45, undercling: 0.75, volume: 1 };
+const handSlipChance = { jug: 0.1, sloper: 0.6, pocket: 0.75, crimp: 0.75, pinch: 0.45, undercling: 0.75, volume: 1,
+  edge: 0.4, sidepull: 0.5, footchip: 1 }; // step 45
 // The chance a FOOT slips off when it catches each kind of hold (Amy,
 // 2026-12-21): jug, sloper, volume and undercling 10%; crimp, pinch and
 // pocket 25% (both lowered by 5% from 15% and 30%). (A foot on the bare
 // wall is smearing: it never slips.)
-const footSlipChance = { jug: 0.1, sloper: 0.1, volume: 0.1, undercling: 0.1, pocket: 0.25, crimp: 0.25, pinch: 0.25, wall: 0 };
+const footSlipChance = { jug: 0.1, sloper: 0.1, volume: 0.1, undercling: 0.1, pocket: 0.25, crimp: 0.25, pinch: 0.25, wall: 0,
+  edge: 0.1, sidepull: 0.3, footchip: 0.3 }; // step 45
 
 let isInJump = false;  // true from pressing Jump until all four limbs hold on again
 let isFlying = false;  // true until the first limb catches a hold
