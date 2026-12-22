@@ -1,3 +1,4 @@
+// Regraded to 5.11 on 2026-12-22 (Amy): difficulty = stamina + 20 x (10 - average position score) + 3 x average wall angle.
 // Route data for "Cave Roof", graded 5.10 (was 5.11; Amy regraded after the climbs got longer) (step 39), in World 2.
 // A straight start, a 45 degree steep overhang (+3 drain, -4 position),
 // a 30 degree overhang, then straight, then (Amy: 5 longer) a second roof at
@@ -6,7 +7,7 @@
 export const caveRoof = {
   id: "cave-roof",
   name: "Cave Roof",
-  grade: "5.10",
+  grade: "5.11",
   holdColor: "gold",
 
   // The wall's panels, from the bottom up (see js/wall.js).

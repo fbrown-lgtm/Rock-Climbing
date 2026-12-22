@@ -1,3 +1,4 @@
+// Regraded to 5.13 on 2026-12-22 (Amy): difficulty = stamina + 20 x (10 - average position score) + 3 x average wall angle.
 // Route data for the third route: "Crimp Tower", graded 5.12.
 // Same layout as route-5-6.js (see the notes at the top of that file).
 // The hardest route:
@@ -9,7 +10,7 @@
 export const crimpTower = {
   id: "crimp-tower",
   name: "Crimp Tower",
-  grade: "5.12",
+  grade: "5.13",
   holdColor: "black",
 
   // The wall: one straight panel, 15 tall (Amy made every climb 5 longer).

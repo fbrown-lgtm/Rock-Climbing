@@ -16,13 +16,18 @@ const saveKey = "summitSequenceAccount";
 const menuMessage = document.getElementById("menu-message");
 
 // A brand-new, empty account.
+// Amy (2026-12-22): the climbs were regraded, so every old account is
+// reset once. A saved account with an older accountVersion starts fresh.
+const accountVersion = 2;
+
 function makeNewAccount() {
   return {
+    version: accountVersion,
     likedRouteIds: [],
     completedRoutes: {},  // per route: ascents and fastest time (part 2)
     highPoints: {},       // per route: highest height reached, in meters (part 2)
     totalAscents: 0,
-    ascentsByDifficulty: { "5.6": 0, "5.9": 0, "5.12": 0 },
+    ascentsByDifficulty: {},  // per grade, filled in as you climb
     totalFalls: 0,
     timeClimbed: 0        // in seconds
   };
@@ -41,6 +46,12 @@ function loadAccount() {
     const saved = JSON.parse(savedText);
     if (saved === null || Array.isArray(saved.likedRouteIds) === false) {
       throw new Error("The saved account is missing its parts.");
+    }
+    if (saved.version !== accountVersion) {
+      menuMessage.textContent = "The climbs were regraded, so your account was reset.";
+      const fresh = makeNewAccount();
+      localStorage.setItem(saveKey, JSON.stringify(fresh));
+      return fresh;
     }
     return saved;
   } catch (error) {
@@ -188,13 +199,12 @@ function showAccount() {
   accountStats.innerHTML = ""; // clear the old numbers
 
   addStatLine("Total ascents: " + account.totalAscents);
-  addStatLine("5.6: " + account.ascentsByDifficulty["5.6"] +
-    " | 5.7: " + (account.ascentsByDifficulty["5.7"] || 0) +
-    " | 5.8: " + (account.ascentsByDifficulty["5.8"] || 0) +
-    " | 5.9: " + account.ascentsByDifficulty["5.9"] +
-    " | 5.10: " + (account.ascentsByDifficulty["5.10"] || 0) +
-    " | 5.11: " + (account.ascentsByDifficulty["5.11"] || 0) +
-    " | 5.12: " + account.ascentsByDifficulty["5.12"]);
+  // Every grade from 5.5 to 5.13, with 0 for a grade you haven't climbed.
+  const gradeList = ["5.5", "5.6", "5.7", "5.8", "5.9", "5.10", "5.11", "5.12", "5.13"];
+  const gradeCounts = gradeList.map(function (grade) {
+    return grade + ": " + (account.ascentsByDifficulty[grade] || 0);
+  });
+  addStatLine(gradeCounts.join(" | "));
   addStatLine("Total falls: " + account.totalFalls);
   addStatLine("Time climbed: " + formatTime(account.timeClimbed));
 

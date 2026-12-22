@@ -478,7 +478,59 @@ function findBodySpot(limbHolds) {
     }
     bodySpot.x = bodySpot.x + leanDirection * low;
   }
+
+  // Amy: every hold moves the body a little (see holdMoveFor). All the moves
+  // add up, then the body goes as far that way as the limbs can reach.
+  const move = { x: 0, y: 0 };
+  for (const limb of limbNames) {
+    const limbMove = holdMoveFor(limb, findHold(limbHolds[limb]), bodySpot);
+    move.x = move.x + limbMove.x;
+    move.y = move.y + limbMove.y;
+  }
+  if (move.x !== 0 || move.y !== 0) {
+    let low = 0;  // how much of the move works (0 = none, 1 = all)
+    let high = 1;
+    for (let i = 0; i < 12; i = i + 1) {
+      const middle = (low + high) / 2;
+      const tried = { x: bodySpot.x + move.x * middle, y: bodySpot.y + move.y * middle };
+      if (allLimbsReach(tried, limbSpots)) {
+        low = middle;
+      } else {
+        high = middle;
+      }
+    }
+    if (allLimbsReach(bodySpot, limbSpots)) {
+      bodySpot.x = bodySpot.x + move.x * low;
+      bodySpot.y = bodySpot.y + move.y * low;
+    }
+  }
   return bodySpot;
+}
+
+// How each hold moves the body (Amy's plan). Hands: a sloper sinks you lower,
+// a pinch leans you away from it (either side), a crimp pulls you up closer,
+// a pocket moves you toward being under it. Feet: a jug, edge or volume lets
+// you stand taller; a sloper or the bare wall (smearing) sinks you lower.
+// (Underclings and side pulls have their own moves, above.)
+const handHoldMoves = { sloper: -0.15, crimp: 0.1 }; // up (+) or down (-)
+const footHoldMoves = { jug: 0.05, edge: 0.05, volume: 0.05, sloper: -0.1, wall: -0.1 };
+const pinchLean = 0.1;
+const pocketShift = 0.1;
+
+function holdMoveFor(limb, hold, bodySpot) {
+  const move = { x: 0, y: 0 };
+  if (limb === "leftHand" || limb === "rightHand") {
+    move.y = handHoldMoves[hold.type] || 0;
+    if (hold.type === "pinch" && bodySpot.x !== hold.x) {
+      move.x = bodySpot.x > hold.x ? pinchLean : -pinchLean; // away from the pinch
+    } else if (hold.type === "pocket") {
+      // Toward being right under it, but never past it.
+      move.x = Math.max(-pocketShift, Math.min(pocketShift, hold.x - bodySpot.x));
+    }
+  } else {
+    move.y = footHoldMoves[hold.type] || 0;
+  }
+  return move;
 }
 
 // Laybacks (step 47): a side pull's flat side faces "right" (unless it says

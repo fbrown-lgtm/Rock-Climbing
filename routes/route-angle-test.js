@@ -1,3 +1,4 @@
+// Regraded to 5.7 on 2026-12-22 (Amy): difficulty = stamina + 20 x (10 - average position score) + 3 x average wall angle.
 // Route data for "Bend in the Wall", graded 5.8 (first called "Angle Test",
 // step 33): the first route on the angled wall. Bottom to top: a straight panel, a slab, an overhang,
 // then (Amy: 5 longer) straight to the top.
@@ -7,7 +8,7 @@
 export const angleTest = {
   id: "angle-test",
   name: "Bend in the Wall",
-  grade: "5.8",
+  grade: "5.7",
   holdColor: "teal",
 
   // The wall's panels, from the bottom up (see js/wall.js).

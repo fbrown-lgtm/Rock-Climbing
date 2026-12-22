@@ -1,3 +1,4 @@
+// Regraded to 5.6 on 2026-12-22 (Amy): difficulty = stamina + 20 x (10 - average position score) + 3 x average wall angle.
 // Route data for the first route: "Warm-Up Wall", graded 5.6.
 // Each hold has:
 //   id   - a short name, so the game can remember which hold a limb is on

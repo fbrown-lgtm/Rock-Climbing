@@ -1,3 +1,4 @@
+// Regraded to 5.9 on 2026-12-22 (Amy): difficulty = stamina + 20 x (10 - average position score) + 3 x average wall angle.
 // Route data for the second route: "Pocket Line", graded 5.9.
 // Same layout as route-5-6.js (see the notes at the top of that file).
 // Harder than Warm-Up Wall because:

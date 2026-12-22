@@ -10,14 +10,15 @@ export const worlds = [
   {
     id: "world-1",
     name: "World 1",
-    routeIds: ["warm-up-wall", "hold-sampler", "sloper-slab", "pocket-line", "undercling-roof", "crimp-tower"],
+    // In grade order (Amy's regrade, 2026-12-22).
+    routeIds: ["warm-up-wall", "sloper-slab", "hold-sampler", "pocket-line", "undercling-roof", "crimp-tower"],
     climbsToUnlock: 0
   },
   {
     id: "world-2",
     name: "World 2",
-    routeIds: ["slab-dance", "angle-test", "cave-roof", "the-prow"],
-    climbsToUnlock: 3
+    routeIds: ["angle-test", "slab-dance", "the-prow", "cave-roof"],
+    climbsToUnlock: 2 // Amy (2026-12-22): was 3
   }
 ];
 

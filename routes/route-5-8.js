@@ -1,3 +1,4 @@
+// Regraded to 5.8 on 2026-12-22 (Amy): difficulty = stamina + 20 x (10 - average position score) + 3 x average wall angle.
 // Route data for "Sloper Slab", graded 5.8 (step 38), in World 1.
 // Mostly slopers (round and slippery) and pinches (squeeze from the sides),
 // with a few jugs to rest on. A step up from Mixed Bag (5.7).

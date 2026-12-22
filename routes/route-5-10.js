@@ -1,3 +1,4 @@
+// Regraded to 5.11 on 2026-12-22 (Amy): difficulty = stamina + 20 x (10 - average position score) + 3 x average wall angle.
 // Route data for "Undercling Roof", graded 5.10 (step 38), in World 1.
 // Underclings (pull UP on them while they're low), crimps, and one pocket,
 // with long reaches between them. It sits between Pocket Line (5.9) and
@@ -6,7 +7,7 @@
 export const underclingRoof = {
   id: "undercling-roof",
   name: "Undercling Roof",
-  grade: "5.10",
+  grade: "5.11",
   holdColor: "red",
 
   // The wall: one straight panel, 15 tall (Amy made every climb 5 longer).

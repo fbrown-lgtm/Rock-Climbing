@@ -1,3 +1,4 @@
+// Regraded to 5.9 on 2026-12-22 (Amy): difficulty = stamina + 20 x (10 - average position score) + 3 x average wall angle.
 // Route data for "Slab Dance", graded 5.8 (step 39), in World 2.
 // The wall leans back: a steep slab at the bottom, a gentler slab, then
 // straight (5 longer, Amy). Slopers, volumes and pinches are hard to hang on, but on a slab
@@ -6,7 +7,7 @@
 export const slabDance = {
   id: "slab-dance",
   name: "Slab Dance",
-  grade: "5.8",
+  grade: "5.9",
   holdColor: "orchid",
 
   // The wall's panels, from the bottom up (see js/wall.js).
