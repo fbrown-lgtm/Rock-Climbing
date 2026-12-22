@@ -881,7 +881,9 @@ const matchLeanLimit = 15; // degrees
 function whyFeetTooHigh(limbHolds) {
   const leftHandHold = findHold(limbHolds.leftHand);
   const rightHandHold = findHold(limbHolds.rightHand);
-  const lowerHandY = Math.min(leftHandHold.y, rightHandHold.y);
+  // Step 46 (Amy): a hand on an undercling doesn't count as the lower hand,
+  // so the feet can step up under it (see lowerHandForFeet).
+  const lowerHandY = lowerHandForFeet([leftHandHold, rightHandHold], findBodySpot(limbHolds));
   const leanDegrees = Math.abs(bodyLeanFor(holdSpotsFor(limbHolds))) * 180 / Math.PI;
 
   for (const foot of [limbHolds.leftFoot, limbHolds.rightFoot]) {
@@ -892,10 +894,26 @@ function whyFeetTooHigh(limbHolds) {
         return "Your body is leaning too much to put a foot on a hand's hold.";
       }
     } else if (footHold.y > lowerHandY + 0.001) {
-      return "Feet can't go above your lower hand.";
+      return "Feet can't go above your lower hand (or your hips, under two underclings).";
     }
   }
   return "";
+}
+
+// The height the feet are measured against (step 46): the lower hand, but
+// a hand on an undercling doesn't count, since you stand up into it. With no
+// other hand, it's the hips.
+function lowerHandForFeet(hands, bodySpot) {
+  let lowerHandY = null;
+  for (const hand of hands) {
+    if (hand.type !== "undercling" && (lowerHandY === null || hand.y < lowerHandY)) {
+      lowerHandY = hand.y;
+    }
+  }
+  if (lowerHandY === null) {
+    lowerHandY = bodySpot.y + limbJoinHeight.leftFoot; // the hips
+  }
+  return lowerHandY;
 }
 
 // Nothing under the floor (step 44, Amy): no hand or foot below the floor,
@@ -1209,6 +1227,7 @@ function dropLimb() {
   }
   const moves = movesForDrop();
   let slippedMove = null; // a hand that slipped off by bad luck (Amy)
+  let underclingMove = false; // does this move grab or let go of an undercling?
   if (moves.length === 0) {
     // Dropped back on the same hold, so it isn't a move and costs nothing.
     statusText.textContent = "Selected: " + limbLabels[draggingLimb];
@@ -1217,13 +1236,22 @@ function dropLimb() {
     if (problem !== "") {
       statusText.textContent = problem; // the move doesn't work: say why
     } else {
+      underclingMove = movesTouchUndercling(moves) || onUndercling(climber);
       slippedMove = makeMove(moves);
+      underclingMove = underclingMove || onUndercling(climber);
     }
   }
 
   // Redraw the climber from its data. If a limb didn't move to a new hold,
   // this puts its cube back on its old hold.
+  const bodyBeforeDrop = body.position.clone();
   updateClimber();
+  // Amy: a move can make the body jump a long way (like standing up into an
+  // undercling). If it would move more than bigBodyMove, it slides there
+  // instead: slowly when an undercling is involved, a bit faster otherwise.
+  if (isFalling === false && bodyBeforeDrop.distanceTo(body.position) > bigBodyMove) {
+    startSettle(bodyBeforeDrop, underclingMove ? underclingSettleSpeed : settleSpeed);
+  }
 
   stopDragging();
   controls.enabled = true; // the camera can turn again
@@ -1577,13 +1605,11 @@ function restScore(limbHolds, liftedLimbs = []) {
     hands.push(rightHandHold);
   }
   // The lower of the hands that are holding on (feet are scored against it).
-  // With no hand holding on (after a jump), use the body's middle.
+  // Underclings don't count (step 46), and with no hand left, the hips do.
+  // (With no hand holding on at all, after a jump, it's the body's middle.)
   let lowerHandY = bodySpot.y;
   if (hands.length > 0) {
-    lowerHandY = hands[0].y;
-    for (const hand of hands) {
-      lowerHandY = Math.min(lowerHandY, hand.y);
-    }
+    lowerHandY = lowerHandForFeet(hands, bodySpot);
   }
 
   for (const hand of hands) {
@@ -2250,11 +2276,15 @@ function catchHold() {
 // Amy: when the 4th limb catches, the body doesn't teleport to its real spot.
 // It starts where it was and slides there smoothly over a moment.
 const settleSpeed = 8;  // bigger = the body gets there faster
+const underclingSettleSpeed = 3; // slower, for standing up into an undercling
+let settleSpeedNow = settleSpeed;
+const bigBodyMove = 0.1; // a body move longer than this slides (Amy)
 let settleTarget = null; // the body's real spot (null = not sliding)
 let settleOffset = null; // how far from the real spot it still is
 let settleLastSpot = null; // where we put the body last frame
 
-function startSettle(fromSpot) {
+function startSettle(fromSpot, speed = settleSpeed) {
+  settleSpeedNow = speed;
   settleTarget = body.position.clone();
   settleOffset = fromSpot.clone().sub(settleTarget);
   body.position.copy(fromSpot);
@@ -2267,7 +2297,7 @@ function updateSettle(seconds) {
     settleTarget = null; // something else moved the body (a new move, a fall)
     return;
   }
-  settleOffset.multiplyScalar(Math.exp(-settleSpeed * seconds)); // a part of the way
+  settleOffset.multiplyScalar(Math.exp(-settleSpeedNow * seconds)); // a part of the way
   if (settleOffset.length() < 0.005) {
     settleOffset.set(0, 0, 0); // close enough: arrive
   }
@@ -2298,6 +2328,67 @@ function endCatchAfterAWhile() {
     }
   }
   finishJump();
+}
+
+// Is a hand on an undercling in these limb holds?
+function onUndercling(limbHolds) {
+  return findHold(limbHolds.leftHand).type === "undercling" ||
+         findHold(limbHolds.rightHand).type === "undercling";
+}
+
+// Amy: picking a hand up off an undercling made the body drop in one frame
+// (it stops standing up). So while a limb is dragged, if the body's spot
+// jumps more than bigBodyMove, the body you see slides there slowly instead.
+// Small moves still follow the mouse right away. Only the drawing is
+// smoothed: the rules use the real spot (liveBodySpot).
+let realBodySpot = null;  // where the game last put the body
+let drawnBodySpot = null; // where we're drawing it
+let isSmoothingBody = false;
+
+function smoothBodyJumps(seconds) {
+  if (draggingLimb === null || isInJump) {
+    // Not dragging: just remember where the body is, for the next drag.
+    realBodySpot = body.position.clone();
+    drawnBodySpot = body.position.clone();
+    isSmoothingBody = false;
+    return;
+  }
+  // Did the game move the body since last frame? If the body is still where
+  // we drew it, nothing changed and the real spot is the same as before.
+  let realNow = body.position.clone();
+  if (drawnBodySpot !== null && body.position.distanceTo(drawnBodySpot) < 0.000001) {
+    realNow = realBodySpot.clone();
+  }
+  if (drawnBodySpot === null) {
+    drawnBodySpot = realNow.clone();
+  }
+  if (isSmoothingBody === false && realNow.distanceTo(drawnBodySpot) > bigBodyMove) {
+    isSmoothingBody = true; // a big jump: start sliding
+  }
+  if (isSmoothingBody) {
+    drawnBodySpot.lerp(realNow, 1 - Math.exp(-underclingSettleSpeed * seconds));
+    if (drawnBodySpot.distanceTo(realNow) < 0.005) {
+      isSmoothingBody = false; // caught up
+    }
+  }
+  if (isSmoothingBody === false) {
+    drawnBodySpot.copy(realNow);
+  }
+  realBodySpot = realNow;
+  body.position.copy(drawnBodySpot);
+}
+
+// Do these moves grab an undercling, or let go of one? (Only hands count.)
+function movesTouchUndercling(moves) {
+  for (const move of moves) {
+    if (move.limb === "leftHand" || move.limb === "rightHand") {
+      const oldHold = findHold(climber[move.limb]);
+      if (oldHold.type === "undercling" || move.hold.type === "undercling") {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 // The jump is over. It counts as one move.
@@ -2845,6 +2936,7 @@ function animate(time) {
   if (settleTarget !== null) {
     updateSettle(seconds); // the body slides into place after a dyno
   }
+  smoothBodyJumps(seconds); // no big jumps while dragging a limb (Amy)
 
   // Redraw the limbs every frame, so the body keeps turning smoothly toward
   // its lean even when the mouse is still (see turnBodyToward in climber.js).

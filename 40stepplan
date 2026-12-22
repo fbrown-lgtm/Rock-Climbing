@@ -45,7 +45,7 @@
 44. Impossible positions part 2: block the poses that are picked.
 45. More holds part 1: a first batch of new holds (like edge, side pull, foot chip). also add rotation to hold will only be visual
 46. Underclings: stand up into underclings (the body rises and the feet go higher).
-47. Side pulls and laybacks: lean away from the hold and push with your feet.
+47. Side pulls and laybacks: lean away from the hold and push with your feet. also add it to lower the posision score is on the wrong side.
 48. More holds part 2: a second batch of new holds, and put all the new holds in the route maker.
 49. Corner part 1: walls that meet at an angle, like a real corner.
 50. Corner part 2: holds on both walls, and feet that can push on both sides (stemming).

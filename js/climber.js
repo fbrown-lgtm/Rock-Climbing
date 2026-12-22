@@ -432,8 +432,65 @@ function findBodySpot(limbHolds) {
     totalY = totalY + spot.y;
   }
   const bodySpot = { x: totalX / 4, y: totalY / 4 };
+
   fitBodyInReach(bodySpot, limbSpots);
+
+  // Step 46 (Amy): stand up into underclings. With a hand on an undercling,
+  // the body's middle rises toward underclingRise above it (the hold ends up
+  // at about your waist), but only as high as all four limbs can still reach.
+  // So a small move only changes the rise a little (no sudden jumps).
+  const standUpY = underclingStandUpY(limbHolds);
+  if (standUpY !== null && bodySpot.y < standUpY) {
+    // Find the highest spot that works, by halving the gap 12 times:
+    // "low" always works, "high" is the spot we'd like.
+    let low = bodySpot.y;
+    let high = standUpY;
+    if (allLimbsReach({ x: bodySpot.x, y: high }, limbSpots)) {
+      low = high; // all the way up works
+    }
+    for (let i = 0; i < 12 && low < high; i = i + 1) {
+      const middle = (low + high) / 2;
+      if (allLimbsReach({ x: bodySpot.x, y: middle }, limbSpots)) {
+        low = middle;
+      } else {
+        high = middle;
+      }
+    }
+    if (allLimbsReach(bodySpot, limbSpots)) {
+      bodySpot.y = low;
+    }
+  }
   return bodySpot;
+}
+
+// Can every limb reach its spot from a body at bodySpot?
+function allLimbsReach(bodySpot, limbSpots) {
+  for (const spot of limbSpots) {
+    const dx = spot.x - bodySpot.x;
+    const dy = spot.y - (bodySpot.y + limbJoinHeight[spot.limb]);
+    if (Math.sqrt(dx * dx + dy * dy) > maxLimbStretch[spot.limb] + 0.001) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// How high the body wants to stand for the hands on underclings: the highest
+// undercling hand plus underclingRise. null if no hand is on an undercling.
+const underclingRise = 0.15; // Amy: 0.3 moved the body too much
+
+function underclingStandUpY(limbHolds) {
+  let standUpY = null;
+  for (const hand of ["leftHand", "rightHand"]) {
+    const hold = findHold(limbHolds[hand]);
+    if (hold.type === "undercling") {
+      const wanted = hold.y + underclingRise;
+      if (standUpY === null || wanted > standUpY) {
+        standUpY = wanted;
+      }
+    }
+  }
+  return standUpY;
 }
 
 // Where the body's real middle is right now (the spot the reach rules use,
