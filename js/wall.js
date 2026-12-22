@@ -346,4 +346,4 @@ function addSign(lane) {
   panelMeshes.push(sign);
 }
 
-export { buildWall, wallPoint, tiltAt, flatSpotFromRay, lanes, laneHalfWidth, lightUpLane };
+export { buildWall, wallPoint, tiltAt, flatSpotFromRay, lanes, laneHalfWidth, lightUpLane, panels };

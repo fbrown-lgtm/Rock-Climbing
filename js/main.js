@@ -116,8 +116,14 @@ const followSpeed = 5;     // how quickly the camera glides after the climber (b
 let cameraPanelTilt = 0; // the tilt of the panel the camera is facing
 
 // The direction straight out from a panel tipped by "tilt" (like wallPoint's).
+// Step 44 (Amy): on a very steep roof, straight out points almost at the
+// floor, and the camera got stuck down there. So the camera never tips
+// more than maxCameraTilt, even if the panel does.
+const maxCameraTilt = 45 * Math.PI / 180;
+
 function outFromPanel(tilt) {
-  return new THREE.Vector3(0, -Math.sin(tilt), Math.cos(tilt));
+  const cameraTilt = keepBetween(tilt, -maxCameraTilt, maxCameraTilt);
+  return new THREE.Vector3(0, -Math.sin(cameraTilt), Math.cos(cameraTilt));
 }
 
 function placeCameraInFront() {
@@ -840,29 +846,65 @@ function feetAreLowEnough(limbHolds) {
   return true;
 }
 
-// No foot on the higher hand's hold (step 28): a foot can't "match" the
-// higher hand. It can still share the lower hand's hold. If both hands are
-// at the same height, they both count as the higher hand.
-// Gives back true if the feet are OK, false if not.
-function feetNotOnHigherHand(limbHolds) {
+// Feet and the lower hand (step 44, Amy): a foot can't go higher than your
+// LOWER hand. It CAN share a hand's hold, but only while the body is close
+// to straight up (the feet-to-hands line leans matchLeanLimit or less).
+// Gives back "" if the feet are OK, or the message that says why not.
+const matchLeanLimit = 15; // degrees
+
+function whyFeetTooHigh(limbHolds) {
   const leftHandHold = findHold(limbHolds.leftHand);
   const rightHandHold = findHold(limbHolds.rightHand);
-  const higherHandY = Math.max(leftHandHold.y, rightHandHold.y);
-
-  // The ids of the higher hand's hold (both holds if the hands are level).
-  const higherHandHolds = [];
-  for (const hold of [leftHandHold, rightHandHold]) {
-    if (hold.y >= higherHandY - 0.001) {
-      higherHandHolds.push(hold.id);
-    }
-  }
+  const lowerHandY = Math.min(leftHandHold.y, rightHandHold.y);
+  const leanDegrees = Math.abs(bodyLeanFor(holdSpotsFor(limbHolds))) * 180 / Math.PI;
 
   for (const foot of [limbHolds.leftFoot, limbHolds.rightFoot]) {
-    if (higherHandHolds.includes(foot)) {
-      return false; // this foot is on the higher hand's hold
+    const footHold = findHold(foot);
+    const onHandHold = foot === limbHolds.leftHand || foot === limbHolds.rightHand;
+    if (onHandHold) {
+      if (leanDegrees > matchLeanLimit) {
+        return "Your body is leaning too much to put a foot on a hand's hold.";
+      }
+    } else if (footHold.y > lowerHandY + 0.001) {
+      return "Feet can't go above your lower hand.";
     }
   }
-  return true;
+  return "";
+}
+
+// Nothing under the floor (step 44, Amy): no hand or foot below the floor,
+// and the bottom of the body (half the torso below its middle) not in it.
+function whyUnderFloor(limbHolds) {
+  for (const limb of limbNames) {
+    if (findHold(limbHolds[limb]).y < 0) {
+      return "You can't put a hand or foot under the floor.";
+    }
+  }
+  if (findBodySpot(limbHolds).y - torsoHalfHeight < 0) {
+    return "Your body would go into the floor.";
+  }
+  return "";
+}
+
+// No splits (step 44, Amy): the feet can be at most this far apart sideways.
+const maxFeetApart = 1.8;
+
+function feetTooFarApart(limbHolds) {
+  const leftFootHold = findHold(limbHolds.leftFoot);
+  const rightFootHold = findHold(limbHolds.rightFoot);
+  return Math.abs(leftFootHold.x - rightFootHold.x) > maxFeetApart;
+}
+
+// How many limbs are on real holds (the bare wall doesn't count)?
+// Amy (step 44): with only one, you can't hang on and you fall.
+function limbsOnRealHolds(limbHolds) {
+  let count = 0;
+  for (const limb of limbNames) {
+    if (findHold(limbHolds[limb]).kind !== "wall") {
+      count = count + 1;
+    }
+  }
+  return count;
 }
 
 // A number key was pressed: jump our dot onto that limb's cube and pick it up.
@@ -1243,8 +1285,16 @@ function whyMoveFails(moves) {
   if (feetAreLowEnough(pretendClimber) === false) {
     return "Feet can't go above your hands.";
   }
-  if (feetNotOnHigherHand(pretendClimber) === false) {
-    return "Your foot can't go on your higher hand's hold.";
+  const feetProblem = whyFeetTooHigh(pretendClimber);
+  if (feetProblem !== "") {
+    return feetProblem;
+  }
+  const floorProblem = whyUnderFloor(pretendClimber);
+  if (floorProblem !== "") {
+    return floorProblem;
+  }
+  if (feetTooFarApart(pretendClimber)) {
+    return "Your feet can't spread that far apart.";
   }
   if (stamina < costOf(moves)) {
     return "Not enough stamina.";
@@ -1364,6 +1414,10 @@ function makeMove(moves) {
     stamina = stamina - cost;
     updateStaminaBar();
     fallAndCount("You couldn't hold on!");
+  } else if (limbsOnRealHolds(climber) <= 1) {
+    stamina = stamina - cost;
+    updateStaminaBar();
+    fallAndCount("Only one limb on a hold, you fell!");
   } else {
     loseStamina(cost);
   }
@@ -1386,6 +1440,9 @@ function moveWillWork(moves) {
                         findHold(pretendClimber.rightHand).kind === "finish";
   if (positionTooLow(pretendClimber) && reachesFinish === false) {
     return false;
+  }
+  if (limbsOnRealHolds(pretendClimber) <= 1 && reachesFinish === false) {
+    return false; // you'd fall: only one limb on a hold
   }
   return true;
 }
@@ -2190,6 +2247,28 @@ function updateSettle(seconds) {
   }
 }
 
+// Amy: one second (catchSettleTime) after the first catch, the jump is over,
+// even if some limbs are still in the air. Each of those limbs goes on the
+// hold where its cube hangs (or the bare wall), and you can keep climbing.
+const catchSettleTime = 1000; // milliseconds
+
+function endCatchAfterAWhile() {
+  if (isFalling || firstCatchTime === null || Date.now() - firstCatchTime < catchSettleTime) {
+    return; // not caught yet, or not a second yet
+  }
+  if (draggingLimb !== null) {
+    stopDragging(); // a limb you were moving stays where it is
+  }
+  for (const limb of limbNames) {
+    if (limbInAir[limb]) {
+      const marker = limbMarkers[limb];
+      climber[limb] = findSpotFor(limb, marker.position.x, marker.position.y).id;
+      limbInAir[limb] = false;
+    }
+  }
+  finishJump();
+}
+
 // The jump is over. It counts as one move.
 function finishJump() {
   endJump();
@@ -2208,6 +2287,8 @@ function finishJump() {
     finishClimb();
   } else if (positionTooLow(climber)) {
     fallAndCount("You couldn't hold on!");
+  } else if (limbsOnRealHolds(climber) <= 1) {
+    fallAndCount("Only one limb on a hold, you fell!");
   } else {
     statusText.textContent = "Dyno done! " + statusText.textContent;
   }
@@ -2258,7 +2339,7 @@ scene.add(ghostBody);
 const ghostHead = new THREE.Mesh(new THREE.SphereGeometry(headRadius), ghostMaterial);
 ghostHead.position.y = torsoHalfHeight + headRadius;
 ghostBody.add(ghostHead);
-addBentCopy(ghostBody); // the ghost bends onto the wall too (step 34)
+addBentCopy(ghostBody, true); // the ghost bends onto the wall too (step 34), and stays out of it
 
 const ghostMarkers = {};
 const ghostLines = {};
@@ -2718,6 +2799,7 @@ function animate(time) {
     updateJump(seconds); // in the air after pressing Jump (step 31)
   } else if (isInJump) {
     sagIntoCatch(seconds); // caught a hold: the body swings down into it
+    endCatchAfterAWhile();  // and after a second, back to normal (Amy)
   }
 
   if (zoomRoute !== null) {

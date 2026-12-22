@@ -7,7 +7,7 @@
 
 import * as THREE from "three";
 import { scene } from "./scene.js";
-import { wallPoint, tiltAt } from "./wall.js";
+import { wallPoint, tiltAt, panels } from "./wall.js";
 
 const hiddenLayer = 1; // the camera only draws layer 0, so layer 1 is hidden
 const bentPairs = [];  // a list of { flat, shown }
@@ -35,7 +35,9 @@ function copyMesh(flatMesh) {
 }
 
 // Give this a flat part (a mesh or a line) and it gives back its shown copy.
-function addBentCopy(flatPart) {
+// keepsOffWall (step 44, Amy): true for the body, so it never sinks into a
+// panel where two panels meet in a steep corner (see keepOffWall).
+function addBentCopy(flatPart, keepsOffWall = false) {
   let shown;
   if (flatPart.isLine) {
     shown = new THREE.Line(new THREE.BufferGeometry(), flatPart.material);
@@ -44,7 +46,7 @@ function addBentCopy(flatPart) {
   }
   hideFromCamera(flatPart);
   scene.add(shown);
-  bentPairs.push({ flat: flatPart, shown: shown });
+  bentPairs.push({ flat: flatPart, shown: shown, keepsOffWall: keepsOffWall });
   return shown;
 }
 
@@ -75,6 +77,52 @@ function bendEverything() {
       shown.position.copy(wallPoint(p.x, p.y, p.z));
       shown.rotation.set(tiltAt(p.y) + flat.rotation.x, flat.rotation.y, flat.rotation.z);
       shown.scale.copy(flat.scale);
+      if (pair.keepsOffWall) {
+        keepOffWall(shown, p.y);
+      }
+    }
+  }
+}
+
+// Step 44 (Amy): where a roof sticks out above a straight panel, the body
+// (and its head) could poke into the roof. So we check spots along the body,
+// from its bottom to the top of its head, and if any spot is closer than
+// wallClearance to the front of a panel, we push the body straight out from
+// that panel until it fits. (A few rounds, in case two panels push.)
+// It's pushed halfway between "out from the body's own panel" and "out
+// from the panel it pokes into", so it doesn't just slide down the wall.
+const wallClearance = 0.2;            // the body's thickness, plus a little
+const bodySpotsAlong = [-0.4, -0.2, 0, 0.2, 0.4, 0.6]; // bottom of torso to top of head
+
+function keepOffWall(shown, flatY) {
+  const ownTilt = tiltAt(flatY);
+  const ownOut = new THREE.Vector3(0, -Math.sin(ownTilt), Math.cos(ownTilt));
+  shown.updateMatrixWorld();
+  for (let round = 0; round < 3; round = round + 1) {
+    let pushedThisRound = false;
+    for (const along of bodySpotsAlong) {
+      const spot = shown.localToWorld(new THREE.Vector3(0, along, 0));
+      for (const panel of panels) {
+        // This spot measured in the panel's own directions: "up" the
+        // panel's slope, and "out" from its front face.
+        const up = new THREE.Vector3(0, Math.cos(panel.tilt), Math.sin(panel.tilt));
+        const outward = new THREE.Vector3(0, -Math.sin(panel.tilt), Math.cos(panel.tilt));
+        const fromCorner = spot.clone().sub(new THREE.Vector3(spot.x, panel.frontY, panel.frontZ));
+        const upAmount = fromCorner.dot(up);
+        const outAmount = fromCorner.dot(outward);
+        const isInFrontOfPanel = upAmount >= 0 && upAmount <= panel.height;
+        if (isInFrontOfPanel && outAmount < wallClearance && outAmount > -1) {
+          // Halfway direction, and far enough along it to clear this panel.
+          const pushDirection = ownOut.clone().add(outward).normalize();
+          const distance = (wallClearance - outAmount) / pushDirection.dot(outward);
+          shown.position.addScaledVector(pushDirection, distance);
+          shown.updateMatrixWorld();
+          pushedThisRound = true;
+        }
+      }
+    }
+    if (pushedThisRound === false) {
+      return; // the body fits
     }
   }
 }

@@ -54,7 +54,7 @@ body.add(head);
 
 // Step 34: every part below is moved on the FLAT wall and never shown.
 // What you see is its "shown" copy on the bent wall (see bend.js).
-const shownBody = addBentCopy(body);
+const shownBody = addBentCopy(body, true); // true: keep it out of the wall (step 44)
 
 // We save each cube and line by limb name, so other code can find them later.
 // markerList is a plain list of the four SHOWN cubes (step 34), used to check
@@ -246,7 +246,10 @@ function sagBody(bodyMesh, spots) {
   }
 
   // Then only drop part of the way, depending on the lean.
-  bodyMesh.position.y = startY - amount * (startY - fullSagY);
+  // Step 44 (Amy): but never so low that the body sinks into the floor
+  // (the bottom of the body is torsoHalfHeight below its middle).
+  const saggedY = startY - amount * (startY - fullSagY);
+  bodyMesh.position.y = Math.max(saggedY, Math.min(startY, torsoHalfHeight));
 }
 
 // The four holds of a set of limb holds, as spots for bodyLeanFor and sagBody.

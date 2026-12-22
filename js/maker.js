@@ -814,6 +814,21 @@ document.getElementById("maker-back").addEventListener("click", function () {
 // tick or a cross. If everything passes, there's no pop-up at all.
 
 // Every check, as a list like [{ text: "Has a finish hold", passed: true }].
+// Step 44 (Amy): two panels next to each other can differ by at most
+// maxPanelBend degrees. Bend more (like 80 then -80) and the upper panel
+// folds back through the lower one.
+const maxPanelBend = 90;
+
+function panelsDontFold() {
+  const panels = makerRoute.wallPanels;
+  for (let i = 1; i < panels.length; i++) {
+    if (Math.abs(panels[i].angle - panels[i - 1].angle) > maxPanelBend) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function routeChecks() {
   const checks = [];
   checks.push({ text: "The route has a name", passed: makerRoute.name.trim() !== "" });
@@ -823,6 +838,10 @@ function routeChecks() {
     passed: allStartsSet
   });
   checks.push({ text: "There is a finish hold", passed: finishId !== null });
+  checks.push({
+    text: "No panel bends more than " + maxPanelBend + "\u00b0 from the one below it (or the wall folds into itself)",
+    passed: panelsDontFold()
+  });
   // The reach check only works once all four starts are set. Then the
   // game picks which limb goes on which start hold (assignStarts).
   if (allStartsSet) {
