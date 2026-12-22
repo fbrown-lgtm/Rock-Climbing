@@ -10,7 +10,7 @@ import { gameArea, scene, camera, renderer } from "./scene.js";
 import { game, allRoutes } from "./state.js";
 // Load the holds: building them, finding one by id, and their extra costs (holds.js).
 import { buildHolds, findHold, holdExtraCost, wallSpotFor } from "./holds.js";
-import { buildWall, wallPoint, flatSpotFromRay, tiltAt, lanes, lightUpLane } from "./wall.js";
+import { buildWall, wallPoint, flatSpotFromRay, tiltAt, lanes, lightUpLane, panels } from "./wall.js";
 import { addBentCopy, bendEverything } from "./bend.js";
 import { setUpMaker } from "./maker.js";
 // Load the account: saving, recording climbs, and the Account screen (account.js).
@@ -102,6 +102,7 @@ const controls = new OrbitControls(camera, renderer.domElement);
 // overhang), but never under the floor (see keepCameraAboveFloor).
 controls.maxPolarAngle = Math.PI * 0.85;
 const cameraFloorHeight = 0.3; // the lowest the camera can go
+const cameraWallGap = 0.4;     // the closest the camera can get to the front of a panel
 controls.minDistance = 3;              // closest zoom
 controls.maxDistance = 20;             // farthest zoom
 controls.enablePan = false;            // no sliding sideways, because the camera stays on the climber
@@ -154,6 +155,10 @@ function swingCameraToPanel(amount) {
   // distance it is now (so your zoom stays the same).
   const distance = camera.position.distanceTo(controls.target);
   const wanted = controls.target.clone().addScaledVector(outFromPanel(cameraPanelTilt), distance);
+  // Amy: under a low roof, "straight out" can be under the floor. The camera
+  // could never get there, so it kept swinging back forever and you couldn't
+  // turn it. Now the spot it swings to is above the floor and in front of the wall.
+  keepCameraAboveFloor(wanted);
   camera.position.lerp(wanted, amount); // a part of the way each frame
   // Close enough? Then stop swinging, so you can turn the camera yourself again.
   if (camera.position.distanceTo(wanted) < 0.01) {
@@ -696,10 +701,31 @@ function turnCamera(moveX, moveY) {
   camera.lookAt(controls.target);
 }
 
-// The camera can't go under the floor.
-function keepCameraAboveFloor() {
-  if (camera.position.y < cameraFloorHeight) {
-    camera.position.y = cameraFloorHeight;
+// The camera can't go under the floor. (spot is the camera, unless we're
+// checking a spot the camera wants to move to.)
+function keepCameraAboveFloor(spot = camera.position) {
+  if (spot.y < cameraFloorHeight) {
+    spot.y = cameraFloorHeight;
+  }
+  keepCameraInFrontOfWall(spot);
+}
+
+// Amy: under a steep roof, turning the camera up took it through the roof
+// to the back of the wall, where you only see the wall and seem stuck. So
+// the camera can't go behind any panel: if it's in line with a panel and
+// less than cameraWallGap in front of it (or anywhere behind it), it's pushed out.
+
+function keepCameraInFrontOfWall(spot) {
+  for (const panel of panels) {
+    const up = new THREE.Vector3(0, Math.cos(panel.tilt), Math.sin(panel.tilt));
+    const outward = new THREE.Vector3(0, -Math.sin(panel.tilt), Math.cos(panel.tilt));
+    const fromCorner = new THREE.Vector3(0, spot.y - panel.frontY, spot.z - panel.frontZ);
+    const upAmount = fromCorner.dot(up);
+    const outAmount = fromCorner.dot(outward);
+    const isInLine = upAmount >= 0 && upAmount <= panel.height;
+    if (isInLine && outAmount < cameraWallGap) {
+      spot.addScaledVector(outward, cameraWallGap - outAmount);
+    }
   }
 }
 

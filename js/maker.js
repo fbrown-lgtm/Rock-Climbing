@@ -606,9 +606,39 @@ document.getElementById("maker-add-panel").addEventListener("click", function ()
 
 // The wall changed: build it again, and the holds on it, and the rows.
 function rebuildWall() {
+  removeHoldsAboveTop();
   buildWall();
   refreshHolds();
   showWallList();
+}
+
+// Amy: when a panel is removed (or made shorter), the holds that were up
+// there would float in the air. So any hold above the top of the wall goes,
+// and it can't be a start or the finish any more.
+function removeHoldsAboveTop() {
+  let wallHeight = 0;
+  for (const panel of makerRoute.wallPanels) {
+    wallHeight = wallHeight + panel.height;
+  }
+  const kept = makerRoute.holds.filter(function (hold) {
+    return hold.y <= wallHeight;
+  });
+  const removedCount = makerRoute.holds.length - kept.length;
+  if (removedCount === 0) {
+    return;
+  }
+  makerRoute.holds = kept;
+  const keptIds = kept.map(function (hold) {
+    return hold.id;
+  });
+  startIds = startIds.filter(function (id) {
+    return keptIds.includes(id);
+  });
+  if (finishId !== null && keptIds.includes(finishId) === false) {
+    finishId = null;
+  }
+  messageText.textContent = "Removed " + removedCount + " holds that were above the top of the wall.";
+  saveMakerWork();
 }
 
 nameBox.addEventListener("input", function () {
