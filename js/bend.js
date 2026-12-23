@@ -123,11 +123,40 @@ function bendEverything() {
       }
     }
   }
+  spreadMatchedCubes();
   // Arms and legs that go across a corner (after the loop, so their elbows
   // and knees have been placed already).
   for (const pair of bentPairs) {
     if (pair.flat.userData.shownJoint !== undefined) {
       drawLimbAcross(pair.flat, pair.shown);
+    }
+  }
+}
+
+// Matching (Amy): two limbs on the same hold have their cubes in the same
+// place, so one hid the other. So cubes that overlap are drawn side by side,
+// in this order from left to right. Only the shown cubes move: the flat ones,
+// which the rules use, stay on the hold.
+const matchedOrder = ["leftHand", "leftFoot", "rightFoot", "rightHand"];
+
+function spreadMatchedCubes() {
+  // The climber's cubes (they remember their limb), sorted into that order.
+  const cubes = bentPairs.filter(function (pair) {
+    return pair.flat.userData.limb !== undefined;
+  });
+  cubes.sort(function (a, b) {
+    return matchedOrder.indexOf(a.flat.userData.limb) - matchedOrder.indexOf(b.flat.userData.limb);
+  });
+  // Every two cubes that overlap push each other apart until they just touch.
+  for (let i = 0; i < cubes.length; i = i + 1) {
+    for (let j = i + 1; j < cubes.length; j = j + 1) {
+      const cubeWidth = cubes[i].flat.geometry.parameters.width;
+      const gap = cubes[i].flat.position.distanceTo(cubes[j].flat.position);
+      if (gap < cubeWidth) {
+        const push = (cubeWidth - gap) / 2;
+        cubes[i].shown.translateX(-push); // left along the wall
+        cubes[j].shown.translateX(push);  // right along the wall
+      }
     }
   }
 }

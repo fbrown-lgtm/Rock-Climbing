@@ -10,7 +10,7 @@ import { gameArea, scene, camera, renderer } from "./scene.js";
 import { game, allRoutes } from "./state.js";
 // Load the holds: building them, finding one by id, and their extra costs (holds.js).
 import { buildHolds, findHold, holdExtraCost, wallSpotFor, goodSizeOf, sizeRestBonus } from "./holds.js";
-import { buildWall, wallPoint, flatSpotFromRay, tiltAt, lanes, lightUpLane, panels, panelDirections, sheetAmounts, cornersAt, cornerWallLength, cornerAngleBetween, sideGap } from "./wall.js";
+import { buildWall, wallPoint, flatSpotFromRay, tiltAt, wallAngleAt, lanes, lightUpLane, panels, panelDirections, sheetAmounts, cornersAt, cornerWallLength, cornerAngleBetween, sideGap } from "./wall.js";
 import { addBentCopy, bendEverything } from "./bend.js";
 import { setUpMaker } from "./maker.js";
 // Load the account: saving, recording climbs, and the Account screen (account.js).
@@ -399,7 +399,7 @@ function positionDrain() {
   const reasons = [];
 
   // The wall's angle where the body is (step 35, Amy's numbers).
-  const band = wallBandAt(findBodySpot(climber).y);
+  const band = wallBandAt(findBodySpot(climber));
   if (band.drain !== 0) {
     extra = extra + band.drain;
     reasons.push(band.name);
@@ -462,9 +462,9 @@ const wallAngleBands = [
   { from: 50, to: 91, drain: 5, position: -6, name: "very steep overhang" }
 ];
 
-// Which band is the wall in at this flat height (where the body is)?
-function wallBandAt(y) {
-  const degrees = tiltAt(y) * 180 / Math.PI;
+// Which band is the wall in at this flat spot (where the body is)?
+function wallBandAt(spot) {
+  const degrees = wallAngleAt(spot.x, spot.y) * 180 / Math.PI;
   for (const band of wallAngleBands) {
     if (degrees >= band.from && degrees < band.to) {
       return band;
@@ -1853,7 +1853,7 @@ function restScore(limbHolds, liftedLimbs = []) {
   score = score + liftedPenalty(inAir);
 
   // The wall's angle where the body is: slabs help, overhangs hurt (step 35).
-  score = score + wallBandAt(bodySpot.y).position;
+  score = score + wallBandAt(bodySpot).position;
 
   return Math.min(score, maxRestScore);
 }

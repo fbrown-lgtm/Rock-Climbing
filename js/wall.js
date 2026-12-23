@@ -328,6 +328,20 @@ function tiltAt(y, panelList = panels) {
   return panelAt(y, panelList).tilt;
 }
 
+// How much the wall is really tipped (in radians) at a flat spot (Amy): below
+// 0 is a slab, above 0 an overhang. On a plain panel that's just its tilt.
+// But a twist, or a tilted panel's wall past a fold, faces its own way. There
+// we look at the arrow straight out of the wall: the more it points up, the
+// more it's a slab, and the more it points down, the more it's an overhang.
+function wallAngleAt(x, y) {
+  const isPlain = cornersAt(y).length === 0 && twistPart(panelAt(y), y) === null;
+  if (isPlain) {
+    return tiltAt(y);
+  }
+  const out = new THREE.Vector3(0, 0, 1).applyQuaternion(wallFacing(x, y, frontDepth));
+  return -Math.asin(Math.max(-1, Math.min(1, out.y))); // (kept from -1 to 1 because of rounding)
+}
+
 // Turn a flat spot (x, y up the surface, z out from the wall) into the real
 // 3D spot on the bent wall. x never changes. Going up the panel moves along
 // its slope (cos, sin), and going out moves along the panel's "out" direction,
@@ -345,7 +359,34 @@ function wallPoint(x, y, z, panelList = panels) {
   // the top of the twist on this panel, so the wall has no gaps.
   const low = panelPoint(panel.twistFrom, x, panel.twistFrom.height, out);
   const high = panelPoint(panel, x, panel.twistHeight, out);
+  const mixed = low.lerp(high, part);
+  if (out <= 0) {
+    return mixed; // on the wall (or inside it)
+  }
+  // Out from the wall (Amy): the two panels' "out" directions can partly
+  // cancel, and then the climber sank into the twist. So here "out" is
+  // straight out from the twist's own slope. Near its bottom and top edges
+  // it goes over to the panels' way a bit at a time, so nothing jumps.
+  const straightOut = twistSurface(panel, x, part).addScaledVector(twistOut(panel, x, part), out);
+  const fromEdge = Math.min(part, 1 - part) * panel.twistHeight;
+  return mixed.lerp(straightOut, Math.min(1, fromEdge / twistEdgeBlend));
+}
+const twistEdgeBlend = 0.2; // this far from a twist's edge, "out" is fully its own
+
+// A spot on a twist's front face: part is how far up the twist (0 to 1).
+function twistSurface(panel, x, part) {
+  const low = panelPoint(panel.twistFrom, x, panel.twistFrom.height, 0);
+  const high = panelPoint(panel, x, panel.twistHeight, 0);
   return low.lerp(high, part);
+}
+
+// The arrow straight out from a twist at a spot: at a right angle to both the
+// way sideways and the way up along its front face.
+function twistOut(panel, x, part) {
+  const step = 0.01;
+  const side = twistSurface(panel, x + step, part).sub(twistSurface(panel, x - step, part));
+  const up = twistSurface(panel, x, part + step).sub(twistSurface(panel, x, part - step));
+  return side.cross(up).normalize();
 }
 
 // The 3D spot on one panel: x along it, "along" up it from its bottom, and
@@ -836,4 +877,4 @@ function addSign(lane) {
   panelMeshes.push(sign);
 }
 
-export { buildWall, wallPoint, tiltAt, flatSpotFromRay, lanes, laneHalfWidth, lightUpLane, panels, panelDirections, sheetAmounts, wallFacing, cornersAt, cornerWallLength, cornerAngleBetween, sideGap };
+export { buildWall, wallPoint, tiltAt, flatSpotFromRay, lanes, laneHalfWidth, lightUpLane, panels, panelDirections, sheetAmounts, wallFacing, cornersAt, cornerWallLength, cornerAngleBetween, sideGap, wallAngleAt };
