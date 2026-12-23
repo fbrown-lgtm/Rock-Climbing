@@ -10,7 +10,7 @@ import { gameArea, scene, camera, renderer } from "./scene.js";
 import { game, allRoutes } from "./state.js";
 // Load the holds: building them, finding one by id, and their extra costs (holds.js).
 import { buildHolds, findHold, holdExtraCost, wallSpotFor, goodSizeOf, sizeRestBonus } from "./holds.js";
-import { buildWall, wallPoint, flatSpotFromRay, tiltAt, lanes, lightUpLane, panels, panelDirections, sheetAmounts, cornersAt, cornerWallLength } from "./wall.js";
+import { buildWall, wallPoint, flatSpotFromRay, tiltAt, lanes, lightUpLane, panels, panelDirections, sheetAmounts, cornersAt, cornerWallLength, cornerAngleBetween } from "./wall.js";
 import { addBentCopy, bendEverything } from "./bend.js";
 import { setUpMaker } from "./maker.js";
 // Load the account: saving, recording climbs, and the Account screen (account.js).
@@ -581,7 +581,11 @@ function updatePositionText() {
   if (score > 0) {
     sign = "+"; // show +3 for positive scores (negative ones already have a -)
   }
-  positionText.textContent = "Position: " + sign + score;
+  let note = "";
+  if (feetAreStemming()) {
+    note = " (stemming)"; // step 50
+  }
+  positionText.textContent = "Position: " + sign + score + note;
   if (score <= fallScore + 1) {
     positionText.style.color = "red"; // one point from falling (or worse)
   } else {
@@ -981,10 +985,13 @@ function feetTooFarApart(limbHolds) {
 
 // How many limbs are on real holds (the bare wall doesn't count)?
 // Amy (step 44): with only one, you can't hang on and you fall.
+// Stemming feet (step 50) count even on the bare wall: the push holds them.
 function limbsOnRealHolds(limbHolds) {
+  const isStemming = stemFootScore(limbHolds, findBodySpot(limbHolds)) > 0;
   let count = 0;
   for (const limb of limbNames) {
-    if (findHold(limbHolds[limb]).kind !== "wall") {
+    const isStemmingFoot = isStemming && isHandLimb(limb) === false;
+    if (findHold(limbHolds[limb]).kind !== "wall" || isStemmingFoot) {
       count = count + 1;
     }
   }
@@ -1609,6 +1616,54 @@ const overHeadGap = 0.2;            // "way above" = more than this over the top
 const handBelowMiddleScore = -3; // a hand lower than the body's middle
 const footAboveMiddleScore = -2; // a foot higher than the body's middle
 
+// Stemming (step 50): a foot on each wall of a corner, pushing outward. Each
+// foot gets this many points. The sharper the corner, the better the push.
+// A row counts for corners up to its angle (90 is square, 180 is flat).
+const stemScores = [
+  { upToAngle: 105, score: 3 },
+  { upToAngle: 130, score: 2 },
+  { upToAngle: 150, score: 1 }
+];
+
+// How many points does each foot get for stemming? 0 means not stemming.
+// (This doesn't check if a foot is in the air: see feetAreStemming.)
+function stemFootScore(limbHolds, bodySpot) {
+  let left = findHold(limbHolds.leftFoot);
+  let right = findHold(limbHolds.rightFoot);
+  if (left.x > right.x) {
+    [left, right] = [right, left]; // crossed feet: swap, so left is the one further left
+  }
+
+  // The body must be between the feet, and above both of them.
+  if (bodySpot.x <= left.x || bodySpot.x >= right.x) {
+    return 0;
+  }
+  if (left.y > bodySpot.y || right.y > bodySpot.y) {
+    return 0;
+  }
+
+  const angle = cornerAngleBetween(left, right);
+  for (const row of stemScores) {
+    if (angle <= row.upToAngle) {
+      return row.score;
+    }
+  }
+  return 0; // too flat to push against
+}
+
+// Is the climber stemming right now (for the HUD)? Both feet must be on.
+function feetAreStemming() {
+  const lifted = liftedLimbs();
+  if (lifted.includes("leftFoot") || lifted.includes("rightFoot")) {
+    return false;
+  }
+  let bodySpot = findBodySpot(climber);
+  if (lifted.length > 0) {
+    bodySpot = liveBodySpot; // the same spot restScore uses while a limb is lifted
+  }
+  return stemFootScore(climber, bodySpot) > 0;
+}
+
 // Score a position (four limb holds, like "climber") for resting. Can be
 // below 0. Never above 10. It's also the "position value": a score of
 // fallScore or lower makes the climber fall (see positionTooLow).
@@ -1718,6 +1773,11 @@ function restScore(limbHolds, liftedLimbs = []) {
     } else {
       score = score - 1;
     }
+  }
+
+  // Stemming (step 50): with both feet on, each one can push on its wall.
+  if (feet.length === 2) {
+    score = score + 2 * stemFootScore(limbHolds, bodySpot);
   }
 
   // Limbs in the air make it harder to hang on (Amy's numbers).

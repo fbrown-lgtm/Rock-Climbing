@@ -275,6 +275,24 @@ function wallFacing(x, y, z, panelList = panels) {
   return new THREE.Quaternion().setFromRotationMatrix(turn);
 }
 
+// Stemming (step 50): the angle of the corner between two flat spots, in
+// whole degrees, like a corner's own angle: 90 is square like a room, and 180
+// means both spots' walls face the same way. leftSpot is the one further left.
+function cornerAngleBetween(leftSpot, rightSpot) {
+  const leftTurn = wallTurnAt(leftSpot);
+  const rightTurn = wallTurnAt(rightSpot);
+  return Math.round(180 - (rightTurn - leftTurn) * 180 / Math.PI);
+}
+
+// How far round (in radians) the wall is turned at a flat spot: 0 faces
+// straight out, above 0 faces more to the left. It uses the arrow pointing out
+// of the wall, and leaves out its up-and-down part, so slabs and overhangs
+// don't matter. (It works on twists too, because wallFacing does.)
+function wallTurnAt(spot) {
+  const out = new THREE.Vector3(0, 0, 1).applyQuaternion(wallFacing(spot.x, spot.y, frontDepth));
+  return Math.atan2(-out.x, out.z);
+}
+
 // Which panel is this flat height on? Below the floor counts as the first
 // panel, and above the top counts as the last one.
 // (panelList is optional: leave it out to use your own lane's panels.)
@@ -800,4 +818,4 @@ function addSign(lane) {
   panelMeshes.push(sign);
 }
 
-export { buildWall, wallPoint, tiltAt, flatSpotFromRay, lanes, laneHalfWidth, lightUpLane, panels, panelDirections, sheetAmounts, wallFacing, cornersAt, cornerWallLength };
+export { buildWall, wallPoint, tiltAt, flatSpotFromRay, lanes, laneHalfWidth, lightUpLane, panels, panelDirections, sheetAmounts, wallFacing, cornersAt, cornerWallLength, cornerAngleBetween };
