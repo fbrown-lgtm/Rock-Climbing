@@ -8,6 +8,34 @@
 import * as THREE from "three";
 import { scene } from "./scene.js";
 import { wallPoint, tiltAt, panels } from "./wall.js";
+import { scaledHoldFrontAt } from "./holds.js";
+
+// Big holds (Amy): every part is drawn at least this far in front of a
+// scaled hold it's in front of. The body is thick, so it needs more room.
+const holdGapForBody = 0.2;
+const holdGapForParts = 0.06; // cubes, elbows, knees and the limb lines
+
+// How far out (flat z) this part should be drawn: where it already is, or
+// in front of a big hold, whichever is further out.
+function outInFrontOfHolds(x, y, z, gap) {
+  const holdFront = scaledHoldFrontAt(x, y);
+  if (holdFront === 0) {
+    return z; // no big hold here
+  }
+  return Math.max(z, holdFront + gap);
+}
+
+// The body is long, so we check spots along it (bottom of the torso to the
+// top of the head, and a little to each side) and use the furthest out.
+function bodyOutInFrontOfHolds(p) {
+  let z = p.z;
+  for (const along of [-0.4, -0.2, 0, 0.2, 0.4, 0.6]) {
+    for (const side of [-0.15, 0, 0.15]) {
+      z = outInFrontOfHolds(p.x + side, p.y + along, z, holdGapForBody);
+    }
+  }
+  return z;
+}
 
 const hiddenLayer = 1; // the camera only draws layer 0, so layer 1 is hidden
 const bentPairs = [];  // a list of { flat, shown }
@@ -66,7 +94,10 @@ function bendEverything() {
       }
       const points = [];
       for (let i = 0; i < flatPoints.count; i = i + 1) {
-        points.push(wallPoint(flatPoints.getX(i), flatPoints.getY(i), flatPoints.getZ(i)));
+        const x = flatPoints.getX(i);
+        const y = flatPoints.getY(i);
+        const z = outInFrontOfHolds(x, y, flatPoints.getZ(i), holdGapForParts);
+        points.push(wallPoint(x, y, z));
       }
       shown.geometry.setFromPoints(points);
       shown.geometry.computeBoundingSphere();
@@ -74,7 +105,13 @@ function bendEverything() {
       // A mesh: move it, tip it back or forward with the wall, and keep its
       // own lean (rotation.z) and size.
       const p = flat.position;
-      shown.position.copy(wallPoint(p.x, p.y, p.z));
+      let z;
+      if (pair.keepsOffWall) {
+        z = bodyOutInFrontOfHolds(p); // the body
+      } else {
+        z = outInFrontOfHolds(p.x, p.y, p.z, holdGapForParts);
+      }
+      shown.position.copy(wallPoint(p.x, p.y, z));
       shown.rotation.set(tiltAt(p.y) + flat.rotation.x, flat.rotation.y, flat.rotation.z);
       shown.scale.copy(flat.scale);
       if (pair.keepsOffWall) {

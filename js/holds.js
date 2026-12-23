@@ -228,6 +228,42 @@ function sizeRestBonus(hold) {
 }
 
 // Give this function a hold id (like "h3") and it gives back that hold.
+// Big holds (Amy): the climber is drawn in front of scaled holds, not inside
+// them. How far a hold reaches from its middle, in hold sizes: sideways
+// (w), up and down (h), and out from the wall (d). These are a bit bigger
+// than each shape, so nothing pokes through.
+// Gives back how far out from the wall (flat z) the front of the biggest
+// scaled hold at this flat spot is, or 0 if no scaled hold is there.
+// Holds at normal size (or smaller) are left out: the climber already
+// sits in front of those.
+function scaledHoldFrontAt(x, y) {
+  // (Inside the function for the same reason as grabSpotOf's numbers.)
+  const reach = {
+    jug: [1.2, 1.2, 1.2], crimp: [1.2, 0.2, 0.6], sloper: [1.5, 1.2, 0.75],
+    pocket: [1.45, 1.45, 0.45], pinch: [0.3, 1.1, 0.5], undercling: [1.2, 1.2, 1.2],
+    volume: [3, 3, 1.25], edge: [1.3, 1.3, 0.6], sidepull: [1.3, 1.3, 0.6],
+    gaston: [0.9, 1.95, 0.6], footchip: [0.5, 0.5, 0.5], rail: [1.75, 0.25, 0.4],
+    horn: [0.7, 1.2, 1.0]
+  };
+  let front = 0;
+  if (game.route === null || game.route === undefined) {
+    return front;
+  }
+  for (const hold of game.route.holds) {
+    const scale = hold.scale || 1;
+    if (scale <= 1) {
+      continue;
+    }
+    const size = (hold.kind === "finish" ? 0.22 : 0.15) * scale;
+    const [w, h, d] = reach[hold.type] || [1, 1, 1];
+    const isInFront = Math.abs(x - hold.x) <= w * size && Math.abs(y - hold.y) <= h * size;
+    if (isInFront) {
+      front = Math.max(front, 0.15 + d * size); // 0.15 = the wall's front
+    }
+  }
+  return front;
+}
+
 function findHold(id) {
   if (id.startsWith("wall ")) {
     // A bare wall spot: read its x and y back out of the id.
@@ -265,4 +301,4 @@ const holdExtraCost = {
 };
 
 // Share these with the other files.
-export { buildHolds, findHold, holdExtraCost, wallSpotFor, goodSizeOf, sizeRestBonus };
+export { buildHolds, findHold, holdExtraCost, wallSpotFor, goodSizeOf, sizeRestBonus, scaledHoldFrontAt };
