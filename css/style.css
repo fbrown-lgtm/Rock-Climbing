@@ -557,6 +557,15 @@ body {
   width: 160px;
 }
 
+/* A corner row (Amy): two small number boxes on one line. */
+.maker-corner-row {
+  white-space: nowrap;
+  margin-bottom: 4px;
+}
+.maker-corner-row input {
+  width: 50px;
+}
+
 /* One wall panel row: two small number boxes and a remove button. */
 .maker-wall-row {
   white-space: nowrap; /* keep each row on one line */

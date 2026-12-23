@@ -54,7 +54,8 @@ function currentWork() {
     grade: makerRoute.grade,
     holdColor: makerRoute.holdColor,
     wallPanels: makerRoute.wallPanels,
-    corner: makerRoute.corner, // step 49 (undefined = no corner)
+    leftCorner: makerRoute.leftCorner,   // step 49 (undefined = no corner)
+    rightCorner: makerRoute.rightCorner,
     startIds: startIds,
     holds: makerRoute.holds,
     nextHoldNumber: nextHoldNumber,
@@ -84,7 +85,9 @@ function useWork(work) {
   makerRoute.grade = work.grade;
   makerRoute.holdColor = work.holdColor;
   makerRoute.wallPanels = work.wallPanels;
-  makerRoute.corner = work.corner; // step 49
+  // Step 49: a draft from before Amy's change has one "corner": a right one.
+  makerRoute.leftCorner = work.leftCorner;
+  makerRoute.rightCorner = work.rightCorner || work.corner;
   startIds = [];
   if (work.startIds !== undefined) {
     startIds = work.startIds;
@@ -676,34 +679,62 @@ function removeHoldsAboveTop() {
   saveMakerWork();
 }
 
-// Step 49: the corner boxes. Angle 180 means a flat wall, so no corner.
-const cornerXBox = document.getElementById("maker-corner-x");
-const cornerAngleBox = document.getElementById("maker-corner-angle");
+// Step 49: the corner boxes, one row for each side (Amy). Angle 180 means
+// a flat wall, so no corner on that side.
+const leftCornerXBox = document.getElementById("maker-left-corner-x");
+const leftCornerAngleBox = document.getElementById("maker-left-corner-angle");
+const rightCornerXBox = document.getElementById("maker-right-corner-x");
+const rightCornerAngleBox = document.getElementById("maker-right-corner-angle");
 const minCornerAngle = 90;
-const maxCornerX = 2.5; // the fold stays at least 0.5 from the wall's edges
+const maxCornerX = 2.5;     // a fold stays at least 0.5 from the wall's edges
+const minCornerGap = 0.5;   // the left fold stays at least this far left of the right one
 
-function changeCorner() {
-  const x = Math.max(-maxCornerX, Math.min(maxCornerX, Number(cornerXBox.value) || 0));
-  const angle = Math.max(minCornerAngle, Math.min(180, Number(cornerAngleBox.value) || 180));
-  if (angle === 180) {
-    delete makerRoute.corner;
+// Read one row's boxes: gives back { x, angle } (angle 180 = no corner).
+function readCornerRow(xBox, angleBox) {
+  const x = Math.max(-maxCornerX, Math.min(maxCornerX, Number(xBox.value) || 0));
+  const angle = Math.max(minCornerAngle, Math.min(180, Number(angleBox.value) || 180));
+  return { x: x, angle: angle };
+}
+
+function changeCorners() {
+  const left = readCornerRow(leftCornerXBox, leftCornerAngleBox);
+  const right = readCornerRow(rightCornerXBox, rightCornerAngleBox);
+  // Two corners: the left fold must stay left of the right one.
+  if (left.angle < 180 && right.angle < 180 && left.x > right.x - minCornerGap) {
+    left.x = right.x - minCornerGap;
+    messageText.textContent = "The left fold has to be left of the right fold.";
+  }
+  delete makerRoute.corner; // the first version's single corner (now rightCorner)
+  if (left.angle === 180) {
+    delete makerRoute.leftCorner;
   } else {
-    makerRoute.corner = { x: x, angle: angle };
+    makerRoute.leftCorner = left;
+  }
+  if (right.angle === 180) {
+    delete makerRoute.rightCorner;
+  } else {
+    makerRoute.rightCorner = right;
   }
   showCornerValues(); // show the numbers that were really used
   rebuildWall();
   saveMakerWork();
 }
-cornerXBox.addEventListener("change", changeCorner);
-cornerAngleBox.addEventListener("change", changeCorner);
+for (const box of [leftCornerXBox, leftCornerAngleBox, rightCornerXBox, rightCornerAngleBox]) {
+  box.addEventListener("change", changeCorners);
+}
 
 // Fill the corner boxes from makerRoute.
 function showCornerValues() {
-  if (makerRoute.corner === undefined) {
-    cornerAngleBox.value = 180;
+  showCornerRow(makerRoute.leftCorner, leftCornerXBox, leftCornerAngleBox);
+  showCornerRow(makerRoute.rightCorner, rightCornerXBox, rightCornerAngleBox);
+}
+
+function showCornerRow(corner, xBox, angleBox) {
+  if (corner === undefined) {
+    angleBox.value = 180;
   } else {
-    cornerXBox.value = makerRoute.corner.x;
-    cornerAngleBox.value = makerRoute.corner.angle;
+    xBox.value = corner.x;
+    angleBox.value = corner.angle;
   }
 }
 
@@ -839,7 +870,8 @@ function clearMakerRoute() {
   makerRoute.grade = "5.8";
   makerRoute.holdColor = "#ff8800";
   makerRoute.wallPanels = [{ height: 10, angle: 0 }];
-  delete makerRoute.corner; // step 49: no corner
+  delete makerRoute.leftCorner; // step 49: no corners
+  delete makerRoute.rightCorner;
   makerRoute.startPositions = { leftHand: null, rightHand: null, leftFoot: null, rightFoot: null };
   startIds = [];
   makerRoute.holds = [];
@@ -1047,7 +1079,8 @@ function finishedRoute() {
     wallPanels: makerRoute.wallPanels.map(function (panel) {
       return { height: panel.height, angle: panel.angle };
     }),
-    corner: makerRoute.corner, // step 49 (undefined = no corner)
+    leftCorner: makerRoute.leftCorner,   // step 49 (undefined = no corner)
+    rightCorner: makerRoute.rightCorner,
     startPositions: {
       leftHand: newIds[starts.leftHand],
       rightHand: newIds[starts.rightHand],

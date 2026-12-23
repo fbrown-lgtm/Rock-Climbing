@@ -7,7 +7,7 @@
 
 import * as THREE from "three";
 import { scene } from "./scene.js";
-import { wallPoint, tiltAt, panels, outTurnAt, panelDirections, laneHalfWidth } from "./wall.js";
+import { wallPoint, tiltAt, panels, outTurnAt, panelDirections, cornersOf, cornerWallLength } from "./wall.js";
 import { scaledHoldFrontAt } from "./holds.js";
 
 // Big holds (Amy): every part is drawn at least this far in front of a
@@ -159,9 +159,9 @@ function keepOffWall(shown, flatY) {
         }
       }
     }
-    // Step 49: the right side of a corner is a wall too. Push the body
+    // Step 49: the wall past a corner's fold is a wall too. Push the body
     // straight out from it if it's in front of it and too close.
-    if (panels.corner !== undefined && keepOffCornerWall(shown)) {
+    if (keepOffCornerWalls(shown)) {
       pushedThisRound = true;
     }
     if (pushedThisRound === false) {
@@ -171,31 +171,43 @@ function keepOffWall(shown, flatY) {
 }
 
 // Step 49: is any spot along the body too close to (or inside) the turned
-// right side of a corner? Then push it out from that wall. Gives back true
-// if it pushed.
-function keepOffCornerWall(shown) {
+// wall past a corner's fold? Then push it out from that wall. Gives back
+// true if it pushed.
+function keepOffCornerWalls(shown) {
   let pushed = false;
   for (const along of bodySpotsAlong) {
     const spot = shown.localToWorld(new THREE.Vector3(0, along, 0));
-    for (const panel of panels) {
-      const turned = panelDirections(panel, panels.corner.turn);
-      // The fold's bottom on this panel (on the wall's front face).
-      const foldBottom = wallPoint(panels.corner.x, panel.startY, 0.15);
-      const fromFold = spot.clone().sub(foldBottom);
-      const upAmount = fromFold.dot(turned.up);
-      const pastFold = fromFold.dot(turned.side);
-      const outAmount = fromFold.dot(turned.out);
-      // (The right wall only goes as far as the lane's right edge.)
-      const rightWallLength = laneHalfWidth - panels.corner.x;
-      const isInFront = upAmount >= 0 && upAmount <= panel.height && pastFold >= 0 && pastFold <= rightWallLength;
-      if (isInFront && outAmount < wallClearance && outAmount > -1) {
-        shown.position.addScaledVector(turned.out, wallClearance - outAmount);
-        shown.updateMatrixWorld();
-        pushed = true;
+    for (const corner of cornersOf(panels)) {
+      for (const panel of panels) {
+        if (pushOutOfCornerWall(spot, shown, corner, panel)) {
+          spot.copy(shown.localToWorld(new THREE.Vector3(0, along, 0)));
+          pushed = true;
+        }
       }
     }
   }
   return pushed;
+}
+
+// One spot of the body against one panel of one corner's turned wall.
+// Gives back true if it pushed the body.
+function pushOutOfCornerWall(spot, shown, corner, panel) {
+  const turned = panelDirections(panel, corner.turn);
+  // The fold's bottom on this panel (on the wall's front face).
+  const foldBottom = wallPoint(corner.x, panel.startY, 0.15);
+  const fromFold = spot.clone().sub(foldBottom);
+  const upAmount = fromFold.dot(turned.up);
+  // How far past the fold (away from the middle wall), and out from it.
+  const pastFold = fromFold.dot(turned.side) * corner.direction;
+  const outAmount = fromFold.dot(turned.out);
+  // (The turned wall only goes as far as the lane's edge.)
+  const isInFront = upAmount >= 0 && upAmount <= panel.height && pastFold >= 0 && pastFold <= cornerWallLength(corner);
+  if (isInFront && outAmount < wallClearance && outAmount > -1) {
+    shown.position.addScaledVector(turned.out, wallClearance - outAmount);
+    shown.updateMatrixWorld();
+    return true;
+  }
+  return false;
 }
 
 export { addBentCopy, bendEverything };

@@ -20,10 +20,13 @@
 // The game rules only ever see YOUR lane; the others are just for looks.
 //
 // Corners (step 49): a route can also have
-//   corner: { x: 0.5, angle: 90 }
+//   rightCorner: { x: 0.5, angle: 90 }
 // That's a fold going straight up the wall at flat x = 0.5. Everything to
 // the right of it swings out toward the climber, like a book opened partway.
 // angle is how open the corner is: 180 is flat, 90 is square like a room.
+// Amy: a leftCorner works the same way for the part LEFT of its fold, and a
+// route can have both (then you climb inside a three-sided box).
+// (A route saved with the first version's "corner" gets it as a rightCorner.)
 
 import * as THREE from "three";
 import { scene } from "./scene.js";
@@ -87,11 +90,22 @@ function panelsOf(route) {
   if (route.wallPanels !== undefined) {
     laidOut = layOutPanels(route.wallPanels);
   }
-  // Step 49: the list also remembers the route's corner, if it has one.
-  // turn is how far the right side swings round: 0 for a flat wall, a
-  // quarter turn for a square (90 degree) corner.
-  if (route.corner !== undefined && route.corner.angle < 180) {
-    laidOut.corner = { x: route.corner.x, turn: (180 - route.corner.angle) * Math.PI / 180 };
+  // Step 49: the list also remembers the route's corners, if it has any.
+  // Each one is like { x, turn, direction }: turn is how far the part
+  // outside the fold swings round (0 for flat, a quarter turn for a square
+  // corner), and direction is 1 for a right corner, -1 for a left one.
+  // A left corner turns the other way round, so its turn is below 0.
+  const corners = [];
+  const left = route.leftCorner;
+  const right = route.rightCorner || route.corner; // "corner" = an old right corner
+  if (left !== undefined && left.angle < 180) {
+    corners.push({ x: left.x, turn: -(180 - left.angle) * Math.PI / 180, direction: -1 });
+  }
+  if (right !== undefined && right.angle < 180) {
+    corners.push({ x: right.x, turn: (180 - right.angle) * Math.PI / 180, direction: 1 });
+  }
+  if (corners.length > 0) {
+    laidOut.corners = corners;
   }
   return laidOut;
 }
@@ -100,8 +114,8 @@ function panelsOf(route) {
 // because the other lanes are drawn to the left and right of yours.
 function panelsOfLane(route, centerX) {
   const laidOut = panelsOf(route);
-  if (laidOut.corner !== undefined) {
-    laidOut.corner.x = laidOut.corner.x + centerX;
+  for (const corner of cornersOf(laidOut)) {
+    corner.x = corner.x + centerX;
   }
   return laidOut;
 }
@@ -112,26 +126,42 @@ function panelsOfLane(route, centerX) {
 // jump from facing one wall to facing the other.
 const cornerBlend = 0.4;
 
-// How far the wall's surface is turned round (radians) at flat x: none
-// left of the fold, and the whole corner's turn right of it.
-function wallTurnAt(x, panelList = panels) {
-  const corner = panelList.corner;
-  if (corner === undefined || x <= corner.x) {
-    return 0;
-  }
-  return corner.turn;
+// A panel list's corners (an empty list if it has none).
+function cornersOf(panelList) {
+  return panelList.corners || [];
 }
 
-// The same, but turning smoothly near the fold: for things that stick out
-// from the wall, like the climber. In the corner itself it's half the turn,
+// How far past a corner's fold a flat x is (below 0: not past it).
+function pastFoldOf(corner, x) {
+  return (x - corner.x) * corner.direction;
+}
+
+// How far the wall's surface is turned round (radians) at flat x: none
+// between the folds, and the whole corner's turn past a fold.
+function wallTurnAt(x, panelList = panels) {
+  for (const corner of cornersOf(panelList)) {
+    if (pastFoldOf(corner, x) > 0) {
+      return corner.turn;
+    }
+  }
+  return 0;
+}
+
+// The same, but turning smoothly near each fold: for things that stick out
+// from the wall, like the climber. In a corner itself it's half the turn,
 // so they face right into the corner.
 function outTurnAt(x, panelList = panels) {
-  const corner = panelList.corner;
-  if (corner === undefined) {
-    return 0;
+  let turn = 0;
+  for (const corner of cornersOf(panelList)) {
+    const part = (pastFoldOf(corner, x) + cornerBlend) / (2 * cornerBlend); // 0 to 1 across the blend
+    turn = turn + corner.turn * Math.max(0, Math.min(1, part));
   }
-  const part = (x - corner.x + cornerBlend) / (2 * cornerBlend); // 0 to 1 across the blend
-  return corner.turn * Math.max(0, Math.min(1, part));
+  return turn;
+}
+
+// How long the wall past a corner's fold is, out to your lane's edge.
+function cornerWallLength(corner) {
+  return laneHalfWidth - corner.x * corner.direction;
 }
 
 // A panel's three directions, with its right side turned round by "turn":
@@ -177,22 +207,26 @@ function wallPoint(x, y, z, panelList = panels) {
   const out = z - frontDepth;      // how far out from its front face
   const cos = Math.cos(panel.tilt);
   const sin = Math.sin(panel.tilt);
-  const corner = panelList.corner;
-  if (corner === undefined) {
+  const corners = cornersOf(panelList);
+  if (corners.length === 0) {
     return new THREE.Vector3(
       x,
       panel.frontY + along * cos - out * sin,
       panel.frontZ + along * sin + out * cos
     );
   }
-  // Step 49, a corner: walk along the left wall to the fold, then along the
-  // turned right wall the rest of the way, then go out from the wall.
+  // Step 49, corners: walk along the middle wall to a fold, then along the
+  // turned wall past it the rest of the way, then go out from the wall.
   // (Inside the wall, out below 0, it always uses the surface's own turn.)
-  const spot = new THREE.Vector3(0, panel.frontY + along * cos, panel.frontZ + along * sin);
-  const beforeFold = Math.min(x, corner.x);
-  const pastFold = Math.max(0, x - corner.x);
-  spot.x = beforeFold;
-  spot.addScaledVector(panelDirections(panel, corner.turn).side, pastFold);
+  const spot = new THREE.Vector3(x, panel.frontY + along * cos, panel.frontZ + along * sin);
+  for (const corner of corners) {
+    const pastFold = pastFoldOf(corner, x);
+    if (pastFold > 0) {
+      spot.x = corner.x; // the middle wall ends at the fold...
+      // ...and the rest goes along the turned wall, away from the fold.
+      spot.addScaledVector(panelDirections(panel, corner.turn).side, pastFold * corner.direction);
+    }
+  }
   let turn = wallTurnAt(x, panelList);
   if (out > 0) {
     turn = outTurnAt(x, panelList);
@@ -226,8 +260,11 @@ function flatSpotFromRay(ray, z, target) {
     if ((along < 0 && isFirst === false) || (along > panel.height && isLast === false)) {
       continue;
     }
-    // Step 49: with a corner, this sheet is only the part left of the fold.
-    if (panels.corner !== undefined && hit.x > panels.corner.x) {
+    // Step 49: with corners, this sheet is only the part between the folds.
+    const isPastAFold = cornersOf(panels).some(function (corner) {
+      return pastFoldOf(corner, hit.x) > 0;
+    });
+    if (isPastAFold) {
       continue;
     }
     // The closest panel the laser hits is the one you see.
@@ -237,13 +274,13 @@ function flatSpotFromRay(ray, z, target) {
       target.set(hit.x, panel.startY + along, z);
     }
   }
-  // Step 49: the right side of a corner is a sheet of its own, turned round.
-  if (panels.corner !== undefined) {
+  // Step 49: the wall past each corner's fold is a sheet of its own, turned round.
+  for (const fold of cornersOf(panels)) {
     for (let i = 0; i < panels.length; i = i + 1) {
       const panel = panels[i];
-      const turned = panelDirections(panel, panels.corner.turn);
+      const turned = panelDirections(panel, fold.turn);
       // The bottom of the fold on this panel, then z out from the turned wall.
-      const foldBottom = wallPoint(panels.corner.x, panel.startY, frontDepth);
+      const foldBottom = wallPoint(fold.x, panel.startY, frontDepth);
       const corner = foldBottom.clone().addScaledVector(turned.out, z - frontDepth);
       const sheet = new THREE.Plane().setFromNormalAndCoplanarPoint(turned.out, corner);
       if (ray.intersectPlane(sheet, hit) === null) {
@@ -251,7 +288,8 @@ function flatSpotFromRay(ray, z, target) {
       }
       const fromCorner = hit.clone().sub(corner);
       const along = fromCorner.dot(turned.up);
-      const pastFold = fromCorner.dot(turned.side);
+      // How far past the fold (away from the middle wall) the laser hit.
+      const pastFold = fromCorner.dot(turned.side) * fold.direction;
       const isFirst = i === 0;
       const isLast = i === panels.length - 1;
       if ((along < 0 && isFirst === false) || (along > panel.height && isLast === false) || pastFold < 0) {
@@ -260,7 +298,7 @@ function flatSpotFromRay(ray, z, target) {
       const distance = hit.distanceTo(ray.origin);
       if (distance < bestDistance) {
         bestDistance = distance;
-        target.set(panels.corner.x + pastFold, panel.startY + along, z);
+        target.set(fold.x + pastFold * fold.direction, panel.startY + along, z);
       }
     }
   }
@@ -345,14 +383,23 @@ function buildWall() {
 
   for (let i = 0; i < lanes.length; i = i + 1) {
     const lane = lanes[i];
-    // Step 49: a lane with a corner gets two boxes per panel, one each side
-    // of the fold. Each piece is [left edge, right edge] in flat x.
+    // Step 49: a lane with corners gets a box per panel on each side of
+    // each fold. Each piece is [left edge, right edge] in flat x.
     const leftEdge = lane.centerX - panelWidth / 2;
     const rightEdge = lane.centerX + panelWidth / 2;
-    let pieces = [[leftEdge, rightEdge]];
-    const corner = lane.panels.corner;
-    if (corner !== undefined && corner.x > leftEdge && corner.x < rightEdge) {
-      pieces = [[leftEdge, corner.x], [corner.x, rightEdge]];
+    const cuts = [leftEdge]; // where pieces start and end, left to right
+    for (const corner of cornersOf(lane.panels)) {
+      if (corner.x > leftEdge && corner.x < rightEdge) {
+        cuts.push(corner.x);
+      }
+    }
+    cuts.push(rightEdge);
+    cuts.sort(function (a, b) {
+      return a - b;
+    });
+    const pieces = [];
+    for (let c = 0; c < cuts.length - 1; c = c + 1) {
+      pieces.push([cuts[c], cuts[c + 1]]);
     }
     for (const panel of lane.panels) {
       const middleY = panel.startY + panel.height / 2;
@@ -365,7 +412,7 @@ function buildWall() {
         mesh.position.copy(wallPoint(middleX, middleY, 0, lane.panels));
         // Turning around the x axis (the left-right line) tips the top toward +z.
         mesh.rotation.x = panel.tilt;
-        // Step 49: the piece right of a corner's fold is turned round too.
+        // Step 49: a piece past a corner's fold is turned round too.
         mesh.rotation.y = -wallTurnAt(middleX, lane.panels);
         if (panel === lane.panels[0] && pieceLeft === leftEdge) {
           mesh.userData.hasOwnMaterial = true; // dispose the lane's color once, with its first panel
@@ -515,4 +562,4 @@ function addSign(lane) {
   panelMeshes.push(sign);
 }
 
-export { buildWall, wallPoint, tiltAt, flatSpotFromRay, lanes, laneHalfWidth, lightUpLane, panels, wallTurnAt, outTurnAt, panelDirections };
+export { buildWall, wallPoint, tiltAt, flatSpotFromRay, lanes, laneHalfWidth, lightUpLane, panels, wallTurnAt, outTurnAt, panelDirections, cornersOf, cornerWallLength };

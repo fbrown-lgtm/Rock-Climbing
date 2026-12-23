@@ -10,7 +10,7 @@ import { gameArea, scene, camera, renderer } from "./scene.js";
 import { game, allRoutes } from "./state.js";
 // Load the holds: building them, finding one by id, and their extra costs (holds.js).
 import { buildHolds, findHold, holdExtraCost, wallSpotFor, goodSizeOf, sizeRestBonus } from "./holds.js";
-import { buildWall, wallPoint, flatSpotFromRay, tiltAt, lanes, lightUpLane, panels, outTurnAt, panelDirections, laneHalfWidth as wallHalfWidth } from "./wall.js";
+import { buildWall, wallPoint, flatSpotFromRay, tiltAt, lanes, lightUpLane, panels, panelDirections, cornersOf, cornerWallLength } from "./wall.js";
 import { addBentCopy, bendEverything } from "./bend.js";
 import { setUpMaker } from "./maker.js";
 // Load the account: saving, recording climbs, and the Account screen (account.js).
@@ -131,15 +131,20 @@ function outFromPanel(tilt, turn = 0) {
     new THREE.Vector3(0, -Math.sin(cameraTilt), Math.cos(cameraTilt)), Math.cos(turn));
 }
 
-// Step 49: which way the camera faces at a corner. Only three choices, so
-// it doesn't keep swinging while you move: the left wall, the right wall,
-// or (near the fold) right into the corner, halfway between them.
+// Step 49: which way the camera faces at corners. Only a few choices, so
+// it doesn't keep swinging while you move: straight at the wall you're on,
+// or (near a fold) right into that corner, halfway between its two walls.
+const cornerCameraGap = 0.4; // "near a fold" = closer than this
 function cameraTurnFor(x) {
-  const turn = outTurnAt(x);
-  if (panels.corner === undefined || turn === 0 || turn === panels.corner.turn) {
-    return turn;
+  for (const corner of cornersOf(panels)) {
+    if (Math.abs(x - corner.x) < cornerCameraGap) {
+      return corner.turn / 2;
+    }
+    if ((x - corner.x) * corner.direction > 0) {
+      return corner.turn; // past the fold: face that wall
+    }
   }
-  return panels.corner.turn / 2;
+  return 0;
 }
 
 function placeCameraInFront() {
@@ -745,22 +750,20 @@ function keepCameraInFrontOfWall(spot) {
       spot.addScaledVector(outward, cameraWallGap - outAmount);
     }
   }
-  // Step 49: the right side of a corner is a wall too.
-  if (panels.corner === undefined) {
-    return;
-  }
-  for (const panel of panels) {
-    const turned = panelDirections(panel, panels.corner.turn);
-    const foldBottom = wallPoint(panels.corner.x, panel.startY, 0.15);
-    const fromFold = spot.clone().sub(foldBottom);
-    const upAmount = fromFold.dot(turned.up);
-    const pastFold = fromFold.dot(turned.side);
-    const outAmount = fromFold.dot(turned.out);
-    // (The right wall only goes as far as the lane's right edge.)
-    const rightWallLength = wallHalfWidth - panels.corner.x;
-    const isInLine = upAmount >= 0 && upAmount <= panel.height && pastFold >= 0 && pastFold <= rightWallLength;
-    if (isInLine && outAmount < cameraWallGap) {
-      spot.addScaledVector(turned.out, cameraWallGap - outAmount);
+  // Step 49: the wall past each corner's fold is a wall too.
+  for (const corner of cornersOf(panels)) {
+    for (const panel of panels) {
+      const turned = panelDirections(panel, corner.turn);
+      const foldBottom = wallPoint(corner.x, panel.startY, 0.15);
+      const fromFold = spot.clone().sub(foldBottom);
+      const upAmount = fromFold.dot(turned.up);
+      const pastFold = fromFold.dot(turned.side) * corner.direction; // away from the middle wall
+      const outAmount = fromFold.dot(turned.out);
+      // (The turned wall only goes as far as the lane's edge.)
+      const isInLine = upAmount >= 0 && upAmount <= panel.height && pastFold >= 0 && pastFold <= cornerWallLength(corner);
+      if (isInLine && outAmount < cameraWallGap) {
+        spot.addScaledVector(turned.out, cameraWallGap - outAmount);
+      }
     }
   }
 }
