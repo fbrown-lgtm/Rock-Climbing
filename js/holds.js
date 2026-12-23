@@ -6,7 +6,7 @@
 import * as THREE from "three";
 import { scene } from "./scene.js";
 import { game } from "./state.js";
-import { wallPoint, tiltAt, lanes, wallTurnAt } from "./wall.js";
+import { wallPoint, lanes, wallFacing } from "./wall.js";
 
 // 7. The holds: one small ball for each hold in the route's list.
 //    Start holds are green, the finish hold is red and a bit bigger,
@@ -156,20 +156,15 @@ function addHoldMesh(hold, routeColor, shiftX, panelList, isYours) {
   const holdMesh = new THREE.Mesh(holdShape, holdMaterial);
   // Put the hold on the (maybe angled) wall, tipped to match it (step 34).
   holdMesh.position.copy(wallPoint(shiftX + hold.x, hold.y, 0.15, panelList));
-  holdMesh.rotation.x = tiltAt(hold.y, panelList);
-  // Step 49: on the right side of a corner, the hold turns with the wall.
-  // (panelList undefined means your own lane, like wallPoint.)
-  if (panelList === undefined) {
-    holdMesh.rotation.y = -wallTurnAt(shiftX + hold.x);
-  } else {
-    holdMesh.rotation.y = -wallTurnAt(shiftX + hold.x, panelList);
-  }
+  // It faces out from the wall right where it is: tipped with the panel,
+  // and turned with the wall past a corner's fold (step 49). (panelList
+  // undefined means your own lane, like wallPoint.)
+  holdMesh.quaternion.copy(wallFacing(shiftX + hold.x, hold.y, 0.15, panelList));
   // Step 45 (Amy): a hold can be turned (hold.rotation, in degrees, like 45).
   // It turns around the line straight out of the wall. Only the look
-  // changes: the rules never use it. ("YXZ" turns it on the wall first,
-  // and the tip with the panel happens after.)
+  // changes: the rules never use it.
   if (hold.rotation) {
-    holdMesh.rotation.z = hold.rotation * Math.PI / 180;
+    holdMesh.rotateZ(hold.rotation * Math.PI / 180);
   }
   // Amy: a hold can be scaled (hold.scale, like 2 = twice as big).
   holdMesh.scale.setScalar(hold.scale || 1);

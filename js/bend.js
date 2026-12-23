@@ -7,7 +7,7 @@
 
 import * as THREE from "three";
 import { scene } from "./scene.js";
-import { wallPoint, tiltAt, panels, outTurnAt, panelDirections, cornersOf, cornerWallLength } from "./wall.js";
+import { wallPoint, tiltAt, panels, panelDirections, sheetAmounts, wallFacing, cornerWallLength } from "./wall.js";
 import { scaledHoldFrontAt } from "./holds.js";
 
 // Big holds (Amy): every part is drawn at least this far in front of a
@@ -112,8 +112,11 @@ function bendEverything() {
         z = outInFrontOfHolds(p.x, p.y, p.z, holdGapForParts);
       }
       shown.position.copy(wallPoint(p.x, p.y, z));
-      // Step 49: near and past a corner, it turns to face out from the wall it's on.
-      shown.rotation.set(tiltAt(p.y) + flat.rotation.x, flat.rotation.y - outTurnAt(p.x), flat.rotation.z);
+      // It faces out from the wall where it is (tipped with the panel, and
+      // near and past a corner turned to face out from the wall it's on,
+      // step 49), then keeps its own turn on top (like the body's lean).
+      const ownTurn = new THREE.Quaternion().setFromEuler(flat.rotation);
+      shown.quaternion.copy(wallFacing(p.x, p.y, z)).multiply(ownTurn);
       shown.scale.copy(flat.scale);
       if (pair.keepsOffWall) {
         keepOffWall(shown, p.y);
@@ -177,8 +180,8 @@ function keepOffCornerWalls(shown) {
   let pushed = false;
   for (const along of bodySpotsAlong) {
     const spot = shown.localToWorld(new THREE.Vector3(0, along, 0));
-    for (const corner of cornersOf(panels)) {
-      for (const panel of panels) {
+    for (const panel of panels) {
+      for (const corner of panel.corners) { // each panel has its own (Amy)
         if (pushOutOfCornerWall(spot, shown, corner, panel)) {
           spot.copy(shown.localToWorld(new THREE.Vector3(0, along, 0)));
           pushed = true;
@@ -194,12 +197,12 @@ function keepOffCornerWalls(shown) {
 function pushOutOfCornerWall(spot, shown, corner, panel) {
   const turned = panelDirections(panel, corner.turn);
   // The fold's bottom on this panel (on the wall's front face).
-  const foldBottom = wallPoint(corner.x, panel.startY, 0.15);
-  const fromFold = spot.clone().sub(foldBottom);
-  const upAmount = fromFold.dot(turned.up);
+  const foldBottom = new THREE.Vector3(corner.x, panel.frontY, panel.frontZ);
+  const amounts = sheetAmounts(spot.clone().sub(foldBottom), turned);
+  const upAmount = amounts.up;
   // How far past the fold (away from the middle wall), and out from it.
-  const pastFold = fromFold.dot(turned.side) * corner.direction;
-  const outAmount = fromFold.dot(turned.out);
+  const pastFold = amounts.side * corner.direction;
+  const outAmount = amounts.out;
   // (The turned wall only goes as far as the lane's edge.)
   const isInFront = upAmount >= 0 && upAmount <= panel.height && pastFold >= 0 && pastFold <= cornerWallLength(corner);
   if (isInFront && outAmount < wallClearance && outAmount > -1) {

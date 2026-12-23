@@ -10,7 +10,7 @@ import { gameArea, scene, camera, renderer } from "./scene.js";
 import { game, allRoutes } from "./state.js";
 // Load the holds: building them, finding one by id, and their extra costs (holds.js).
 import { buildHolds, findHold, holdExtraCost, wallSpotFor, goodSizeOf, sizeRestBonus } from "./holds.js";
-import { buildWall, wallPoint, flatSpotFromRay, tiltAt, lanes, lightUpLane, panels, panelDirections, cornersOf, cornerWallLength } from "./wall.js";
+import { buildWall, wallPoint, flatSpotFromRay, tiltAt, lanes, lightUpLane, panels, panelDirections, sheetAmounts, cornersAt, cornerWallLength } from "./wall.js";
 import { addBentCopy, bendEverything } from "./bend.js";
 import { setUpMaker } from "./maker.js";
 // Load the account: saving, recording climbs, and the Account screen (account.js).
@@ -135,8 +135,8 @@ function outFromPanel(tilt, turn = 0) {
 // it doesn't keep swinging while you move: straight at the wall you're on,
 // or (near a fold) right into that corner, halfway between its two walls.
 const cornerCameraGap = 0.4; // "near a fold" = closer than this
-function cameraTurnFor(x) {
-  for (const corner of cornersOf(panels)) {
+function cameraTurnFor(x, y) {
+  for (const corner of cornersAt(y)) { // the corners of the panel you're on (Amy)
     if (Math.abs(x - corner.x) < cornerCameraGap) {
       return corner.turn / 2;
     }
@@ -150,7 +150,7 @@ function cameraTurnFor(x) {
 function placeCameraInFront() {
   bendEverything(); // so the shown body is in the right place first
   cameraPanelTilt = tiltAt(body.position.y);
-  cameraWallTurn = cameraTurnFor(body.position.x);
+  cameraWallTurn = cameraTurnFor(body.position.x, body.position.y);
   isSwinging = false;
   controls.target.copy(shownBody.position);
   camera.position.copy(shownBody.position).addScaledVector(outFromPanel(cameraPanelTilt, cameraWallTurn), cameraDistance);
@@ -165,7 +165,7 @@ let isSwinging = false;
 
 function swingCameraToPanel(amount) {
   const panelTilt = tiltAt(body.position.y);
-  const wallTurn = cameraTurnFor(body.position.x);
+  const wallTurn = cameraTurnFor(body.position.x, body.position.y);
   if (panelTilt !== cameraPanelTilt || wallTurn !== cameraWallTurn) {
     cameraPanelTilt = panelTilt; // a new panel: start swinging toward it
     cameraWallTurn = wallTurn;   // (or a new side of a corner, step 49)
@@ -751,14 +751,14 @@ function keepCameraInFrontOfWall(spot) {
     }
   }
   // Step 49: the wall past each corner's fold is a wall too.
-  for (const corner of cornersOf(panels)) {
-    for (const panel of panels) {
+  for (const panel of panels) {
+    for (const corner of panel.corners) { // each panel has its own (Amy)
       const turned = panelDirections(panel, corner.turn);
-      const foldBottom = wallPoint(corner.x, panel.startY, 0.15);
-      const fromFold = spot.clone().sub(foldBottom);
-      const upAmount = fromFold.dot(turned.up);
-      const pastFold = fromFold.dot(turned.side) * corner.direction; // away from the middle wall
-      const outAmount = fromFold.dot(turned.out);
+      const foldBottom = new THREE.Vector3(corner.x, panel.frontY, panel.frontZ);
+      const amounts = sheetAmounts(spot.clone().sub(foldBottom), turned);
+      const upAmount = amounts.up;
+      const pastFold = amounts.side * corner.direction; // away from the middle wall
+      const outAmount = amounts.out;
       // (The turned wall only goes as far as the lane's edge.)
       const isInLine = upAmount >= 0 && upAmount <= panel.height && pastFold >= 0 && pastFold <= cornerWallLength(corner);
       if (isInLine && outAmount < cameraWallGap) {
