@@ -54,6 +54,7 @@ function currentWork() {
     grade: makerRoute.grade,
     holdColor: makerRoute.holdColor,
     wallPanels: makerRoute.wallPanels,
+    corner: makerRoute.corner, // step 49 (undefined = no corner)
     startIds: startIds,
     holds: makerRoute.holds,
     nextHoldNumber: nextHoldNumber,
@@ -83,6 +84,7 @@ function useWork(work) {
   makerRoute.grade = work.grade;
   makerRoute.holdColor = work.holdColor;
   makerRoute.wallPanels = work.wallPanels;
+  makerRoute.corner = work.corner; // step 49
   startIds = [];
   if (work.startIds !== undefined) {
     startIds = work.startIds;
@@ -674,6 +676,37 @@ function removeHoldsAboveTop() {
   saveMakerWork();
 }
 
+// Step 49: the corner boxes. Angle 180 means a flat wall, so no corner.
+const cornerXBox = document.getElementById("maker-corner-x");
+const cornerAngleBox = document.getElementById("maker-corner-angle");
+const minCornerAngle = 90;
+const maxCornerX = 2.5; // the fold stays at least 0.5 from the wall's edges
+
+function changeCorner() {
+  const x = Math.max(-maxCornerX, Math.min(maxCornerX, Number(cornerXBox.value) || 0));
+  const angle = Math.max(minCornerAngle, Math.min(180, Number(cornerAngleBox.value) || 180));
+  if (angle === 180) {
+    delete makerRoute.corner;
+  } else {
+    makerRoute.corner = { x: x, angle: angle };
+  }
+  showCornerValues(); // show the numbers that were really used
+  rebuildWall();
+  saveMakerWork();
+}
+cornerXBox.addEventListener("change", changeCorner);
+cornerAngleBox.addEventListener("change", changeCorner);
+
+// Fill the corner boxes from makerRoute.
+function showCornerValues() {
+  if (makerRoute.corner === undefined) {
+    cornerAngleBox.value = 180;
+  } else {
+    cornerXBox.value = makerRoute.corner.x;
+    cornerAngleBox.value = makerRoute.corner.angle;
+  }
+}
+
 nameBox.addEventListener("input", function () {
   makerRoute.name = nameBox.value;
   saveMakerWork();
@@ -792,6 +825,7 @@ function showPanelValues() {
   nameBox.value = makerRoute.name;
   gradeBox.value = makerRoute.grade;
   colorBox.value = makerRoute.holdColor;
+  showCornerValues(); // step 49
   disarmReset();
   showChoices();
   rebuildWall();
@@ -805,6 +839,7 @@ function clearMakerRoute() {
   makerRoute.grade = "5.8";
   makerRoute.holdColor = "#ff8800";
   makerRoute.wallPanels = [{ height: 10, angle: 0 }];
+  delete makerRoute.corner; // step 49: no corner
   makerRoute.startPositions = { leftHand: null, rightHand: null, leftFoot: null, rightFoot: null };
   startIds = [];
   makerRoute.holds = [];
@@ -1012,6 +1047,7 @@ function finishedRoute() {
     wallPanels: makerRoute.wallPanels.map(function (panel) {
       return { height: panel.height, angle: panel.angle };
     }),
+    corner: makerRoute.corner, // step 49 (undefined = no corner)
     startPositions: {
       leftHand: newIds[starts.leftHand],
       rightHand: newIds[starts.rightHand],

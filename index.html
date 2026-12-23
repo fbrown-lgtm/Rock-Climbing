@@ -135,6 +135,11 @@
       <div id="maker-wall-list"></div>
       <button id="maker-add-panel">+ Add panel</button>
 
+      <!-- Step 49: a fold straight up the wall. The right side swings out toward you. -->
+      <h3>Corner</h3>
+      <label title="Where the fold is, from left (-2.5) to right (2.5)">Fold at x <input type="number" id="maker-corner-x" value="0" min="-2.5" max="2.5" step="0.5"></label>
+      <label title="How open the corner is: 180 is flat (no corner), 90 is square like a room">Angle <input type="number" id="maker-corner-angle" value="180" min="90" max="180" step="15"> degrees</label>
+
       <button id="maker-try">Try it</button>
       <!-- Adds the route to the menu (saved in this browser). -->
       <button id="maker-save">Save to menu</button>

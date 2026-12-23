@@ -10,7 +10,7 @@ import { gameArea, scene, camera, renderer } from "./scene.js";
 import { game, allRoutes } from "./state.js";
 // Load the holds: building them, finding one by id, and their extra costs (holds.js).
 import { buildHolds, findHold, holdExtraCost, wallSpotFor, goodSizeOf, sizeRestBonus } from "./holds.js";
-import { buildWall, wallPoint, flatSpotFromRay, tiltAt, lanes, lightUpLane, panels } from "./wall.js";
+import { buildWall, wallPoint, flatSpotFromRay, tiltAt, lanes, lightUpLane, panels, outTurnAt, panelDirections, laneHalfWidth as wallHalfWidth } from "./wall.js";
 import { addBentCopy, bendEverything } from "./bend.js";
 import { setUpMaker } from "./maker.js";
 // Load the account: saving, recording climbs, and the Account screen (account.js).
@@ -116,6 +116,7 @@ const followSpeed = 5;     // how quickly the camera glides after the climber (b
 // means straight out from the panel the body is on, so on an overhang the
 // camera looks up at you, and on a slab it looks down a little.
 let cameraPanelTilt = 0; // the tilt of the panel the camera is facing
+let cameraWallTurn = 0;  // step 49: how far round (at a corner) the wall it faces is turned
 
 // The direction straight out from a panel tipped by "tilt" (like wallPoint's).
 // Step 44 (Amy): on a very steep roof, straight out points almost at the
@@ -123,17 +124,31 @@ let cameraPanelTilt = 0; // the tilt of the panel the camera is facing
 // more than maxCameraTilt, even if the panel does.
 const maxCameraTilt = 45 * Math.PI / 180;
 
-function outFromPanel(tilt) {
+function outFromPanel(tilt, turn = 0) {
   const cameraTilt = keepBetween(tilt, -maxCameraTilt, maxCameraTilt);
-  return new THREE.Vector3(0, -Math.sin(cameraTilt), Math.cos(cameraTilt));
+  // Step 49: at a corner, "out" is turned round toward the left by turn.
+  return new THREE.Vector3(-Math.sin(turn), 0, 0).addScaledVector(
+    new THREE.Vector3(0, -Math.sin(cameraTilt), Math.cos(cameraTilt)), Math.cos(turn));
+}
+
+// Step 49: which way the camera faces at a corner. Only three choices, so
+// it doesn't keep swinging while you move: the left wall, the right wall,
+// or (near the fold) right into the corner, halfway between them.
+function cameraTurnFor(x) {
+  const turn = outTurnAt(x);
+  if (panels.corner === undefined || turn === 0 || turn === panels.corner.turn) {
+    return turn;
+  }
+  return panels.corner.turn / 2;
 }
 
 function placeCameraInFront() {
   bendEverything(); // so the shown body is in the right place first
   cameraPanelTilt = tiltAt(body.position.y);
+  cameraWallTurn = cameraTurnFor(body.position.x);
   isSwinging = false;
   controls.target.copy(shownBody.position);
-  camera.position.copy(shownBody.position).addScaledVector(outFromPanel(cameraPanelTilt), cameraDistance);
+  camera.position.copy(shownBody.position).addScaledVector(outFromPanel(cameraPanelTilt, cameraWallTurn), cameraDistance);
   keepCameraAboveFloor();
   controls.update();
 }
@@ -145,8 +160,10 @@ let isSwinging = false;
 
 function swingCameraToPanel(amount) {
   const panelTilt = tiltAt(body.position.y);
-  if (panelTilt !== cameraPanelTilt) {
+  const wallTurn = cameraTurnFor(body.position.x);
+  if (panelTilt !== cameraPanelTilt || wallTurn !== cameraWallTurn) {
     cameraPanelTilt = panelTilt; // a new panel: start swinging toward it
+    cameraWallTurn = wallTurn;   // (or a new side of a corner, step 49)
     isSwinging = true;
   }
   if (isSwinging === false) {
@@ -155,7 +172,7 @@ function swingCameraToPanel(amount) {
   // Where the camera wants to be: straight out from the panel, at the same
   // distance it is now (so your zoom stays the same).
   const distance = camera.position.distanceTo(controls.target);
-  const wanted = controls.target.clone().addScaledVector(outFromPanel(cameraPanelTilt), distance);
+  const wanted = controls.target.clone().addScaledVector(outFromPanel(cameraPanelTilt, cameraWallTurn), distance);
   // Amy: under a low roof, "straight out" can be under the floor. The camera
   // could never get there, so it kept swinging back forever and you couldn't
   // turn it. Now the spot it swings to is above the floor and in front of the wall.
@@ -726,6 +743,24 @@ function keepCameraInFrontOfWall(spot) {
     const isInLine = upAmount >= 0 && upAmount <= panel.height;
     if (isInLine && outAmount < cameraWallGap) {
       spot.addScaledVector(outward, cameraWallGap - outAmount);
+    }
+  }
+  // Step 49: the right side of a corner is a wall too.
+  if (panels.corner === undefined) {
+    return;
+  }
+  for (const panel of panels) {
+    const turned = panelDirections(panel, panels.corner.turn);
+    const foldBottom = wallPoint(panels.corner.x, panel.startY, 0.15);
+    const fromFold = spot.clone().sub(foldBottom);
+    const upAmount = fromFold.dot(turned.up);
+    const pastFold = fromFold.dot(turned.side);
+    const outAmount = fromFold.dot(turned.out);
+    // (The right wall only goes as far as the lane's right edge.)
+    const rightWallLength = wallHalfWidth - panels.corner.x;
+    const isInLine = upAmount >= 0 && upAmount <= panel.height && pastFold >= 0 && pastFold <= rightWallLength;
+    if (isInLine && outAmount < cameraWallGap) {
+      spot.addScaledVector(turned.out, cameraWallGap - outAmount);
     }
   }
 }
