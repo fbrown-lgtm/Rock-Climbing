@@ -514,7 +514,8 @@ body {
 
 
 /* The route maker (step 36): a panel down the left side, over the 3D wall. */
-#maker-panel {
+/* Both route maker panels (Amy: one on each side of the screen). */
+.maker-side-panel {
   display: none;
   position: absolute;
   top: 0;
@@ -531,22 +532,28 @@ body {
   text-align: left;
 }
 
+/* The second panel sits on the right side instead. */
+#maker-panel-right {
+  left: auto;
+  right: 0;
+}
+
 #maker-panel h2 {
   margin-top: 0;
 }
 
-#maker-panel h3 {
+.maker-side-panel h3 {
   margin: 14px 0 6px 0;
   font-size: 16px;
 }
 
 /* Each box on its own line. */
-#maker-panel label {
+.maker-side-panel label {
   display: block;
   margin: 6px 0;
 }
 
-#maker-panel input[type="text"] {
+.maker-side-panel input[type="text"] {
   width: 160px;
 }
 

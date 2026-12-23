@@ -312,6 +312,7 @@ const wallHalfWidth = 2.9;
 const gameArea = document.getElementById("game-area");
 const menuScreen = document.getElementById("menu-screen");
 const makerPanel = document.getElementById("maker-panel");
+const makerPanelRight = document.getElementById("maker-panel-right"); // Amy: the hold tools, on the right
 const nameBox = document.getElementById("maker-name");
 const gradeBox = document.getElementById("maker-grade");
 const colorBox = document.getElementById("maker-color");
@@ -778,6 +779,7 @@ function showMaker() {
   gameArea.classList.add("making"); // hides the climbing HUD (style.css)
   menuScreen.style.display = "none";
   makerPanel.style.display = "block";
+  makerPanelRight.style.display = "block";
   makerReturnButton.style.display = "none";
 
   showPanelValues();
@@ -857,6 +859,7 @@ function closeMaker() {
   setClimberVisible(true);
   gameArea.classList.remove("making");
   makerPanel.style.display = "none";
+  makerPanelRight.style.display = "none";
 }
 
 document.getElementById("maker-button").addEventListener("click", showMaker);
