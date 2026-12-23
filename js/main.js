@@ -10,7 +10,7 @@ import { gameArea, scene, camera, renderer } from "./scene.js";
 import { game, allRoutes } from "./state.js";
 // Load the holds: building them, finding one by id, and their extra costs (holds.js).
 import { buildHolds, findHold, holdExtraCost, wallSpotFor, goodSizeOf, sizeRestBonus } from "./holds.js";
-import { buildWall, wallPoint, flatSpotFromRay, tiltAt, lanes, lightUpLane, panels, panelDirections, sheetAmounts, cornersAt, cornerWallLength, cornerAngleBetween } from "./wall.js";
+import { buildWall, wallPoint, flatSpotFromRay, tiltAt, lanes, lightUpLane, panels, panelDirections, sheetAmounts, cornersAt, cornerWallLength, cornerAngleBetween, sideGap } from "./wall.js";
 import { addBentCopy, bendEverything } from "./bend.js";
 import { setUpMaker } from "./maker.js";
 // Load the account: saving, recording climbs, and the Account screen (account.js).
@@ -57,7 +57,8 @@ import {
   liveBodySpot,
   sidePullLeanFor,
   areCrossPartners,
-  headTopHeight
+  headTopHeight,
+  pullIntoReach
 } from "./climber.js";
 
 // The F key turns true fullscreen on or off (hides the browser's tabs too).
@@ -80,6 +81,7 @@ document.addEventListener("keydown", function (event) {
 });
 
 buildWall();  // build the first route's wall right away (wall.js)
+updateClimber(); // and put the climber on its start holds (it needs the wall, to measure across corners)
 buildHolds(); // and its holds (holds.js)
 
 // 10. Mouse controls: drag to orbit around the climber, scroll to zoom.
@@ -147,14 +149,42 @@ function cameraTurnFor(x, y) {
   return 0;
 }
 
+// Is this spot inside or behind a wall (or too close to one)? It asks
+// keepCameraInFrontOfWall to push a copy of the spot: if the copy moved, a
+// wall is in the way.
+function wallIsInTheWay(spot) {
+  const pushed = spot.clone();
+  keepCameraInFrontOfWall(pushed);
+  return pushed.distanceTo(spot) > 0.001;
+}
+
+// Where should the camera go to face the wall the climber is on? Straight out
+// from it. But in a narrow corner the other wall can be in the way there, and
+// then it turns a bit less, 5% at a time, toward the open side (turn 0 looks
+// straight at the middle wall), until no wall is in the way.
+const cameraTurnTries = 20; // 20 tries of 5% each
+function openCameraSpot(distance) {
+  const spot = new THREE.Vector3();
+  for (let i = cameraTurnTries; i >= 0; i = i - 1) {
+    const turn = cameraWallTurn * i / cameraTurnTries;
+    spot.copy(controls.target).addScaledVector(outFromPanel(cameraPanelTilt, turn), distance);
+    spot.y = Math.max(spot.y, cameraFloorHeight); // not under the floor
+    if (wallIsInTheWay(spot) === false) {
+      return spot;
+    }
+  }
+  // Every try was blocked (like under a low roof): push the last one out.
+  keepCameraAboveFloor(spot);
+  return spot;
+}
+
 function placeCameraInFront() {
   bendEverything(); // so the shown body is in the right place first
   cameraPanelTilt = tiltAt(body.position.y);
   cameraWallTurn = cameraTurnFor(body.position.x, body.position.y);
   isSwinging = false;
   controls.target.copy(shownBody.position);
-  camera.position.copy(shownBody.position).addScaledVector(outFromPanel(cameraPanelTilt, cameraWallTurn), cameraDistance);
-  keepCameraAboveFloor();
+  camera.position.copy(openCameraSpot(cameraDistance));
   controls.update();
 }
 
@@ -162,14 +192,17 @@ function placeCameraInFront() {
 // angle, the camera swings round to face that panel. If you turn the camera
 // yourself, it keeps your turn until the body reaches another panel.
 let isSwinging = false;
+let swingSeconds = 0;       // how long this swing has been going
+const longestSwing = 1.5;   // a swing always stops after this many seconds
 
-function swingCameraToPanel(amount) {
+function swingCameraToPanel(amount, seconds) {
   const panelTilt = tiltAt(body.position.y);
   const wallTurn = cameraTurnFor(body.position.x, body.position.y);
   if (panelTilt !== cameraPanelTilt || wallTurn !== cameraWallTurn) {
     cameraPanelTilt = panelTilt; // a new panel: start swinging toward it
     cameraWallTurn = wallTurn;   // (or a new side of a corner, step 49)
     isSwinging = true;
+    swingSeconds = 0;
   }
   if (isSwinging === false) {
     return;
@@ -177,14 +210,16 @@ function swingCameraToPanel(amount) {
   // Where the camera wants to be: straight out from the panel, at the same
   // distance it is now (so your zoom stays the same).
   const distance = camera.position.distanceTo(controls.target);
-  const wanted = controls.target.clone().addScaledVector(outFromPanel(cameraPanelTilt, cameraWallTurn), distance);
-  // Amy: under a low roof, "straight out" can be under the floor. The camera
-  // could never get there, so it kept swinging back forever and you couldn't
-  // turn it. Now the spot it swings to is above the floor and in front of the wall.
-  keepCameraAboveFloor(wanted);
+  // Amy: the camera used to get stuck when it swung to a spot it could never
+  // reach (under the floor, or past another wall in a narrow corner). It kept
+  // swinging forever and undid your turns. openCameraSpot only picks spots it
+  // can reach.
+  const wanted = openCameraSpot(distance);
   camera.position.lerp(wanted, amount); // a part of the way each frame
   // Close enough? Then stop swinging, so you can turn the camera yourself again.
-  if (camera.position.distanceTo(wanted) < 0.01) {
+  // (Or out of time: then it stops wherever it is, so it can never get stuck.)
+  swingSeconds = swingSeconds + seconds;
+  if (camera.position.distanceTo(wanted) < 0.01 || swingSeconds > longestSwing) {
     isSwinging = false;
   }
 }
@@ -376,7 +411,7 @@ function positionDrain() {
   let stretchedLimbs = 0;
   for (const limb of limbNames) {
     const hold = findHold(climber[limb]);
-    const dx = hold.x - bodySpot.x;
+    const dx = sideGap(hold.x, bodySpot.x, hold.y);
     const dy = hold.y - (bodySpot.y + limbJoinHeight[limb]);
     const distance = Math.sqrt(dx * dx + dy * dy);
     if (distance > stretchedPart * maxLimbStretch[limb]) {
@@ -596,7 +631,7 @@ function updatePositionText() {
 // Is this a long move? (The limb travels farther than longMoveDistance.)
 function isLongMove(limb, hold) {
   const oldHold = findHold(climber[limb]);
-  const dx = hold.x - oldHold.x;
+  const dx = sideGap(hold.x, oldHold.x, hold.y); // straight across corners (Amy)
   const dy = hold.y - oldHold.y;
   const travel = Math.sqrt(dx * dx + dy * dy);
   return travel > longMoveDistance;
@@ -711,6 +746,9 @@ const cameraOffset = new THREE.Vector3();  // the arrow from the climber to the 
 
 // Turn the camera around the climber by however far the mouse moved.
 function turnCamera(moveX, moveY) {
+  isSwinging = false; // you're turning it yourself, so the automatic swing stops
+  const spotBefore = camera.position.clone();
+
   // Where is the camera compared to the point it circles (the climber)?
   cameraOffset.subVectors(camera.position, controls.target);
   cameraSpot.setFromVector3(cameraOffset);
@@ -724,6 +762,11 @@ function turnCamera(moveX, moveY) {
   // Put the camera back on its circle at the new angles, looking at the climber.
   cameraOffset.setFromSpherical(cameraSpot);
   camera.position.copy(controls.target).add(cameraOffset);
+  // Turned into a wall? Stay where it was. (Being pushed out of the wall could
+  // throw the camera round the other way.)
+  if (wallIsInTheWay(camera.position)) {
+    camera.position.copy(spotBefore);
+  }
   keepCameraAboveFloor();
   camera.lookAt(controls.target);
 }
@@ -974,13 +1017,14 @@ function whyUnderFloor(limbHolds) {
   return "";
 }
 
-// No splits (step 44, Amy): the feet can be at most this far apart sideways.
+// No splits (step 44, Amy): the feet can be at most this far apart sideways
+// (straight across, in a corner).
 const maxFeetApart = 1.8;
 
 function feetTooFarApart(limbHolds) {
   const leftFootHold = findHold(limbHolds.leftFoot);
   const rightFootHold = findHold(limbHolds.rightFoot);
-  return Math.abs(leftFootHold.x - rightFootHold.x) > maxFeetApart;
+  return Math.abs(sideGap(leftFootHold.x, rightFootHold.x, leftFootHold.y)) > maxFeetApart;
 }
 
 // How many limbs are on real holds (the bare wall doesn't count)?
@@ -1146,6 +1190,11 @@ renderer.domElement.addEventListener("pointermove", function (event) {
   }
 
   if (draggingLimb === null) {
+    // Without our dot, the camera controls do the turning. That stops the
+    // automatic swing too, like in turnCamera.
+    if (cursorIsOn === false && event.buttons !== 0) {
+      isSwinging = false;
+    }
     return;
   }
 
@@ -1175,7 +1224,9 @@ renderer.domElement.addEventListener("pointermove", function (event) {
   }
 
   // Keep the cube in reach, and stretch the body toward it.
+  const isCrossingTooFar = cubeNotCrossedTooFar(draggingLimb, dragPoint) === false;
   const pulledBack = stretchToward(draggingLimb, dragPoint);
+  showCrossingMessage(draggingLimb, isCrossingTooFar);
   const marker = limbMarkers[draggingLimb];
   marker.position.copy(dragPoint);
   for (const limb of limbNames) {
@@ -1377,10 +1428,7 @@ function whyMoveFails(moves) {
       continue;
     }
     if (cubeNotCrossedTooFar(move.limb, limbMarkers[move.limb].position) === false) {
-      if (move.limb === "leftHand" || move.limb === "rightHand") {
-        return "Your hands can't cross that far.";
-      }
-      return "Your feet can't cross that far.";
+      return crossingMessage(move.limb);
     }
   }
   if (feetAreLowEnough(pretendClimber) === false) {
@@ -1401,6 +1449,27 @@ function whyMoveFails(moves) {
     return "Not enough stamina.";
   }
   return "";
+}
+
+// What to say when the crossing rule stops a limb (Amy: say what to do instead).
+function crossingMessage(limb) {
+  if (isHandLimb(limb)) {
+    return "Your hands can't cross that far. Try the other hand.";
+  }
+  return "Your feet can't cross that far. Try the other foot.";
+}
+
+// While a limb is dragged: show that message as long as the crossing rule is
+// what stops it. ("You're slipping!" matters more, so that one stays.)
+function showCrossingMessage(limb, isStopped) {
+  if (tooLowSince !== null) {
+    return;
+  }
+  if (isStopped) {
+    statusText.textContent = crossingMessage(limb);
+  } else if (statusText.textContent === crossingMessage(limb)) {
+    statusText.textContent = "Holding " + limbLabels[limb] + ".";
+  }
 }
 
 // The moves are OK: do them.
@@ -2200,7 +2269,7 @@ function feetComeOff() {
       continue; // in the air already
     }
     const hold = findHold(climber[foot]);
-    const dx = hold.x - body.position.x;
+    const dx = sideGap(hold.x, body.position.x, hold.y);
     const dy = hold.y - (body.position.y + limbJoinHeight[foot]);
     if (Math.sqrt(dx * dx + dy * dy) > maxLimbStretch[foot]) {
       limbInAir[foot] = true;
@@ -2228,18 +2297,7 @@ function placeAirCubes() {
 // In the air, a cube can only go as far as its limb reaches from the body's
 // shoulder or hip. Gives back true if it had to be pulled back.
 function keepInReachInAir(limb, spot) {
-  const joinX = body.position.x;
-  const joinY = body.position.y + limbJoinHeight[limb];
-  const dx = spot.x - joinX;
-  const dy = spot.y - joinY;
-  const distance = Math.sqrt(dx * dx + dy * dy);
-  const reach = maxLimbStretch[limb];
-  let pulledBack = false;
-  if (distance > reach) {
-    spot.x = joinX + dx / distance * reach;
-    spot.y = joinY + dy / distance * reach;
-    pulledBack = true;
-  }
+  let pulledBack = pullIntoReach(limb, spot, body.position);
   // And not out of your lane (step 38).
   if (keepInLane(spot)) {
     pulledBack = true;
@@ -2285,12 +2343,12 @@ function sagIntoCatch(seconds) {
     for (const limb of caughtLimbs) {
       const hold = findHold(climber[limb]);
       const joinY = target.y + limbJoinHeight[limb];
-      const dx = target.x - hold.x;
+      const dx = sideGap(target.x, hold.x, hold.y);
       const dy = joinY - hold.y;
       const distance = Math.sqrt(dx * dx + dy * dy);
       const reach = maxLimbStretch[limb];
       if (distance > reach) {
-        target.x = hold.x + dx / distance * reach;
+        target.x = hold.x + (target.x - hold.x) / distance * reach;
         target.y = hold.y + dy / distance * reach - limbJoinHeight[limb];
       }
     }
@@ -2770,7 +2828,7 @@ function followClimber(seconds) {
 
   controls.target.add(step);
   camera.position.add(step);
-  swingCameraToPanel(amount); // face a new panel's angle (step 35)
+  swingCameraToPanel(amount, seconds); // face a new panel's angle (step 35)
   keepCameraAboveFloor();
   controls.update();
 }

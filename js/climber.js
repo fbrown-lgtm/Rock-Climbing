@@ -9,7 +9,7 @@ import { scene } from "./scene.js";
 import { game } from "./state.js";
 import { findHold } from "./holds.js";
 import { addBentCopy } from "./bend.js";
-import { laneHalfWidth } from "./wall.js";
+import { laneHalfWidth, sideGap } from "./wall.js";
 
 // 8. The climber's data: which hold each limb is on, by hold id.
 //    It starts as a copy of the route's start positions.
@@ -132,7 +132,9 @@ for (const limb of limbNames) {
   const joint = new THREE.Mesh(jointShape, jointMaterial);
   scene.add(joint);
   limbJoints[limb] = joint;
-  addBentCopy(joint);
+  // For drawing the limb straight across a corner (see drawLimbAcross in bend.js).
+  line.userData.shownJoint = addBentCopy(joint);
+  line.userData.partLength = maxLimbStretch[limb] / 2;
 }
 
 // The body leans (flat on the wall) so its top points at the middle of the
@@ -208,7 +210,7 @@ function sagAmountFor(leanDegrees) {
 // How far a limb's spot is from its shoulder or hip, if the body's middle
 // were at height bodyY.
 function limbStretchAt(bodyMesh, bodyY, spots, limb) {
-  const dx = spots[limb].x - bodyMesh.position.x;
+  const dx = sideGap(spots[limb].x, bodyMesh.position.x, spots[limb].y);
   const dy = spots[limb].y - (bodyY + limbJoinHeight[limb]);
   return Math.sqrt(dx * dx + dy * dy);
 }
@@ -388,11 +390,12 @@ function fitBodyInReach(bodySpot, limbSpots) {
       const centerX = spot.x;
       const centerY = spot.y - limbJoinHeight[spot.limb];
       const radius = maxLimbStretch[spot.limb];
-      const dx = bodySpot.x - centerX;
+      const flatDx = bodySpot.x - centerX;
+      const dx = sideGap(bodySpot.x, centerX, spot.y); // straight across corners (Amy)
       const dy = bodySpot.y - centerY;
       const distance = Math.sqrt(dx * dx + dy * dy);
       if (distance > radius) {
-        bodySpot.x = centerX + dx / distance * radius;
+        bodySpot.x = centerX + flatDx / distance * radius;
         bodySpot.y = centerY + dy / distance * radius;
       }
     }
@@ -400,7 +403,7 @@ function fitBodyInReach(bodySpot, limbSpots) {
 
   // Check: is every limb in reach now? (0.001 of wiggle room for rounding.)
   for (const spot of limbSpots) {
-    const dx = spot.x - bodySpot.x;
+    const dx = sideGap(spot.x, bodySpot.x, spot.y);
     const dy = spot.y - (bodySpot.y + limbJoinHeight[spot.limb]);
     if (Math.sqrt(dx * dx + dy * dy) > maxLimbStretch[spot.limb] + 0.001) {
       return false;
@@ -573,7 +576,7 @@ function laybackDirection(limbHolds, bodySpot) {
 // Can every limb reach its spot from a body at bodySpot?
 function allLimbsReach(bodySpot, limbSpots) {
   for (const spot of limbSpots) {
-    const dx = spot.x - bodySpot.x;
+    const dx = sideGap(spot.x, bodySpot.x, spot.y);
     const dy = spot.y - (bodySpot.y + limbJoinHeight[spot.limb]);
     if (Math.sqrt(dx * dx + dy * dy) > maxLimbStretch[spot.limb] + 0.001) {
       return false;
@@ -635,7 +638,7 @@ function limbsNotOverstretched(limbHolds) {
   const bodySpot = findBodySpot(limbHolds);
   for (const limb of limbNames) {
     const hold = findHold(limbHolds[limb]);
-    const dx = hold.x - bodySpot.x;
+    const dx = sideGap(hold.x, bodySpot.x, hold.y);
     const dy = hold.y - (bodySpot.y + limbJoinHeight[limb]); // from the shoulder or hip
     if (Math.sqrt(dx * dx + dy * dy) > maxLimbStretch[limb] + 0.001) {
       return false; // no spot for the body works: some limb is stretched too far
@@ -796,6 +799,29 @@ function keepInLane(spot) {
   return false;
 }
 
+// If a cube is farther than the limb's full length from its shoulder or hip,
+// pull it back to full length. On a flat wall one pull is exactly right.
+// Across a corner a pull can be a bit too small, so we pull a few more times.
+// Gives back true if the cube had to be moved back.
+const mostPulls = 40;
+function pullIntoReach(limb, spot, bodySpot) {
+  const reach = maxLimbStretch[limb];
+  const joinY = bodySpot.y + limbJoinHeight[limb];
+  let pulledBack = false;
+  for (let i = 0; i < mostPulls; i = i + 1) {
+    const dx = sideGap(spot.x, bodySpot.x, spot.y);
+    const dy = spot.y - joinY;
+    const distance = Math.sqrt(dx * dx + dy * dy);
+    if (distance <= reach || (pulledBack && distance < reach + 0.0001)) {
+      break; // in reach (with a little room for rounding)
+    }
+    spot.x = bodySpot.x + (spot.x - bodySpot.x) / distance * reach;
+    spot.y = joinY + dy / distance * reach;
+    pulledBack = true;
+  }
+  return pulledBack;
+}
+
 // While a limb is dragged, the body moves to where it would be if that limb
 // were on the cube. If the cube is far away, the body pushes off toward it,
 // so the other limbs straighten (a leg can go fully straight at 1.2).
@@ -836,15 +862,7 @@ function stretchToward(limb, spot) {
   fitBodyInReach(bodySpot, otherSpots);
 
   // Is the cube still too far from its shoulder or hip? Pull it back to full length.
-  const reach = maxLimbStretch[limb];
-  const joinX = bodySpot.x;
-  const joinY = bodySpot.y + limbJoinHeight[limb];
-  const dx = spot.x - joinX;
-  const dy = spot.y - joinY;
-  const distance = Math.sqrt(dx * dx + dy * dy);
-  if (distance > reach) {
-    spot.x = joinX + dx / distance * reach;
-    spot.y = joinY + dy / distance * reach;
+  if (pullIntoReach(limb, spot, bodySpot)) {
     pulledBack = true;
   }
   // Pulling it back toward the shoulder or hip could make it cross again,
@@ -912,7 +930,7 @@ function stretchPairToward(limbA, spotA, limbB, spotB) {
     }
 
     // Can this cube reach from its shoulder or hip?
-    const dx = cube.x - bodySpot.x;
+    const dx = sideGap(cube.x, bodySpot.x, cube.y);
     const dy = cube.y - (bodySpot.y + limbJoinHeight[cube.limb]);
     if (Math.sqrt(dx * dx + dy * dy) > maxLimbStretch[cube.limb] + 0.001) {
       return false;
@@ -954,10 +972,6 @@ function setClimberVisible(isVisible) {
   }
 }
 
-// Put the climber on its start holds. (This is down here, after everything
-// it uses, like the torso box, has been made.)
-updateClimber();
-
 export {
   climber,
   limbNames,
@@ -986,6 +1000,7 @@ export {
   limbJoinHeight,
   maxLimbStretch,
   stretchToward,
+  pullIntoReach,
   stretchPairToward,
   liveBodySpot,
   sidePullLeanFor,

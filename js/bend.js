@@ -7,7 +7,7 @@
 
 import * as THREE from "three";
 import { scene } from "./scene.js";
-import { wallPoint, tiltAt, panels, panelDirections, sheetAmounts, wallFacing, cornerWallLength } from "./wall.js";
+import { wallPoint, tiltAt, panels, panelDirections, sheetAmounts, wallFacing, cornerWallLength, sideGap } from "./wall.js";
 import { scaledHoldFrontAt } from "./holds.js";
 
 // Big holds (Amy): every part is drawn at least this far in front of a
@@ -123,6 +123,63 @@ function bendEverything() {
       }
     }
   }
+  // Arms and legs that go across a corner (after the loop, so their elbows
+  // and knees have been placed already).
+  for (const pair of bentPairs) {
+    if (pair.flat.userData.shownJoint !== undefined) {
+      drawLimbAcross(pair.flat, pair.shown);
+    }
+  }
+}
+
+// The arrow straight out from the wall at one of a flat line's points.
+function wallOutAt(flatPoints, i) {
+  const facing = wallFacing(flatPoints.getX(i), flatPoints.getY(i), flatPoints.getZ(i));
+  return new THREE.Vector3(0, 0, 1).applyQuaternion(facing);
+}
+
+// An arm or leg to the wall across a corner (Amy): bending its flat line
+// would draw it along the walls, round the fold. So its elbow or knee is
+// moved to where it belongs on a straight line across. The line's three
+// points are the shoulder or hip (0), the elbow or knee (1), and the cube (2).
+const fullyAcross = 0.6; // this much shorter than round the fold = drawn all the way across
+
+function drawLimbAcross(flatLine, shownLine) {
+  const flatPoints = flatLine.geometry.attributes.position;
+  const points = shownLine.geometry.attributes.position;
+  if (flatPoints === undefined || flatPoints.count !== 3) {
+    return;
+  }
+  // How much shorter is it straight across than along the walls?
+  const flatGap = flatPoints.getX(2) - flatPoints.getX(0);
+  const straightGap = sideGap(flatPoints.getX(2), flatPoints.getX(0), flatPoints.getY(2));
+  const shorter = Math.abs(flatGap) - Math.abs(straightGap);
+  if (shorter < 0.001) {
+    return; // not across a corner: it's drawn right already
+  }
+
+  const start = new THREE.Vector3().fromBufferAttribute(points, 0);
+  const joint = new THREE.Vector3().fromBufferAttribute(points, 1);
+  const end = new THREE.Vector3().fromBufferAttribute(points, 2);
+  const across = start.clone().lerp(end, 0.5); // halfway along the straight line
+
+  // Not fully stretched? Then it bends (the same Pythagoras as redrawLine),
+  // at a right angle to the limb. The elbow or knee goes out of the corner,
+  // halfway between "out" from the two walls, so it never goes into a wall.
+  const { partLength, shownJoint } = flatLine.userData;
+  const half = start.distanceTo(end) / 2;
+  if (half < partLength) {
+    const along = end.clone().sub(start).normalize();
+    const side = wallOutAt(flatPoints, 0).add(wallOutAt(flatPoints, 2));
+    side.addScaledVector(along, -side.dot(along)).normalize();
+    across.addScaledVector(side, Math.sqrt(partLength * partLength - half * half));
+  }
+
+  // Near the fold, go over to this a bit at a time, so the joint never jumps.
+  joint.lerp(across, Math.min(1, shorter / fullyAcross));
+  shownJoint.position.copy(joint);
+  shownLine.geometry.setFromPoints([start, joint, end]);
+  shownLine.geometry.computeBoundingSphere();
 }
 
 // Step 44 (Amy): where a roof sticks out above a straight panel, the body

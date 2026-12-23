@@ -293,6 +293,24 @@ function wallTurnAt(spot) {
   return Math.atan2(-out.x, out.z);
 }
 
+// How far apart two spots are sideways, straight across (Amy). On the flat
+// map, two spots on facing walls of a corner look far apart, because x goes
+// all the way round the fold. But an arm or a leg goes straight across. So at
+// a corner this measures between the real 3D spots, both at height y (where
+// the cubes are, a little out from the wall). It's never more than the flat
+// distance, and without corners it's exactly the flat distance.
+// Like xA - xB, it's below 0 if xA is left of xB.
+const cubeDepth = 0.35;
+function sideGap(xA, xB, y) {
+  const flatGap = xA - xB;
+  const isPlain = cornersAt(y).length === 0 && twistPart(panelAt(y), y) === null;
+  if (isPlain) {
+    return flatGap;
+  }
+  const straight = wallPoint(xA, y, cubeDepth).distanceTo(wallPoint(xB, y, cubeDepth));
+  return Math.sign(flatGap) * Math.min(Math.abs(flatGap), straight);
+}
+
 // Which panel is this flat height on? Below the floor counts as the first
 // panel, and above the top counts as the last one.
 // (panelList is optional: leave it out to use your own lane's panels.)
@@ -818,4 +836,4 @@ function addSign(lane) {
   panelMeshes.push(sign);
 }
 
-export { buildWall, wallPoint, tiltAt, flatSpotFromRay, lanes, laneHalfWidth, lightUpLane, panels, panelDirections, sheetAmounts, wallFacing, cornersAt, cornerWallLength, cornerAngleBetween };
+export { buildWall, wallPoint, tiltAt, flatSpotFromRay, lanes, laneHalfWidth, lightUpLane, panels, panelDirections, sheetAmounts, wallFacing, cornersAt, cornerWallLength, cornerAngleBetween, sideGap };
