@@ -9,7 +9,7 @@ import { gameArea, scene, camera, renderer } from "./scene.js";
 // Load the shared values (game.route) and the list of every route (state.js).
 import { game, allRoutes } from "./state.js";
 // Load the holds: building them, finding one by id, and their extra costs (holds.js).
-import { buildHolds, findHold, holdExtraCost, wallSpotFor } from "./holds.js";
+import { buildHolds, findHold, holdExtraCost, wallSpotFor, goodSizeOf, sizeRestBonus } from "./holds.js";
 import { buildWall, wallPoint, flatSpotFromRay, tiltAt, lanes, lightUpLane, panels } from "./wall.js";
 import { addBentCopy, bendEverything } from "./bend.js";
 import { setUpMaker } from "./maker.js";
@@ -890,7 +890,8 @@ function whyFeetTooHigh(limbHolds) {
   for (const foot of [limbHolds.leftFoot, limbHolds.rightFoot]) {
     const footHold = findHold(foot);
     const onHandHold = foot === limbHolds.leftHand || foot === limbHolds.rightHand;
-    if (onHandHold) {
+    // A rail (step 48) is wide enough to share at any lean.
+    if (onHandHold && footHold.type !== "rail") {
       if (leanDegrees > matchLeanLimit) {
         return "Your body is leaning too much to put a foot on a hand's hold.";
       }
@@ -1549,8 +1550,10 @@ const restButton = document.getElementById("rest-button");
 // (A hand on a volume isn't in this list: it counts as a hand in the air.)
 // Step 45 (Amy): edge is better than the planned numbers in every way; side
 // pull is good for a hand but the worst for a foot; foot chip is feet only.
-const handRestScore = { jug: 6, pocket: 2, sloper: 0, crimp: 0, pinch: -1, undercling: 0, edge: 3, sidepull: 2 };
-const footRestScore = { jug: 2, pocket: 0, sloper: 2, crimp: 0, pinch: -1, undercling: 1, volume: 3, wall: 0, edge: 2, sidepull: -1, footchip: 0 };
+const handRestScore = { jug: 6, pocket: 2, sloper: 0, crimp: 0, pinch: -1, undercling: 0, edge: 3, sidepull: 2,
+  gaston: 1, rail: 4, horn: 3 }; // step 48
+const footRestScore = { jug: 2, pocket: 0, sloper: 2, crimp: 0, pinch: -1, undercling: 1, volume: 3, wall: 0, edge: 2, sidepull: -1, footchip: 0,
+  gaston: -1, rail: 2, horn: 1 }; // step 48
 // (A foot on the bare wall is a smear: 0 for the hold. A hand on the bare wall
 // counts as a hand in the air, like a hand on a volume.)
 
@@ -1625,8 +1628,8 @@ function restScore(limbHolds, liftedLimbs = []) {
   }
 
   for (const hand of hands) {
-    if (hand.type === "sidepull" && sidePullLeanFor(hand, bodySpot) === 0) {
-      // On the wrong side of a side pull (Amy): hard to hold.
+    if ((hand.type === "sidepull" || hand.type === "gaston") && sidePullLeanFor(hand, bodySpot) === 0) {
+      // On the wrong side of a side pull or gaston (Amy): hard to hold.
       score = score + sidePullWrongSideScore;
     } else if (hand.type === "undercling") {
       // Underclings are the opposite: good low, worse high, bad way over your head.
@@ -1641,7 +1644,7 @@ function restScore(limbHolds, liftedLimbs = []) {
     } else if (hand.y < bodySpot.y) {
       score = score + handBelowMiddleScore;
     } else {
-      score = score + handRestScore[hand.type];
+      score = score + handRestScore[hand.type] + sizeRestBonus(hand); // size: Amy
     }
   }
 
@@ -1660,7 +1663,7 @@ function restScore(limbHolds, liftedLimbs = []) {
     }
 
     // The foot's hold.
-    score = score + footRestScore[foot.type];
+    score = score + footRestScore[foot.type] + sizeRestBonus(foot); // size: Amy
 
     // Laybacks (step 47): a foot on the side pull's side of the body
     // pushes back against the pull, which helps.
@@ -1996,13 +1999,15 @@ const jumpCatchGraceTime = 1000;  // ms after the first catch with no position c
 // pocket 0.8, crimp 0.8, pinch 0.5, undercling 0.8).
 // Amy: a hand can't hold a volume in a jump, so it always slips (1).
 const handSlipChance = { jug: 0.1, sloper: 0.6, pocket: 0.75, crimp: 0.75, pinch: 0.45, undercling: 0.75, volume: 1,
-  edge: 0.4, sidepull: 0.5, footchip: 1 }; // step 45
+  edge: 0.4, sidepull: 0.5, footchip: 1, // step 45
+  gaston: 0.5, rail: 0.2, horn: 0.3 };    // step 48
 // The chance a FOOT slips off when it catches each kind of hold (Amy,
 // 2026-12-21): jug, sloper, volume and undercling 10%; crimp, pinch and
 // pocket 25% (both lowered by 5% from 15% and 30%). (A foot on the bare
 // wall is smearing: it never slips.)
 const footSlipChance = { jug: 0.1, sloper: 0.1, volume: 0.1, undercling: 0.1, pocket: 0.25, crimp: 0.25, pinch: 0.25, wall: 0,
-  edge: 0.1, sidepull: 0.3, footchip: 0.3 }; // step 45
+  edge: 0.1, sidepull: 0.3, footchip: 0.3, // step 45
+  gaston: 0.3, rail: 0.1, horn: 0.25 };    // step 48
 
 let isInJump = false;  // true from pressing Jump until all four limbs hold on again
 let isFlying = false;  // true until the first limb catches a hold
@@ -2234,9 +2239,11 @@ function catchHold() {
   // each type), and any grab has the bad-luck chance too.
   let slipText = "";
   const catchMove = { limb: limb, hold: hold };
-  if (isHand && Math.random() < handSlipChance[hold.type]) {
+  // Amy: a bigger hold slips less (a 2x hold half as often), a smaller one
+  // more (see goodSizeOf in holds.js).
+  if (isHand && Math.random() < handSlipChance[hold.type] / goodSizeOf(hold)) {
     slipText = "Your hand slipped off the " + hold.type;
-  } else if (isHand === false && Math.random() < footSlipChance[hold.type]) {
+  } else if (isHand === false && Math.random() < footSlipChance[hold.type] / goodSizeOf(hold)) {
     slipText = "Your foot slipped off the " + hold.type;
   } else if (limbSlippedByChance([catchMove]) !== null) {
     slipText = slipMessage(catchMove);

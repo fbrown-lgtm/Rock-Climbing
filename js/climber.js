@@ -539,8 +539,18 @@ function holdMoveFor(limb, hold, bodySpot) {
 // way to lean: -1 (left), 1 (right), or 0 (no side pull, or wrong side).
 const laybackLean = 0.15;
 
+// Gastons (step 48) are the other way round: you push the hold away from
+// you, so your body belongs on the SAME side its flat side faces, and the
+// body leans in toward the hold.
 function sidePullLeanFor(hold, bodySpot) {
   const awayX = hold.side === "left" ? 1 : -1; // the good side for the body
+  if (hold.type === "gaston") {
+    // The good side is the other one, and the lean points at the hold.
+    if ((bodySpot.x - hold.x) * awayX <= 0) {
+      return awayX;
+    }
+    return 0;
+  }
   if ((bodySpot.x - hold.x) * awayX >= 0) {
     return awayX;
   }
@@ -550,7 +560,7 @@ function sidePullLeanFor(hold, bodySpot) {
 function laybackDirection(limbHolds, bodySpot) {
   for (const hand of ["leftHand", "rightHand"]) {
     const hold = findHold(limbHolds[hand]);
-    if (hold.type === "sidepull") {
+    if (hold.type === "sidepull" || hold.type === "gaston") {
       const direction = sidePullLeanFor(hold, bodySpot);
       if (direction !== 0) {
         return direction;

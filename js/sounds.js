@@ -534,7 +534,10 @@ const holdTypeSounds = {
   volume: [110, 90, "triangle"],    // huge and deep
   edge: [600, 560, "triangle"],     // a solid flat "tok" (step 45)
   sidepull: [450, 650, "sawtooth"], // slides sideways
-  footchip: [1500, 1600, "sine"]    // a tiny "tink"
+  footchip: [1500, 1600, "sine"],   // a tiny "tink"
+  gaston: [650, 450, "sawtooth"],   // slides the other way (step 48)
+  rail: [350, 330, "triangle"],     // a long, solid "thunk"
+  horn: [900, 1200, "triangle"]     // a sharp little point
 };
 
 function playHoldType(type) {

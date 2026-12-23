@@ -270,17 +270,21 @@ draftList.addEventListener("change", function () {
   draftList.blur();
 });
 
-const holdTypes = ["jug", "crimp", "sloper", "pocket", "pinch", "undercling", "volume", "edge", "sidepull", "footchip"];
+const holdTypes = ["jug", "crimp", "sloper", "pocket", "pinch", "undercling", "volume", "edge", "sidepull", "footchip", "gaston", "rail", "horn"];
 // The words on the buttons (a type without one here shows its own name).
 const holdTypeLabels = { sidepull: "side pull", footchip: "foot chip" };
 // Step 45 (Amy): new holds are turned this many degrees (only the look changes).
 const rotationBox = document.getElementById("maker-rotation");
+// Amy: new holds are this many times bigger (0.5 to 5).
+const scaleBox = document.getElementById("maker-scale");
+const minScale = 0.5;
+const maxScale = 5;
 // Step 47: which way new side pulls face (their flat side).
 const sideButton = document.getElementById("maker-side");
 let chosenSide = "right";
 sideButton.addEventListener("click", function () {
   chosenSide = chosenSide === "right" ? "left" : "right";
-  sideButton.textContent = "Side pulls face: " + chosenSide;
+  sideButton.textContent = "Side pulls and gastons face: " + chosenSide;
   sideButton.blur(); // give the keyboard back to the fly keys
 });
 const minRotation = -20;
@@ -426,7 +430,12 @@ function placeHoldAt(x, y) {
   if (rotation !== 0) {
     hold.rotation = rotation; // only saved when the hold is turned
   }
-  if (chosenType === "sidepull") {
+  const scale = Math.max(minScale, Math.min(maxScale, Number(scaleBox.value) || 1));
+  scaleBox.value = scale; // show the number that was really used
+  if (scale !== 1) {
+    hold.scale = scale; // only saved when the hold isn't normal size
+  }
+  if (chosenType === "sidepull" || chosenType === "gaston") {
     hold.side = chosenSide;
   }
   makerRoute.holds.push(hold);
@@ -988,7 +997,7 @@ function finishedRoute() {
     newIds[hold.id] = "h" + (index + 1);
   });
   const holds = sorted.map(function (hold) {
-    return { id: newIds[hold.id], kind: hold.kind, type: hold.type, x: hold.x, y: hold.y, rotation: hold.rotation, side: hold.side };
+    return { id: newIds[hold.id], kind: hold.kind, type: hold.type, x: hold.x, y: hold.y, rotation: hold.rotation, side: hold.side, scale: hold.scale };
   });
   const starts = makerRoute.startPositions;
   return {

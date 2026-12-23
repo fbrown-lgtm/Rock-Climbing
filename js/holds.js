@@ -30,7 +30,7 @@ function halfCircleShape(size, turn) {
 }
 
 // Make the 3D shape for one type of hold. "size" is about how big it is.
-// (side is only for side pulls: which way the flat side faces, step 47.)
+// (side is only for side pulls and gastons: which way the flat side faces.)
 function makeHoldShape(type, size, side) {
   if (type === "jug") {
     // A bowl: the bottom half of a ball, open at the top so you can grab into it.
@@ -67,6 +67,25 @@ function makeHoldShape(type, size, side) {
       return halfCircleShape(size, -Math.PI / 2);
     }
     return halfCircleShape(size, Math.PI / 2);
+  } else if (type === "gaston") {
+    // Step 48: like a side pull, but taller and thinner, and you push it
+    // away from you. Its flat side faces the way the hold says (right
+    // unless side: "left"), and your body goes on that same side.
+    const turn = side === "left" ? -Math.PI / 2 : Math.PI / 2;
+    const gastonShape = halfCircleShape(size, turn);
+    gastonShape.scale(0.7, 1.5, 1);
+    return gastonShape;
+  } else if (type === "rail") {
+    // Step 48: a long, thin bar lying sideways, wide enough for two hands.
+    return new THREE.BoxGeometry(size * 3.5, size * 0.5, size * 0.8);
+  } else if (type === "horn") {
+    // Step 48: a spike pointing out from the wall, so you can grab it from
+    // any side. rotateX turns the cone's point to face out from the wall,
+    // tipped a little upward (0.5 less than a quarter turn) so it looks
+    // like a horn from the front too.
+    const hornShape = new THREE.ConeGeometry(size * 0.7, size * 2, 12);
+    hornShape.rotateX(Math.PI / 2 - 0.5);
+    return hornShape;
   } else if (type === "footchip") {
     // Step 45: a tiny bump, only big enough for a toe.
     return new THREE.SphereGeometry(size * 0.5, 10, 6);
@@ -145,6 +164,8 @@ function addHoldMesh(hold, routeColor, shiftX, panelList, isYours) {
   if (hold.rotation) {
     holdMesh.rotation.z = hold.rotation * Math.PI / 180;
   }
+  // Amy: a hold can be scaled (hold.scale, like 2 = twice as big).
+  holdMesh.scale.setScalar(hold.scale || 1);
   if (isYours) {
     holdMesh.userData.holdId = hold.id; // remember which hold this ball is
   }
@@ -160,6 +181,52 @@ function wallSpotFor(x, y) {
   return findHold("wall " + x.toFixed(2) + " " + y.toFixed(2));
 }
 
+// Scaled holds (Amy): the hold grows around its middle, but you still grab
+// the part you'd really use. For most holds that's the top, so on a big
+// sloper your hand goes up to its top. This is how far the top is above
+// the middle, in hold sizes. Holds not listed are grabbed on a line through
+// the middle, which doesn't move when they grow: a jug's lip and an edge's
+// flat top are there, an undercling's open bottom, a side pull's or
+// gaston's flat side, and you grab a pocket's hole or squeeze a pinch.
+// The hold as the rules see it: a scaled hold gets a copy with y moved up
+// to the part you grab. (The real hold is never changed.)
+function grabSpotOf(hold) {
+  // (These numbers are inside the function because other files can ask for
+  // a hold before this file has finished loading.)
+  const grabTopHeight = { crimp: 0.2, sloper: 1.2, rail: 0.25, horn: 0.6, footchip: 0.5, volume: 3 };
+  const scale = hold.scale || 1;
+  const top = grabTopHeight[hold.type] || 0;
+  if (scale === 1 || top === 0) {
+    return hold;
+  }
+  const size = hold.kind === "finish" ? 0.22 : 0.15; // the same sizes as addHoldMesh
+  const copy = Object.assign({}, hold); // a copy, so the real hold keeps its middle
+  copy.y = hold.y + (scale - 1) * top * size;
+  return copy;
+}
+
+// How good a hold's size is (Amy). Up to 3x, it's just the scale. Past 3x
+// a hold gets worse again, like a giant jug with no lip: 4x is as good as
+// 2x, and 5x is only as good as 1x.
+function goodSizeOf(hold) {
+  const bestScale = 3;
+  const scale = hold.scale || 1;
+  if (scale <= bestScale) {
+    return scale;
+  }
+  return bestScale * 2 - scale;
+}
+
+// The extra rest score a hold's size gives: +1 for each 1x of good size,
+// up to +2, and -2 for any hold smaller than 1x.
+function sizeRestBonus(hold) {
+  const goodSize = goodSizeOf(hold);
+  if (goodSize < 1) {
+    return -2;
+  }
+  return Math.min(goodSize - 1, 2);
+}
+
 // Give this function a hold id (like "h3") and it gives back that hold.
 function findHold(id) {
   if (id.startsWith("wall ")) {
@@ -169,11 +236,12 @@ function findHold(id) {
   }
   for (const hold of game.route.holds) {
     if (hold.id === id) {
-      return hold;
+      return grabSpotOf(hold);
     }
   }
   return null; // no hold has that id
 }
+
 
 // Harder holds cost extra stamina to move onto (step 20).
 const holdExtraCost = {
@@ -189,8 +257,12 @@ const holdExtraCost = {
   edge: 0,
   sidepull: 2,
   footchip: 0,
+  // New holds (step 48)
+  gaston: 2,
+  rail: 0,
+  horn: 1,
   wall: 0 // bare wall: just the normal move cost
 };
 
 // Share these with the other files.
-export { buildHolds, findHold, holdExtraCost, wallSpotFor };
+export { buildHolds, findHold, holdExtraCost, wallSpotFor, goodSizeOf, sizeRestBonus };
