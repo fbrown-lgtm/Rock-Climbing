@@ -3,7 +3,7 @@
 // and fills in the Account screen.
 
 import { game, allRoutes } from "./state.js";
-import { findHold } from "./holds.js";
+import { findHold, isFree } from "./holds.js";
 import { climber } from "./climber.js";
 import { wallPoint } from "./wall.js";
 
@@ -112,9 +112,14 @@ function recordHighPoint() {
   }
   // The real height of the higher hand. On an angled wall (step 34) a hold's
   // y is how far up the wall's surface it is, so wallPoint gives its height.
-  const leftHold = findHold(climber.leftHand);
-  const rightHold = findHold(climber.rightHand);
-  const height = Math.max(wallPoint(leftHold.x, leftHold.y, 0.15).y, wallPoint(rightHold.x, rightHold.y, 0.15).y);
+  // A hand that let go (standing on a slab) doesn't count.
+  let height = 0;
+  for (const hand of [climber.leftHand, climber.rightHand]) {
+    if (isFree(hand) === false) {
+      const hold = findHold(hand);
+      height = Math.max(height, wallPoint(hold.x, hold.y, 0.15).y);
+    }
+  }
   const oldBest = account.highPoints[game.route.id];
   if (oldBest === undefined || height > oldBest) {
     account.highPoints[game.route.id] = height;

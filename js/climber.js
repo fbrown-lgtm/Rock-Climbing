@@ -7,9 +7,9 @@
 import * as THREE from "three";
 import { scene } from "./scene.js";
 import { game } from "./state.js";
-import { findHold } from "./holds.js";
-import { addBentCopy } from "./bend.js";
-import { laneHalfWidth, sideGap } from "./wall.js";
+import { findHold, freeSpotId, isFree } from "./holds.js";
+import { addBentCopy, standing } from "./bend.js";
+import { laneHalfWidth, sideGap, wallPoint } from "./wall.js";
 
 // 8. The climber's data: which hold each limb is on, by hold id.
 //    It starts as a copy of the route's start positions.
@@ -54,6 +54,7 @@ body.add(head);
 
 // Step 34: every part below is moved on the FLAT wall and never shown.
 // What you see is its "shown" copy on the bent wall (see bend.js).
+body.userData.isClimberBody = true; // so bend.js can stand it up on a slab
 const shownBody = addBentCopy(body, true); // true: keep it out of the wall (step 44)
 
 // We save each cube and line by limb name, so other code can find them later.
@@ -134,6 +135,7 @@ for (const limb of limbNames) {
   limbJoints[limb] = joint;
   // For drawing the limb straight across a corner (see drawLimbAcross in bend.js).
   line.userData.shownJoint = addBentCopy(joint);
+  line.userData.lineLimb = limb; // which limb this line draws
   line.userData.partLength = maxLimbStretch[limb] / 2;
 }
 
@@ -218,6 +220,12 @@ function limbStretchAt(bodyMesh, bodyY, spots, limb) {
 // Move a body (or the ghost's body) down if it leans too far.
 // "spots" has the four limb spots: { leftHand: {x, y}, rightHand: ... }
 function sagBody(bodyMesh, spots) {
+  if (spots.leftHand.kind === "free" || spots.rightHand.kind === "free") {
+    return; // standing on the feet (Amy), not hanging from the arms
+  }
+  if (spots.leftFoot.kind === "free" && spots.rightFoot.kind === "free") {
+    return; // campusing (Amy): already hanging as low as it goes
+  }
   const leanDegrees = Math.abs(bodyLeanFor(spots)) * 180 / Math.PI;
   const amount = sagAmountFor(leanDegrees);
   if (amount === 0) {
@@ -412,10 +420,105 @@ function fitBodyInReach(bodySpot, limbSpots) {
   return true;
 }
 
+// Standing up on a slab (Amy): with a hand off the wall, the body doesn't
+// crouch in the middle of the four limbs. It stands over the feet.
+function isStanding(limbHolds) {
+  return isFree(limbHolds.leftHand) || isFree(limbHolds.rightHand);
+}
+
+// Where the body's middle is when it stands: over the middle of the feet, as
+// high as almost straight legs hold it. (limbSpots is a list, like in
+// fitBodyInReach. Only its feet are used.)
+const standingLegStraightness = 0.95;
+function standingSpot(limbSpots) {
+  const feet = limbSpots.filter(function (spot) {
+    return spot.limb === "leftFoot" || spot.limb === "rightFoot";
+  });
+  const spot = { x: 0, y: 0 };
+  for (const foot of feet) {
+    const legLength = standingLegStraightness * maxLimbStretch[foot.limb];
+    spot.x = spot.x + foot.x / feet.length;
+    spot.y = spot.y + (foot.y - limbJoinHeight[foot.limb] + legLength) / feet.length;
+  }
+  return spot;
+}
+
+// With no hand holding on, the body has to stay over its feet, or it would
+// tip over. So it can only lean this far past them, and it can crouch, but not
+// sink down to its feet. (limbSpots are the limbs that are holding on.)
+const balanceRoom = 0.2;
+const lowestCrouch = 0.6; // the body's middle stays at least this far above the feet
+function keepBalanced(bodySpot, limbSpots) {
+  const holdsWithAHand = limbSpots.some(function (spot) {
+    return spot.limb === "leftHand" || spot.limb === "rightHand";
+  });
+  if (holdsWithAHand || limbSpots.length === 0) {
+    return;
+  }
+  const feetX = limbSpots.map(function (spot) {
+    return spot.x;
+  });
+  const mostLeft = Math.min(...feetX) - balanceRoom;
+  const mostRight = Math.max(...feetX) + balanceRoom;
+  bodySpot.x = Math.max(mostLeft, Math.min(mostRight, bodySpot.x));
+  const feetY = limbSpots.map(function (spot) {
+    return spot.y;
+  });
+  bodySpot.y = Math.max(bodySpot.y, Math.max(...feetY) + lowestCrouch);
+}
+
+// Campusing on an overhang (Amy): both feet are off the wall, so the body
+// hangs from the hands.
+function isCampusing(limbHolds) {
+  return isFree(limbHolds.leftFoot) && isFree(limbHolds.rightFoot);
+}
+
+// Where the body's middle is when it hangs: below the middle of the hands,
+// with almost straight arms. (limbSpots is a list, like in fitBodyInReach.
+// Only its hands are used.)
+const hangingArmStraightness = 0.95;
+function hangingSpot(limbSpots) {
+  const hands = limbSpots.filter(function (spot) {
+    return spot.limb === "leftHand" || spot.limb === "rightHand";
+  });
+  const spot = { x: 0, y: 0 };
+  for (const hand of hands) {
+    const armLength = hangingArmStraightness * maxLimbStretch[hand.limb];
+    spot.x = spot.x + hand.x / hands.length;
+    spot.y = spot.y + (hand.y - limbJoinHeight[hand.limb] - armLength) / hands.length;
+  }
+  return spot;
+}
+
+// Campusing, you can only pull yourself up until your shoulders are as high
+// as the hand that's holding on. (limbSpots are the limbs that are holding on.)
+function keepShouldersLow(bodySpot, limbSpots) {
+  const handsY = limbSpots.map(function (spot) {
+    return spot.y;
+  });
+  const highestShoulders = Math.max(...handsY);
+  bodySpot.y = Math.min(bodySpot.y, highestShoulders - limbJoinHeight.leftHand);
+}
+
+// The middle point (the average) of these limb spots.
+function middleOf(limbSpots) {
+  let totalX = 0;
+  let totalY = 0;
+  for (const spot of limbSpots) {
+    totalX = totalX + spot.x;
+    totalY = totalY + spot.y;
+  }
+  return { x: totalX / limbSpots.length, y: totalY / limbSpots.length };
+}
+
 // Turn a set of limb holds (like climber) into a list of limb spots.
+// A limb that let go isn't on the wall, so it's left out.
 function limbSpotsFor(limbHolds) {
   const limbSpots = [];
   for (const limb of limbNames) {
+    if (isFree(limbHolds[limb])) {
+      continue;
+    }
     const hold = findHold(limbHolds[limb]);
     limbSpots.push({ limb: limb, x: hold.x, y: hold.y });
   }
@@ -424,19 +527,21 @@ function limbSpotsFor(limbHolds) {
 
 // Give this function a set of limb holds (like climber), and it gives back
 // where the body would be. It starts at the middle point (the average) of the
-// four limbs. If a limb can't reach from there, the body pushes off toward it
+// limbs that are on the wall. If a limb can't reach from there, the body pushes off toward it
 // (fitBodyInReach) until it can, or until another limb runs out of length.
 function findBodySpot(limbHolds) {
   const limbSpots = limbSpotsFor(limbHolds);
-  let totalX = 0;
-  let totalY = 0;
-  for (const spot of limbSpots) {
-    totalX = totalX + spot.x;
-    totalY = totalY + spot.y;
+  let bodySpot = middleOf(limbSpots);
+  if (isStanding(limbHolds)) {
+    bodySpot = standingSpot(limbSpots); // standing on the feet (Amy)
+  } else if (isCampusing(limbHolds)) {
+    bodySpot = hangingSpot(limbSpots); // hanging from the hands (Amy)
   }
-  const bodySpot = { x: totalX / 4, y: totalY / 4 };
 
   fitBodyInReach(bodySpot, limbSpots);
+  if (isCampusing(limbHolds)) {
+    return bodySpot; // the moves below all push with the feet
+  }
 
   // Step 46 (Amy): stand up into underclings. With a hand on an undercling,
   // the body's middle rises toward underclingRise above it (the hold ends up
@@ -608,9 +713,90 @@ function underclingStandUpY(limbHolds) {
 // body. main.js uses it for the position value while limbs are lifted.
 const liveBodySpot = { x: 0, y: 0 };
 
+// Where a limb that let go is, compared to the body's middle: hands out to the
+// side, like balancing, and feet hanging straight down.
+const freeLimbOffset = {
+  leftHand: { x: -0.9, y: 0.1 },
+  rightHand: { x: 0.9, y: 0.1 },
+  leftFoot: { x: -0.12, y: -1.35 },
+  rightFoot: { x: 0.12, y: -1.35 }
+};
+
+// How high above the floor is this flat spot, if it hangs straight down from
+// the hands? (On an overhang that's lower than the same spot on the wall.)
+function hangingHeight(limbHolds, spot) {
+  const left = findHold(limbHolds.leftHand);
+  const right = findHold(limbHolds.rightHand);
+  const handsX = (left.x + right.x) / 2;
+  const handsY = (left.y + right.y) / 2;
+  return wallPoint(handsX, handsY, 0.35).y - (handsY - spot.y);
+}
+
+// The spot of a limb that let go, next to a body at bodySpot. Hanging feet
+// bend their knees instead of going into the floor.
+const lowestHangingFoot = 0.1;
+function freeLimbSpot(limb, bodySpot) {
+  const offset = freeLimbOffset[limb];
+  const spot = { x: bodySpot.x + offset.x, y: bodySpot.y + offset.y };
+  if (limb === "leftFoot" || limb === "rightFoot") {
+    const tooLow = lowestHangingFoot - hangingHeight(climber, spot);
+    spot.y = spot.y + Math.max(0, tooLow);
+  }
+  return spot;
+}
+
+// Called every frame. Limbs that let go move along with the body, and the
+// climber you see stands (or hangs) straight up and down (bend.js draws it,
+// using "standing").
+// liftedLimbs are the limbs being dragged: those follow the mouse instead.
+const standUpSpeed = 5;       // bigger = stands up faster
+const oneHandOnStanding = 0.4; // with a hand on the wall, only part of the way up
+function updateStanding(seconds, liftedLimbs) {
+  standing.freeLimbs = limbNames.filter(function (limb) {
+    return isFree(climber[limb]) && liftedLimbs.includes(limb) === false;
+  });
+  for (const limb of standing.freeLimbs) {
+    const spot = freeLimbSpot(limb, body.position);
+    limbMarkers[limb].position.set(spot.x, spot.y, 0.35);
+  }
+  let wanted = 0;
+  if (isStanding(climber)) {
+    wanted = standing.freeLimbs.length === 2 ? 1 : oneHandOnStanding;
+    standing.hangsFrom = null; // standing: it turns around the feet
+  } else if (isCampusing(climber)) {
+    wanted = 1;
+  }
+  // Go a part of the way there each frame, so it's smooth.
+  const part = 1 - Math.exp(-standUpSpeed * seconds);
+  if (isCampusing(climber)) {
+    // Hanging: it turns around the middle of the hands that hold on.
+    const hands = limbSpotsFor(climber).filter(function (spot) {
+      return liftedLimbs.includes(spot.limb) === false;
+    });
+    const middle = middleOf(hands);
+    if (standing.amount === 0 || standing.hangsFrom === null) {
+      standing.hangsFrom = middle;
+    } else {
+      standing.hangsFrom.x = standing.hangsFrom.x + (middle.x - standing.hangsFrom.x) * part;
+      standing.hangsFrom.y = standing.hangsFrom.y + (middle.y - standing.hangsFrom.y) * part;
+    }
+  }
+  standing.amount = standing.amount + (wanted - standing.amount) * part;
+  if (Math.abs(wanted - standing.amount) < 0.001) {
+    standing.amount = wanted;
+  }
+}
+
 // Move the body, cubes, and lines so they match the climber's data.
 function updateClimber() {
   const bodySpot = findBodySpot(climber);
+  // Limbs that let go stay with the body, wherever it is now.
+  for (const limb of limbNames) {
+    if (isFree(climber[limb])) {
+      const spot = freeLimbSpot(limb, bodySpot);
+      climber[limb] = freeSpotId(spot.x, spot.y);
+    }
+  }
   liveBodySpot.x = bodySpot.x;
   liveBodySpot.y = bodySpot.y;
   body.position.set(bodySpot.x, bodySpot.y, bodyDepthFor(aLimbIsInBody(climber)));
@@ -637,6 +823,9 @@ function updateClimber() {
 function limbsNotOverstretched(limbHolds) {
   const bodySpot = findBodySpot(limbHolds);
   for (const limb of limbNames) {
+    if (isFree(limbHolds[limb])) {
+      continue; // not on the wall
+    }
     const hold = findHold(limbHolds[limb]);
     const dx = sideGap(hold.x, bodySpot.x, hold.y);
     const dy = hold.y - (bodySpot.y + limbJoinHeight[limb]); // from the shoulder or hip
@@ -684,6 +873,9 @@ function crossLimit(limb, heightGap) {
 // Only x (sideways) changes, so the cube can still move up and down.
 // Gives back true if the cube had to be moved back, false if not.
 function keepFromCrossing(limb, spot) {
+  if (isFree(climber[crossPartner[limb]])) {
+    return false; // its partner isn't on the wall, so there's nothing to cross
+  }
   const partnerHold = findHold(climber[crossPartner[limb]]);
   const limit = crossLimit(limb, spot.y - partnerHold.y);
   if (limb === "leftHand" || limb === "leftFoot") {
@@ -842,7 +1034,7 @@ function stretchToward(limb, spot) {
   // The other three limbs, on their holds.
   const otherSpots = [];
   for (const name of limbNames) {
-    if (name !== limb) {
+    if (name !== limb && isFree(climber[name]) === false) {
       const hold = findHold(climber[name]);
       otherSpots.push({ limb: name, x: hold.x, y: hold.y });
     }
@@ -852,11 +1044,22 @@ function stretchToward(limb, spot) {
   // Start the body at the average of all four, then push it toward
   // the cube while keeping the other three in reach. The other three come
   // last in the list, so they always win: the body never leaves them.
-  const bodySpot = {
-    x: (otherSpots[0].x + otherSpots[1].x + otherSpots[2].x + spot.x) / 4,
-    y: (otherSpots[0].y + otherSpots[1].y + otherSpots[2].y + spot.y) / 4
-  };
+  // (Standing on a slab, it starts over the feet instead, and campusing, it
+  // starts hanging below the hands that hold on.)
+  let bodySpot;
+  if (isStanding(climber)) {
+    bodySpot = standingSpot([cubeSpot].concat(otherSpots));
+  } else if (isCampusing(climber)) {
+    bodySpot = hangingSpot(otherSpots);
+  } else {
+    bodySpot = middleOf(otherSpots.concat([cubeSpot]));
+  }
   fitBodyInReach(bodySpot, [cubeSpot].concat(otherSpots));
+  if (isCampusing(climber)) {
+    keepShouldersLow(bodySpot, otherSpots); // arms can only pull you up so far
+  } else {
+    keepBalanced(bodySpot, otherSpots); // no hand on? Don't tip over
+  }
   // If the cube is really far, that can't fit everything. One more fit with
   // just the other three makes sure the body still reaches all of them.
   fitBodyInReach(bodySpot, otherSpots);
@@ -902,7 +1105,7 @@ function stretchPairToward(limbA, spotA, limbB, spotB) {
   // The other two limbs, on their holds.
   const otherSpots = [];
   for (const name of limbNames) {
-    if (name !== limbA && name !== limbB) {
+    if (name !== limbA && name !== limbB && isFree(climber[name]) === false) {
       const hold = findHold(climber[name]);
       otherSpots.push({ limb: name, x: hold.x, y: hold.y });
     }
@@ -914,11 +1117,20 @@ function stretchPairToward(limbA, spotA, limbB, spotB) {
 
   // Find the body spot, like stretchToward does: start at the average,
   // push toward the cubes, and the other two limbs always win.
-  const bodySpot = {
-    x: (otherSpots[0].x + otherSpots[1].x + spotA.x + spotB.x) / 4,
-    y: (otherSpots[0].y + otherSpots[1].y + spotA.y + spotB.y) / 4
-  };
+  // (Standing on a slab, it starts over the feet instead, and campusing, it
+  // starts hanging below the hands that hold on.)
+  let bodySpot;
+  if (isStanding(climber)) {
+    bodySpot = standingSpot(cubeSpots.concat(otherSpots));
+  } else if (isCampusing(climber)) {
+    bodySpot = hangingSpot(otherSpots);
+  } else {
+    bodySpot = middleOf(otherSpots.concat(cubeSpots));
+  }
   fitBodyInReach(bodySpot, cubeSpots.concat(otherSpots));
+  if (isCampusing(climber)) {
+    keepShouldersLow(bodySpot, otherSpots); // arms can only pull you up so far
+  }
   fitBodyInReach(bodySpot, otherSpots);
 
   for (const cube of cubeSpots) {
@@ -993,6 +1205,10 @@ export {
   redrawLine,
   findBodySpot,
   updateClimber,
+  updateStanding,
+  isStanding,
+  isCampusing,
+  hangingHeight,
   limbsNotOverstretched,
   cubeNotCrossedTooFar,
   aLimbIsInBody,

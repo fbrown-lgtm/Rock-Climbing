@@ -183,6 +183,17 @@ function wallSpotFor(x, y) {
   return findHold("wall " + x.toFixed(2) + " " + y.toFixed(2));
 }
 
+// Letting go (Amy): a limb that's off the wall is on a pretend hold too, with
+// an id like "free 0.25 1.80": where it is on the flat map, next to the body.
+// It isn't holding anything, so the rules skip it (see isFree).
+function freeSpotId(x, y) {
+  return "free " + x.toFixed(2) + " " + y.toFixed(2);
+}
+
+function isFree(id) {
+  return id.startsWith("free ");
+}
+
 // Scaled holds (Amy): the hold grows around its middle, but you still grab
 // the part you'd really use. For most holds that's the top, so on a big
 // sloper your hand goes up to its top. This is how far the top is above
@@ -267,10 +278,10 @@ function scaledHoldFrontAt(x, y) {
 }
 
 function findHold(id) {
-  if (id.startsWith("wall ")) {
-    // A bare wall spot: read its x and y back out of the id.
+  if (id.startsWith("wall ") || isFree(id)) {
+    // A bare wall spot (or a hand that let go): read its x and y back out of the id.
     const parts = id.split(" "); // ["wall", "0.25", "1.80"]
-    return { id: id, kind: "wall", type: "wall", x: parseFloat(parts[1]), y: parseFloat(parts[2]) };
+    return { id: id, kind: parts[0], type: parts[0], x: parseFloat(parts[1]), y: parseFloat(parts[2]) };
   }
   for (const hold of game.route.holds) {
     if (hold.id === id) {
@@ -303,4 +314,4 @@ const holdExtraCost = {
 };
 
 // Share these with the other files.
-export { buildHolds, findHold, holdExtraCost, wallSpotFor, goodSizeOf, sizeRestBonus, scaledHoldFrontAt };
+export { buildHolds, findHold, holdExtraCost, wallSpotFor, freeSpotId, isFree, goodSizeOf, sizeRestBonus, scaledHoldFrontAt };

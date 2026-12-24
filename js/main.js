@@ -9,7 +9,7 @@ import { gameArea, scene, camera, renderer } from "./scene.js";
 // Load the shared values (game.route) and the list of every route (state.js).
 import { game, allRoutes } from "./state.js";
 // Load the holds: building them, finding one by id, and their extra costs (holds.js).
-import { buildHolds, findHold, holdExtraCost, wallSpotFor, goodSizeOf, sizeRestBonus } from "./holds.js";
+import { buildHolds, findHold, holdExtraCost, wallSpotFor, freeSpotId, isFree, goodSizeOf, sizeRestBonus } from "./holds.js";
 import { buildWall, wallPoint, flatSpotFromRay, tiltAt, wallAngleAt, lanes, lightUpLane, panels, panelDirections, sheetAmounts, cornersAt, cornerWallLength, cornerAngleBetween, sideGap } from "./wall.js";
 import { addBentCopy, bendEverything } from "./bend.js";
 import { setUpMaker } from "./maker.js";
@@ -58,7 +58,11 @@ import {
   sidePullLeanFor,
   areCrossPartners,
   headTopHeight,
-  pullIntoReach
+  pullIntoReach,
+  updateStanding,
+  isStanding,
+  isCampusing,
+  hangingHeight
 } from "./climber.js";
 
 // The F key turns true fullscreen on or off (hides the browser's tabs too).
@@ -392,6 +396,7 @@ const leanForPlusTwo = 60;     // degrees
 
 // Gives back the extra drain and the reasons for it, like
 // { extra: 2, reasons: ["stretched", "leaning"] }.
+const campusDrain = 3;      // extra drain with both feet off the wall
 const leanedOutDrain = 0.5; // extra drain while the body leans out from the wall
 
 function positionDrain() {
@@ -410,6 +415,13 @@ function positionDrain() {
   const bodySpot = findBodySpot(climber);
   let stretchedLimbs = 0;
   for (const limb of limbNames) {
+    // Standing on a slab (Amy): a free hand isn't stretched, and straight legs
+    // are how you stand, so they don't make it harder.
+    // Campusing (Amy), a free foot isn't stretched either, and straight arms are
+    // how you hang (that already has its own drain, below).
+    if (isFree(climber[limb]) || isStanding(climber) && isHandLimb(limb) === false || isCampusing(climber)) {
+      continue;
+    }
     const hold = findHold(climber[limb]);
     const dx = sideGap(hold.x, bodySpot.x, hold.y);
     const dy = hold.y - (bodySpot.y + limbJoinHeight[limb]);
@@ -438,6 +450,12 @@ function positionDrain() {
   if (aLimbIsInBody(climber)) {
     extra = extra + leanedOutDrain;
     reasons.push("leaned out");
+  }
+
+  // Campusing (Amy): with both feet off, your arms do all the work.
+  if (isCampusing(climber)) {
+    extra = extra + campusDrain;
+    reasons.push("campusing");
   }
 
   return { extra: extra, reasons: reasons };
@@ -644,11 +662,16 @@ function moveCost(limb, hold) {
   if (isLongMove(limb, hold)) {
     cost = longMoveCost;
   }
-  if (hold.kind === "wall") {
-    return cost / 2; // moving onto the bare wall costs half (Amy): 2, or 3 for a long move
+  let campusExtra = 0;
+  if (isCampusing(climber) && isHandLimb(limb)) {
+    campusExtra = campusMoveCost; // pulling up with no feet (Amy)
   }
-  return cost + holdExtraCost[hold.type];
+  if (hold.kind === "wall") {
+    return cost / 2 + campusExtra; // moving onto the bare wall costs half (Amy): 2, or 3 for a long move
+  }
+  return cost + holdExtraCost[hold.type] + campusExtra;
 }
+const campusMoveCost = 2; // how much more a hand move costs with both feet off
 
 // 14. Dragging a limb: press on a limb's cube, move the mouse, and let go on a hold.
 //     A Raycaster shoots an invisible "laser" from the camera through the
@@ -710,6 +733,14 @@ function addSecondLimb(limb) {
   if (secondLimb !== null) {
     putSecondLimbBack();
   }
+  // Something has to keep holding on, if hands or feet let go already.
+  const stillHolding = limbNames.filter(function (name) {
+    return name !== limb && name !== draggingLimb && isFree(climber[name]) === false;
+  });
+  if (stillHolding.length === 0) {
+    statusText.textContent = "Nothing else would be holding on!";
+    return;
+  }
   secondLimb = limb;
   // Lock the gap between the two cubes, right where they are now. The second
   // cube stays this far from the first one while dragging, always.
@@ -718,7 +749,7 @@ function addSecondLimb(limb) {
   secondOffset.subVectors(limbMarkers[limb].position, limbMarkers[draggingLimb].position);
   limbMarkers[limb].scale.set(1.6, 1.6, 1.6); // bigger, so you can see both are picked
   statusText.textContent = "Holding " + limbLabels[draggingLimb] + " and " +
-                           limbLabels[limb].toLowerCase() + ". Click to let go.";
+                           limbLabels[limb].toLowerCase() + ". Click to drop.";
 }
 
 // Put the second limb's cube back on its hold.
@@ -941,6 +972,9 @@ function holdName(hold) {
 // A foot at exactly the same height as the higher hand is OK.
 // Are both feet low enough for these limb holds? Returns true or false.
 function feetAreLowEnough(limbHolds) {
+  if (isStanding(limbHolds)) {
+    return true; // a hand is off the wall: whyFeetTooHigh checks the feet instead
+  }
   const leftHandHold = findHold(limbHolds.leftHand);
   const rightHandHold = findHold(limbHolds.rightHand);
   const feet = [findHold(limbHolds.leftFoot), findHold(limbHolds.rightFoot)];
@@ -973,6 +1007,9 @@ function whyFeetTooHigh(limbHolds) {
   const leanDegrees = Math.abs(bodyLeanFor(holdSpotsFor(limbHolds))) * 180 / Math.PI;
 
   for (const foot of [limbHolds.leftFoot, limbHolds.rightFoot]) {
+    if (isFree(foot)) {
+      continue; // not on the wall
+    }
     const footHold = findHold(foot);
     const onHandHold = foot === limbHolds.leftHand || foot === limbHolds.rightHand;
     // A rail (step 48) is wide enough to share at any lean.
@@ -988,12 +1025,13 @@ function whyFeetTooHigh(limbHolds) {
 }
 
 // The height the feet are measured against (step 46): the lower hand, but
-// a hand on an undercling doesn't count, since you stand up into it. With no
+// a hand on an undercling doesn't count, since you stand up into it, and
+// neither does a hand that let go. With no
 // other hand, it's the hips.
 function lowerHandForFeet(hands, bodySpot) {
   let lowerHandY = null;
   for (const hand of hands) {
-    if (hand.type !== "undercling" && (lowerHandY === null || hand.y < lowerHandY)) {
+    if (hand.type !== "undercling" && hand.type !== "free" && (lowerHandY === null || hand.y < lowerHandY)) {
       lowerHandY = hand.y;
     }
   }
@@ -1007,11 +1045,16 @@ function lowerHandForFeet(hands, bodySpot) {
 // and the bottom of the body (half the torso below its middle) not in it.
 function whyUnderFloor(limbHolds) {
   for (const limb of limbNames) {
-    if (findHold(limbHolds[limb]).y < 0) {
+    if (isFree(limbHolds[limb]) === false && findHold(limbHolds[limb]).y < 0) {
       return "You can't put a hand or foot under the floor.";
     }
   }
-  if (findBodySpot(limbHolds).y - torsoHalfHeight < 0) {
+  const bodySpot = findBodySpot(limbHolds);
+  let bodyHeight = bodySpot.y;
+  if (isCampusing(limbHolds)) {
+    bodyHeight = hangingHeight(limbHolds, bodySpot); // it hangs straight down
+  }
+  if (bodyHeight - torsoHalfHeight < 0) {
     return "Your body would go into the floor.";
   }
   return "";
@@ -1022,6 +1065,9 @@ function whyUnderFloor(limbHolds) {
 const maxFeetApart = 1.8;
 
 function feetTooFarApart(limbHolds) {
+  if (isFree(limbHolds.leftFoot) || isFree(limbHolds.rightFoot)) {
+    return false; // a foot that let go just hangs
+  }
   const leftFootHold = findHold(limbHolds.leftFoot);
   const rightFootHold = findHold(limbHolds.rightFoot);
   return Math.abs(sideGap(leftFootHold.x, rightFootHold.x, leftFootHold.y)) > maxFeetApart;
@@ -1035,7 +1081,8 @@ function limbsOnRealHolds(limbHolds) {
   let count = 0;
   for (const limb of limbNames) {
     const isStemmingFoot = isStemming && isHandLimb(limb) === false;
-    if (findHold(limbHolds[limb]).kind !== "wall" || isStemmingFoot) {
+    const kind = findHold(limbHolds[limb]).kind;
+    if ((kind !== "wall" && kind !== "free") || isStemmingFoot) {
       count = count + 1;
     }
   }
@@ -1081,7 +1128,7 @@ function pickUpWithKey(limb) {
   cursorY = keepBetween((1 - spot.y) / 2 * box.height, 0, box.height);
   drawGameCursor();
 
-  statusText.textContent = "Holding " + limbLabels[limb] + ". Click to let go.";
+  statusText.textContent = "Holding " + limbLabels[limb] + ". Click to drop.";
 }
 
 // Mouse pressed: did it press on a limb's cube?
@@ -1376,6 +1423,9 @@ function movesForDrop() {
   for (const limb of limbs) {
     const marker = limbMarkers[limb];
     const hold = findSpotFor(limb, marker.position.x, marker.position.y);
+    if (isFree(climber[limb]) && hold.kind === "wall") {
+      continue; // a limb that let go, dropped where there's no hold: it stays off the wall
+    }
     if (hold.id !== climber[limb]) {
       moves.push({ limb: limb, hold: hold });
     }
@@ -1697,6 +1747,9 @@ const stemScores = [
 // How many points does each foot get for stemming? 0 means not stemming.
 // (This doesn't check if a foot is in the air: see feetAreStemming.)
 function stemFootScore(limbHolds, bodySpot) {
+  if (isFree(limbHolds.leftFoot) || isFree(limbHolds.rightFoot)) {
+    return 0; // a foot that let go can't push
+  }
   let left = findHold(limbHolds.leftFoot);
   let right = findHold(limbHolds.rightFoot);
   if (left.x > right.x) {
@@ -1759,6 +1812,12 @@ function restScore(limbHolds, liftedLimbs = []) {
   }
   if (inAir.includes("rightHand") === false && handCantHold(rightHandHold)) {
     inAir.push("rightHand");
+  }
+  // And a foot that let go (campusing).
+  for (const foot of ["leftFoot", "rightFoot"]) {
+    if (inAir.includes(foot) === false && isFree(limbHolds[foot])) {
+      inAir.push(foot);
+    }
   }
 
   let score = 0;
@@ -1850,7 +1909,11 @@ function restScore(limbHolds, liftedLimbs = []) {
   }
 
   // Limbs in the air make it harder to hang on (Amy's numbers).
-  score = score + liftedPenalty(inAir);
+  if (isCampusing(limbHolds) && inAir.length === 3) {
+    score = score + campusHandPenalty; // campusing, with one hand holding on
+  } else {
+    score = score + liftedPenalty(inAir);
+  }
 
   // The wall's angle where the body is: slabs help, overhangs hurt (step 35).
   score = score + wallBandAt(bodySpot).position;
@@ -1858,10 +1921,14 @@ function restScore(limbHolds, liftedLimbs = []) {
   return Math.min(score, maxRestScore);
 }
 
+// Campusing (Amy): moving a hand with no feet on is -5, not the -8 that
+// liftedPenalty has for three limbs in the air, or it would be too hard.
+const campusHandPenalty = -5;
+
 // Can a hand hold on to this? Not a volume, not a foot chip (step 45, it's
-// too small), and not the bare wall.
+// too small), not the bare wall, and not a hand that let go.
 function handCantHold(hold) {
-  return hold.type === "volume" || hold.type === "footchip" || hold.type === "wall";
+  return hold.type === "volume" || hold.type === "footchip" || hold.type === "wall" || hold.type === "free";
 }
 
 // The extra penalty for limbs in the air:
@@ -1891,7 +1958,10 @@ function liftedPenalty(liftedLimbs) {
 
 // A name for the current position, like "h5 h6 h3 h4", so we can count rests there.
 function positionName() {
-  return climber.leftHand + " " + climber.rightHand + " " + climber.leftFoot + " " + climber.rightFoot;
+  const names = [climber.leftHand, climber.rightHand, climber.leftFoot, climber.rightFoot].map(function (id) {
+    return isFree(id) ? "free" : id; // wherever a hand that let go is, it's the same position
+  });
+  return names.join(" ");
 }
 
 function rest() {
@@ -1973,7 +2043,7 @@ document.addEventListener("keydown", function (event) {
   }
   if (draggingLimb !== null) {
     // A limb in the air isn't holding on, so no resting yet.
-    statusText.textContent = "Let go of the limb first.";
+    statusText.textContent = "Put the limb down first.";
     return;
   }
   rest();
@@ -2198,12 +2268,155 @@ document.addEventListener("keydown", function (event) {
   startJump();
 });
 
+// Letting go (Amy): the L key lets go with the limb you picked up (or both).
+// With nothing picked up, it lets go with both feet or both hands by itself.
+// Hands: you stand on your feet, only on a slab of 45 degrees or more.
+// Feet: you campus (hang from your hands), only on an overhang of 15 or more.
+document.addEventListener("keydown", function (event) {
+  if (pressedKeyIs(event, "letGo") === false) {
+    return;
+  }
+  if (gameKeysAreOff()) {
+    return; // the menu is open (see part 20)
+  }
+  if (event.repeat) {
+    return;
+  }
+  letGo();
+});
+
+// The wall's angle where the body is, in degrees. (Rounded, so a wall of
+// exactly 45 degrees always counts.)
+function wallDegreesAtBody() {
+  return Math.round(wallAngleAt(liveBodySpot.x, liveBodySpot.y) * 180 / Math.PI);
+}
+
+// L with nothing picked up (Amy): the wall's angle chooses which limbs let go.
+// Both feet on an overhang, both hands on a slab, and none anywhere else.
+function limbsToCut() {
+  const angle = wallDegreesAtBody();
+  if (angle >= overhangForCampusing) {
+    return ["leftFoot", "rightFoot"];
+  }
+  if (angle <= slabForStanding) {
+    return ["leftHand", "rightHand"];
+  }
+  return [];
+}
+
+// Why can't these limbs let go? Gives back a message, or "" if they can.
+function whyCantLetGo(limbs) {
+  const angle = wallDegreesAtBody();
+  const handCount = limbs.filter(isHandLimb).length;
+  if (handCount === 0) {
+    return whyCantCampus(limbs, angle);
+  }
+  if (handCount < limbs.length) {
+    return "Let go with your hands or your feet, not both.";
+  }
+  if (angle > slabForStanding) {
+    return "It's too steep to let go here. The wall must lean back " +
+           -slabForStanding + " degrees or more.";
+  }
+  for (const foot of [climber.leftFoot, climber.rightFoot]) {
+    if (findHold(foot).kind === "wall" || isFree(foot)) {
+      return "Put both feet on holds before you let go.";
+    }
+  }
+  return "";
+}
+
+// The same, for letting go with one or both feet. angle is the wall's, in degrees.
+function whyCantCampus(feet, angle) {
+  if (angle < overhangForCampusing) {
+    return "It isn't steep enough to campus here. The wall must lean out " +
+           overhangForCampusing + " degrees or more.";
+  }
+  for (const hand of [climber.leftHand, climber.rightHand]) {
+    if (handCantHold(findHold(hand))) {
+      return "Put both hands on good holds before you let go.";
+    }
+  }
+  // Try it on a copy: would the body hang into the floor?
+  const pretendClimber = pretendClimberFor([]);
+  for (const foot of feet) {
+    pretendClimber[foot] = freeSpotId(liveBodySpot.x, liveBodySpot.y);
+  }
+  if (whyUnderFloor(pretendClimber) !== "") {
+    return "You're too close to the floor to hang here. Climb higher first.";
+  }
+  return "";
+}
+const overhangForCampusing = 15; // degrees: the wall must lean out at least this much
+const slabForStanding = -45; // degrees: the wall must lean back at least this much (Amy)
+
+function letGo() {
+  if (isInJump || isFalling || isFinished || isResting) {
+    return;
+  }
+  // The limbs you picked up, or if you didn't pick any, the ones that fit the wall.
+  let limbs = liftedLimbs();
+  if (limbs.length === 0) {
+    // Both already off? Then there's nothing to do.
+    if (isCampusing(climber)) {
+      statusText.textContent = "Your feet are already off. Pick one up to use it again.";
+      return;
+    }
+    if (isFree(climber.leftHand) && isFree(climber.rightHand)) {
+      statusText.textContent = "Your hands are already off. Pick one up to use it again.";
+      return;
+    }
+    limbs = limbsToCut();
+    if (limbs.length === 0) {
+      statusText.textContent = "You can't let go here. Feet need an overhang of " + overhangForCampusing +
+                               " degrees or more, hands need a slab of " + -slabForStanding + " or more.";
+      return;
+    }
+  }
+  const problem = whyCantLetGo(limbs);
+  if (problem !== "") {
+    statusText.textContent = problem; // still holding the limb, so it can go back
+    return;
+  }
+
+  for (const limb of limbs) {
+    // Any spot will do: updateClimber puts the limb where it belongs.
+    climber[limb] = freeSpotId(liveBodySpot.x, liveBodySpot.y);
+  }
+  const bodyBefore = body.position.clone();
+  stopDragging();
+  controls.enabled = true; // the camera can turn again
+  updateClimber();
+  startSettle(bodyBefore); // the body slides up instead of jumping there
+  resetPressedSinceMove = false; // the position changed, so Reset counts from 1 again
+  startStaminaTimer();
+  updateDrainText();
+  if (isStanding(climber)) {
+    statusText.textContent = "Standing on your feet! Pick up a hand to use it again.";
+  } else if (isCampusing(climber)) {
+    statusText.textContent = "Campusing! Pick up a foot to use it again.";
+  } else {
+    statusText.textContent = "One foot off! Let go with the other one to campus.";
+  }
+  if (positionTooLow(climber)) {
+    fallAndCount("You couldn't hold on!"); // like after a move
+  }
+}
+
 function startJump() {
   if (isInJump || isFalling || isFinished || isResting) {
     return;
   }
   if (draggingLimb !== null) {
     statusText.textContent = "Put the limb down first, then jump.";
+    return;
+  }
+  if (isStanding(climber)) {
+    statusText.textContent = "Put both hands on holds first, then jump.";
+    return;
+  }
+  if (isFree(climber.leftFoot) || isFree(climber.rightFoot)) {
+    statusText.textContent = "Put both feet on holds first, then jump.";
     return;
   }
   if (stamina < jumpCost) {
@@ -3121,6 +3334,9 @@ function animate(time) {
     updateSettle(seconds); // the body slides into place after a dyno
   }
   smoothBodyJumps(seconds); // no big jumps while dragging a limb (Amy)
+  if (isFalling === false) {
+    updateStanding(seconds, liftedLimbs()); // hands off, standing up on a slab (Amy)
+  }
 
   // Redraw the limbs every frame, so the body keeps turning smoothly toward
   // its lean even when the mouse is still (see turnBodyToward in climber.js).

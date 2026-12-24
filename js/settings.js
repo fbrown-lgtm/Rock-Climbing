@@ -18,6 +18,7 @@ const keyBindings = [
   { id: "menu", action: "Menu", key: "m" },
   { id: "fullscreen", action: "Fullscreen on / off", key: "f" },
   { id: "jump", action: "Jump (dyno)", key: "j" },
+  { id: "letGo", action: "Let go (hands on a slab, feet on an overhang)", key: "l" },
   // The browser always uses Esc to give the mouse back, so it can't change.
   { id: "mouseBack", action: "Get your mouse back", key: "Escape", fixed: true }
 ];
@@ -126,6 +127,7 @@ function updateKeyLabels() {
   labelButton("menu-button", "Menu", "menu");
   document.getElementById("key-hints").textContent =
     keyName(keyFor("jump")) + " = jump | " +
+    keyName(keyFor("letGo")) + " = let go | " +
     keyName(keyFor("fullscreen")) + " = fullscreen | Esc = get your mouse back";
 }
 

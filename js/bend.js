@@ -131,6 +131,77 @@ function bendEverything() {
       drawLimbAcross(pair.flat, pair.shown);
     }
   }
+  drawStandingUp();
+}
+
+// Standing up on a slab (Amy). On the flat map the climber is always flat
+// against the wall, so on a slab they'd lean back with it. When a hand lets
+// go, the body turns around the feet until it's upright.
+// Campusing on an overhang is the same thing upside down: with the feet off,
+// the body turns around the hands until it hangs straight down.
+// amount: 0 = flat against the wall, 1 = straight up and down. freeLimbs: the
+// limbs that let go. hangsFrom: the flat spot between the hands when hanging,
+// or null when standing. (updateStanding in climber.js changes these every frame.)
+const standing = { amount: 0, freeLimbs: [], hangsFrom: null };
+
+function drawStandingUp() {
+  if (standing.amount === 0) {
+    return;
+  }
+  const bodyPair = bentPairs.find(function (pair) {
+    return pair.flat.userData.isClimberBody;
+  });
+  const cubes = {}; // the shown cubes, by limb name
+  for (const pair of bentPairs) {
+    if (pair.flat.userData.limb !== undefined) {
+      cubes[pair.flat.userData.limb] = pair.shown;
+    }
+  }
+
+  // The turn that takes "up along the wall" to straight up, or part of it.
+  const p = bodyPair.flat.position;
+  const wallUp = wallPoint(p.x, p.y + 0.01, 0.15).sub(wallPoint(p.x, p.y - 0.01, 0.15)).normalize();
+  const wholeTurn = new THREE.Quaternion().setFromUnitVectors(wallUp, new THREE.Vector3(0, 1, 0));
+  const turn = new THREE.Quaternion().slerp(wholeTurn, standing.amount);
+
+  // Everything turns around the spot between the feet, or between the hands.
+  let middle = cubes.leftFoot.position.clone().lerp(cubes.rightFoot.position, 0.5);
+  if (standing.hangsFrom !== null) {
+    middle = wallPoint(standing.hangsFrom.x, standing.hangsFrom.y, 0.35);
+  }
+  function turned(spot) {
+    return spot.clone().sub(middle).applyQuaternion(turn).add(middle);
+  }
+
+  bodyPair.shown.position.copy(turned(bodyPair.shown.position));
+  bodyPair.shown.quaternion.premultiply(turn);
+  for (const limb of standing.freeLimbs) {
+    cubes[limb].position.copy(turned(cubes[limb].position));
+    cubes[limb].quaternion.premultiply(turn);
+  }
+
+  // The arms and legs: the shoulder or hip (point 0) turns with the body. The
+  // cube's end (point 2) only turns if that limb let go, and the elbow or
+  // knee (point 1) goes halfway if the other end stays on the wall.
+  for (const pair of bentPairs) {
+    const limb = pair.flat.userData.lineLimb;
+    const points = pair.shown.geometry.attributes.position;
+    if (limb === undefined || points === undefined || points.count !== 3) {
+      continue;
+    }
+    const start = turned(new THREE.Vector3().fromBufferAttribute(points, 0));
+    let joint = new THREE.Vector3().fromBufferAttribute(points, 1);
+    let end = new THREE.Vector3().fromBufferAttribute(points, 2);
+    if (standing.freeLimbs.includes(limb)) {
+      joint = turned(joint);
+      end = turned(end);
+    } else {
+      joint.lerp(turned(joint), 0.5);
+    }
+    pair.flat.userData.shownJoint.position.copy(joint);
+    pair.shown.geometry.setFromPoints([start, joint, end]);
+    pair.shown.geometry.computeBoundingSphere();
+  }
 }
 
 // Matching (Amy): two limbs on the same hold have their cubes in the same
@@ -299,4 +370,4 @@ function pushOutOfCornerWall(spot, shown, corner, panel) {
   return false;
 }
 
-export { addBentCopy, bendEverything };
+export { addBentCopy, bendEverything, standing };
