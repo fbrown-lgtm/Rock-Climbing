@@ -9,7 +9,7 @@ import { scene } from "./scene.js";
 import { game } from "./state.js";
 import { findHold, freeSpotId, isFree } from "./holds.js";
 import { addBentCopy, standing } from "./bend.js";
-import { laneHalfWidth, sideGap, wallPoint } from "./wall.js";
+import { laneHalfWidth, reachBetween, wallPoint } from "./wall.js";
 import { panelWallIsOn, keepOnPanels } from "./panels.js";
 
 // 8. The climber's data: which hold each limb is on, by hold id.
@@ -126,7 +126,7 @@ for (const limb of limbNames) {
   const line = new THREE.Line(lineShape, lineMaterial);
   scene.add(line);
   limbLines[limb] = line;
-  addBentCopy(line);
+  line.userData.shownLine = addBentCopy(line); // fall.js moves it itself
 
   // A small gray ball for the elbow (hands) or knee (feet).
   const jointShape = new THREE.SphereGeometry(0.06 * climberSize);
@@ -213,9 +213,8 @@ function sagAmountFor(leanDegrees) {
 // How far a limb's spot is from its shoulder or hip, if the body's middle
 // were at height bodyY.
 function limbStretchAt(bodyMesh, bodyY, spots, limb) {
-  const dx = sideGap(spots[limb].x, bodyMesh.position.x, spots[limb].y);
-  const dy = spots[limb].y - (bodyY + limbJoinHeight[limb]);
-  return Math.sqrt(dx * dx + dy * dy);
+  const joinY = bodyY + limbJoinHeight[limb];
+  return reachBetween(spots[limb].x, spots[limb].y, bodyMesh.position.x, joinY);
 }
 
 // Move a body (or the ghost's body) down if it leans too far.
@@ -399,12 +398,12 @@ function fitBodyInReach(bodySpot, limbSpots) {
       const centerX = spot.x;
       const centerY = spot.y - limbJoinHeight[spot.limb];
       const radius = maxLimbStretch[spot.limb];
-      const flatDx = bodySpot.x - centerX;
-      const dx = sideGap(bodySpot.x, centerX, spot.y); // straight across corners (Amy)
+      const dx = bodySpot.x - centerX;
       const dy = bodySpot.y - centerY;
-      const distance = Math.sqrt(dx * dx + dy * dy);
+      // (Straight across folds, so this can be shorter than dx and dy say.)
+      const distance = reachBetween(spot.x, spot.y, bodySpot.x, bodySpot.y + limbJoinHeight[spot.limb]);
       if (distance > radius) {
-        bodySpot.x = centerX + flatDx / distance * radius;
+        bodySpot.x = centerX + dx / distance * radius;
         bodySpot.y = centerY + dy / distance * radius;
       }
     }
@@ -412,9 +411,8 @@ function fitBodyInReach(bodySpot, limbSpots) {
 
   // Check: is every limb in reach now? (0.001 of wiggle room for rounding.)
   for (const spot of limbSpots) {
-    const dx = sideGap(spot.x, bodySpot.x, spot.y);
-    const dy = spot.y - (bodySpot.y + limbJoinHeight[spot.limb]);
-    if (Math.sqrt(dx * dx + dy * dy) > maxLimbStretch[spot.limb] + 0.001) {
+    const joinY = bodySpot.y + limbJoinHeight[spot.limb];
+    if (reachBetween(spot.x, spot.y, bodySpot.x, joinY) > maxLimbStretch[spot.limb] + 0.001) {
       return false;
     }
   }
@@ -682,9 +680,8 @@ function laybackDirection(limbHolds, bodySpot) {
 // Can every limb reach its spot from a body at bodySpot?
 function allLimbsReach(bodySpot, limbSpots) {
   for (const spot of limbSpots) {
-    const dx = sideGap(spot.x, bodySpot.x, spot.y);
-    const dy = spot.y - (bodySpot.y + limbJoinHeight[spot.limb]);
-    if (Math.sqrt(dx * dx + dy * dy) > maxLimbStretch[spot.limb] + 0.001) {
+    const joinY = bodySpot.y + limbJoinHeight[spot.limb];
+    if (reachBetween(spot.x, spot.y, bodySpot.x, joinY) > maxLimbStretch[spot.limb] + 0.001) {
       return false;
     }
   }
@@ -828,9 +825,8 @@ function limbsNotOverstretched(limbHolds) {
       continue; // not on the wall
     }
     const hold = findHold(limbHolds[limb]);
-    const dx = sideGap(hold.x, bodySpot.x, hold.y);
-    const dy = hold.y - (bodySpot.y + limbJoinHeight[limb]); // from the shoulder or hip
-    if (Math.sqrt(dx * dx + dy * dy) > maxLimbStretch[limb] + 0.001) {
+    const joinY = bodySpot.y + limbJoinHeight[limb]; // the shoulder's or hip's height
+    if (reachBetween(hold.x, hold.y, bodySpot.x, joinY) > maxLimbStretch[limb] + 0.001) {
       return false; // no spot for the body works: some limb is stretched too far
     }
   }
@@ -998,7 +994,7 @@ function keepInLane(spot) {
 
 // If a cube is farther than the limb's full length from its shoulder or hip,
 // pull it back to full length. On a flat wall one pull is exactly right.
-// Across a corner a pull can be a bit too small, so we pull a few more times.
+// Across a fold a pull can be a bit too small, so we pull a few more times.
 // Gives back true if the cube had to be moved back.
 const mostPulls = 40;
 function pullIntoReach(limb, spot, bodySpot) {
@@ -1006,14 +1002,12 @@ function pullIntoReach(limb, spot, bodySpot) {
   const joinY = bodySpot.y + limbJoinHeight[limb];
   let pulledBack = false;
   for (let i = 0; i < mostPulls; i = i + 1) {
-    const dx = sideGap(spot.x, bodySpot.x, spot.y);
-    const dy = spot.y - joinY;
-    const distance = Math.sqrt(dx * dx + dy * dy);
+    const distance = reachBetween(spot.x, spot.y, bodySpot.x, joinY);
     if (distance <= reach || (pulledBack && distance < reach + 0.0001)) {
       break; // in reach (with a little room for rounding)
     }
     spot.x = bodySpot.x + (spot.x - bodySpot.x) / distance * reach;
-    spot.y = joinY + dy / distance * reach;
+    spot.y = joinY + (spot.y - joinY) / distance * reach;
     pulledBack = true;
   }
   return pulledBack;
@@ -1147,9 +1141,8 @@ function stretchPairToward(limbA, spotA, limbB, spotB) {
     }
 
     // Can this cube reach from its shoulder or hip?
-    const dx = sideGap(cube.x, bodySpot.x, cube.y);
-    const dy = cube.y - (bodySpot.y + limbJoinHeight[cube.limb]);
-    if (Math.sqrt(dx * dx + dy * dy) > maxLimbStretch[cube.limb] + 0.001) {
+    const joinY = bodySpot.y + limbJoinHeight[cube.limb];
+    if (reachBetween(cube.x, cube.y, bodySpot.x, joinY) > maxLimbStretch[cube.limb] + 0.001) {
       return false;
     }
     // Crossed too far? (Not checked between the two moving limbs: they keep
@@ -1201,6 +1194,7 @@ export {
   shownBody,
   headRadius,
   limbMarkers,
+  limbLines,
   resetJointSides,
   markerList,
   bodyLeanFor,

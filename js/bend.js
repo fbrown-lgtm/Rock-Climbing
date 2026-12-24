@@ -7,7 +7,7 @@
 
 import * as THREE from "three";
 import { scene } from "./scene.js";
-import { wallPoint, tiltAt, panels, panelDirections, sheetAmounts, wallFacing, cornerWallLength, sideGap, pushFromWall } from "./wall.js";
+import { wallPoint, tiltAt, panels, panelDirections, sheetAmounts, wallFacing, cornerWallLength, sideGap, reachBetween, pushFromWall } from "./wall.js";
 import { panelWallIsOn } from "./panels.js";
 import { scaledHoldFrontAt } from "./holds.js";
 
@@ -79,9 +79,16 @@ function addBentCopy(flatPart, keepsOffWall = false) {
   return shown;
 }
 
+// While a climber falls off a wall of connected panels, fall.js moves the
+// shown copies itself, so it turns this off.
+const bending = { isOn: true };
+
 // Put every shown copy on the real wall. Called every frame (and before
 // placing the camera).
 function bendEverything() {
+  if (bending.isOn === false) {
+    return;
+  }
   for (const pair of bentPairs) {
     const flat = pair.flat;
     const shown = pair.shown;
@@ -252,11 +259,17 @@ function drawLimbAcross(flatLine, shownLine) {
     return;
   }
   // How much shorter is it straight across than along the walls?
-  const flatGap = flatPoints.getX(2) - flatPoints.getX(0);
-  const straightGap = sideGap(flatPoints.getX(2), flatPoints.getX(0), flatPoints.getY(2));
-  const shorter = Math.abs(flatGap) - Math.abs(straightGap);
+  const startX = flatPoints.getX(0);
+  const startY = flatPoints.getY(0);
+  const endX = flatPoints.getX(2);
+  const endY = flatPoints.getY(2);
+  let shorter = Math.abs(endX - startX) - Math.abs(sideGap(endX, startX, endY));
+  if (panelWallIsOn()) {
+    // Connected panels can fold any way, so up and down counts too.
+    shorter = Math.hypot(endX - startX, endY - startY) - reachBetween(endX, endY, startX, startY);
+  }
   if (shorter < 0.001) {
-    return; // not across a corner: it's drawn right already
+    return; // not across a fold: it's drawn right already
   }
 
   const start = new THREE.Vector3().fromBufferAttribute(points, 0);
@@ -389,4 +402,4 @@ function pushOutOfCornerWall(spot, shown, corner, panel) {
   return false;
 }
 
-export { addBentCopy, bendEverything, standing };
+export { addBentCopy, bendEverything, bending, standing };

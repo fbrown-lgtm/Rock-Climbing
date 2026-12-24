@@ -557,32 +557,7 @@ body {
   width: 160px;
 }
 
-/* A corner row (Amy): two small number boxes on one line. */
-.maker-corner-row {
-  white-space: nowrap;
-  margin: 0 0 8px 12px; /* tucked in under its panel's row */
-  font-size: 13px;
-}
-.maker-corner-row input {
-  width: 45px;
-}
-
-/* One wall panel row: two small number boxes and a remove button. */
-.maker-wall-row {
-  white-space: nowrap; /* keep each row on one line */
-  margin-bottom: 4px;
-}
-
-.maker-wall-row input {
-  width: 45px;
-  margin-right: 4px;
-}
-
 /* Shaping connected panels (panel editor, step 3). */
-#maker-shape {
-  display: none; /* maker.js shows it for a wall of connected panels */
-}
-
 #maker-panel-angle {
   width: 55px;
 }

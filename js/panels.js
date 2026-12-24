@@ -71,6 +71,7 @@ function foldPanels(panelWall, frontZ) {
 // matrix - moves a spot from the map to its real place
 // unfold - the other way round: from the real place back to the map
 // out    - the arrow straight out from the panel's front, in the real world
+// up     - the arrow for "up on the map", in the real world
 // sides  - one for each side: a spot on it (x, y), the arrow pointing into
 //          the panel (inX, inY), and isEdge: true if no panel is attached there
 let foldedPanels = [];
@@ -92,6 +93,7 @@ function foldedPanelsOf(panelWall, frontZ) {
       matrix: matrix,
       unfold: matrix.clone().invert(),
       out: new THREE.Vector3(0, 0, 1).transformDirection(matrix),
+      up: new THREE.Vector3(0, 1, 0).transformDirection(matrix),
       sides: sidesOf(panel, panelWall)
     };
   });
@@ -148,10 +150,12 @@ function howFarOutside(folded, x, y) {
 }
 
 // The panel a map spot is on, or the closest one if it's off the wall.
-function panelUnder(x, y) {
+// (wall is optional, here and below: leave it out for the wall you're climbing.
+// The other climbs in the My climbs row give their own list from foldedPanelsOf.)
+function panelUnder(x, y, wall = foldedPanels) {
   let closest = null;
   let leastOutside = Infinity;
-  for (const folded of foldedPanels) {
+  for (const folded of wall) {
     const outside = howFarOutside(folded, x, y);
     if (outside < leastOutside) {
       leastOutside = outside;
@@ -175,8 +179,8 @@ function panelIdAt(x, y) {
 }
 
 // A map spot's real 3D spot. z is how far out from the wall it is.
-function panelPointAt(x, y, z, frontZ) {
-  const own = panelUnder(x, y);
+function panelPointAt(x, y, z, frontZ, wall = foldedPanels) {
+  const own = panelUnder(x, y, wall);
   if (z <= frontZ && howFarOutside(own, x, y) <= 0) {
     return new THREE.Vector3(x, y, z).applyMatrix4(own.matrix); // on the wall, or inside it
   }
@@ -190,7 +194,7 @@ function panelPointAt(x, y, z, frontZ) {
     spot.copy(front).applyMatrix4(own.matrix);
   } else {
     let total = 0;
-    for (const folded of foldedPanels) {
+    for (const folded of wall) {
       const weight = 1 / howFarOutside(folded, x, y) ** 4;
       spot.addScaledVector(front.clone().applyMatrix4(folded.matrix), weight);
       total = total + weight;
@@ -198,23 +202,88 @@ function panelPointAt(x, y, z, frontZ) {
     spot.divideScalar(total);
   }
   // Then go out from the wall.
-  return spot.addScaledVector(smoothOutAt(x, y), z - frontZ);
+  return spot.addScaledVector(smoothDirectionAt(x, y, "out", wall), z - frontZ);
 }
 
 // Which way is "out" for something that sticks out from the wall, like the
 // body? In the middle of a panel, it's the panel's own "out". Within foldBlend
 // of another panel it's a mix, so the body turns smoothly across a fold
 // instead of jumping.
+// (name is "out", or "up" to mix the panels' "up" arrows the same way.)
 const foldBlend = 0.4;
 
-function smoothOutAt(x, y) {
+function smoothDirectionAt(x, y, name, wall = foldedPanels) {
   const mixed = new THREE.Vector3();
-  for (const folded of foldedPanels) {
+  for (const folded of wall) {
     const near = Math.max(0, howFarOutside(folded, x, y) + foldBlend);
     const weight = 1 / (near * near + 0.001); // closer counts more (0.001: never divide by 0)
-    mixed.addScaledVector(folded.out, weight);
+    mixed.addScaledVector(folded[name], weight);
   }
   return mixed.normalize();
+}
+
+// How far apart are two map spots for an arm or a leg (step 6 of the panel
+// walls)? On the map, the way between them goes round every fold. But where
+// the wall bends toward you, like into a roof, an arm goes straight across,
+// and that's shorter. So we measure between the real 3D spots, z out from the
+// wall. If a panel is in the way (at an edge that bends away from you), the
+// arm has to go round it, so there the map's distance counts.
+function panelReachBetween(xA, yA, xB, yB, z, frontZ) {
+  const onMap = Math.hypot(xA - xB, yA - yB);
+  const spotA = panelPointAt(xA, yA, z, frontZ);
+  const spotB = panelPointAt(xB, yB, z, frontZ);
+  const straight = spotA.distanceTo(spotB);
+  if (straight >= onMap || panelIsBetween(spotA, spotB, frontZ)) {
+    return onMap;
+  }
+  return straight;
+}
+
+// Does a straight line between two real spots go through a panel? For each
+// panel, unfold both spots, so that panel is flat. The line goes through it if
+// one spot is in front, the other is behind, and it crosses ON the panel.
+function panelIsBetween(spotA, spotB, frontZ) {
+  for (const folded of foldedPanels) {
+    const a = spotA.clone().applyMatrix4(folded.unfold);
+    const b = spotB.clone().applyMatrix4(folded.unfold);
+    const outA = a.z - frontZ; // above 0 is in front, below 0 is behind
+    const outB = b.z - frontZ;
+    if (outA * outB >= 0) {
+      continue; // both on the same side
+    }
+    const crossing = a.lerp(b, outA / (outA - outB)); // where the line meets the panel's front
+    if (howFarOutside(folded, crossing.x, crossing.y) <= 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Stemming: the angle of the corner between two feet's walls, in degrees. It's
+// the REAL angle between the two panels: 90 is square, 180 is flat, and more
+// than 180 bends away from you. Only a fold that goes up the wall is a corner
+// you can stem in. One foot on a wall and one on a roof above it isn't
+// stemming, so that counts as flat.
+function panelCornerAngle(xA, yA, xB, yB, frontZ) {
+  const panelA = panelUnder(xA, yA);
+  const panelB = panelUnder(xB, yB);
+  const bend = panelA.out.angleTo(panelB.out) * 180 / Math.PI;
+
+  // The fold goes along both panels, so it's at a right angle to both of
+  // their "out" arrows. That's what a cross product gives. (Two walls that
+  // face each other, like a chimney, give no arrow at all: those are fine.)
+  const foldLine = new THREE.Vector3().crossVectors(panelA.out, panelB.out);
+  if (foldLine.length() > 0.001) {
+    const upPart = Math.abs(foldLine.normalize().dot(panelA.up)); // 1 = straight up the wall, 0 = sideways
+    if (upPart < Math.SQRT1_2) {
+      return 180; // more sideways than up
+    }
+  }
+
+  // Does it bend toward you? Then each panel faces the other foot.
+  const across = panelPointAt(xB, yB, frontZ, frontZ).sub(panelPointAt(xA, yA, frontZ, frontZ));
+  const isTowardYou = panelA.out.dot(across) - panelB.out.dot(across) > 0;
+  return Math.round(isTowardYou ? 180 - bend : 180 + bend);
 }
 
 // How much the wall leans at a map spot, in radians: below 0 is a slab, above
@@ -223,11 +292,20 @@ function panelLeanAt(x, y) {
   return -Math.asin(Math.max(-1, Math.min(1, panelUnder(x, y).out.y)));
 }
 
-// How far round the wall is turned at a map spot, in radians: 0 faces
-// straight out, and above 0 faces more to the left.
-function panelTurnAt(x, y) {
-  const out = panelUnder(x, y).out;
-  return Math.atan2(-out.x, out.z);
+// Which way the camera should face at a map spot, in radians. tilt is how much
+// the wall leans, and turn is how far round it's turned: 0 faces straight out,
+// and above 0 faces more to the left. Near a fold it's a mix of both panels, so
+// in a corner the camera looks right into it.
+function panelFacingAt(x, y) {
+  const out = smoothDirectionAt(x, y, "out");
+  const up = smoothDirectionAt(x, y, "up");
+  const tilt = -Math.asin(Math.max(-1, Math.min(1, out.y)));
+  // The turn comes from the sideways part of "out". But a flat roof's "out"
+  // points straight down, with no sideways part. Its "up" (the way you climb
+  // along it) does have one, so the steeper the wall, the more we use that.
+  const sidewaysX = out.x * Math.cos(tilt) + up.x * Math.sin(tilt);
+  const sidewaysZ = out.z * Math.cos(tilt) + up.z * Math.sin(tilt);
+  return { tilt: tilt, turn: Math.atan2(-sidewaysX, sidewaysZ) };
 }
 
 // For clicking and dragging: where does this laser (ray) hit the wall, or a
@@ -280,11 +358,12 @@ function keepOnPanels(spot, gap) {
 
 // Push a spot in from every side it's outside of. Being pushed in from one
 // side can put it outside another, so go round a few times.
-function pushOntoPanel(folded, spot, gap) {
+// (foldGap is how far to stay from folds. Cubes don't have to: 0.)
+function pushOntoPanel(folded, spot, gap, foldGap = 0) {
   const moved = { x: spot.x, y: spot.y };
   for (let round = 0; round < 20; round = round + 1) {
     for (const side of folded.sides) {
-      const room = side.isEdge ? gap : 0;
+      const room = side.isEdge ? gap : foldGap;
       const tooFar = room - insideSide(side, moved.x, moved.y);
       if (tooFar > 0) {
         moved.x = moved.x + side.inX * tooFar;
@@ -315,9 +394,84 @@ function pushFromPanels(spot, clearance, deepest, frontZ) {
   return moved.sub(spot);
 }
 
+// For a falling climber: keep a real 3D spot at least "room" away from every
+// panel, from ANY side: its front, its back or its edges. Each panel is a
+// solid board, so we find the closest place on (or in) the board, and push
+// straight away from there. Gives back the arrow that pushes it out, or null.
+function pushOutOfBoards(spot, room, frontZ, thickness) {
+  const moved = spot.clone();
+  for (const folded of foldedPanels) {
+    const onMap = moved.clone().applyMatrix4(folded.unfold);
+    const closest = closestOnPanel(folded, onMap.x, onMap.y);
+    const backZ = frontZ - thickness;
+    const push = new THREE.Vector3(onMap.x - closest.x, onMap.y - closest.y, 0);
+    if (onMap.z > frontZ) {
+      push.z = onMap.z - frontZ;
+    } else if (onMap.z < backZ) {
+      push.z = onMap.z - backZ;
+    }
+    const distance = push.length();
+    if (distance > room - 0.0001) {
+      continue; // far enough away (0.0001: ignore tiny rounding errors)
+    }
+    if (distance > 0.0001) {
+      push.setLength(room - distance);
+    } else {
+      // It's inside the board: go out through the front or the back,
+      // whichever is closer.
+      const middleZ = (frontZ + backZ) / 2;
+      const outZ = onMap.z >= middleZ ? frontZ + room : backZ - room;
+      push.set(0, 0, outZ - onMap.z);
+    }
+    moved.copy(onMap.add(push).applyMatrix4(folded.matrix)); // fold it up again
+  }
+  if (moved.equals(spot)) {
+    return null;
+  }
+  return moved.sub(spot);
+}
+
+// The closest map spot that's on this panel: the spot itself if it's on the
+// panel already, or else the closest spot along its sides.
+function closestOnPanel(folded, x, y) {
+  if (howFarOutside(folded, x, y) <= 0) {
+    return { x: x, y: y };
+  }
+  let closest = null;
+  let shortest = Infinity;
+  for (let i = 0; i < folded.sides.length; i = i + 1) {
+    const start = folded.sides[i];
+    const end = folded.sides[(i + 1) % folded.sides.length]; // a side ends where the next one starts
+    const sideX = end.x - start.x;
+    const sideY = end.y - start.y;
+    // How far along the side is it closest? 0 is the start, 1 is the end.
+    let part = ((x - start.x) * sideX + (y - start.y) * sideY) / (sideX * sideX + sideY * sideY);
+    part = Math.max(0, Math.min(1, part));
+    const spot = { x: start.x + part * sideX, y: start.y + part * sideY };
+    const distance = Math.hypot(x - spot.x, y - spot.y);
+    if (distance < shortest) {
+      shortest = distance;
+      closest = spot;
+    }
+  }
+  return closest;
+}
+
+// The same wall, but moved sideways by shiftX (a full copy). Moving every point
+// on the map moves the whole folded wall. The My climbs row does this, to put
+// the climbs next to each other.
+function movePanelWall(panelWall, shiftX) {
+  const points = {};
+  for (const [name, point] of Object.entries(panelWall.points)) {
+    points[name] = { x: point.x + shiftX, y: point.y };
+  }
+  return { points: points, panels: panelWall.panels };
+}
+
 // Make the 3D shapes for a panel wall. Gives back a list of them (wall.js
-// adds them to the scene).
-function makePanelMeshes(panelWall, frontZ, thickness) {
+// adds them to the scene). material is optional (a wall in the My climbs row
+// has its own, so it can light up).
+function makePanelMeshes(panelWall, frontZ, thickness, material = panelMaterial) {
   const matrices = foldPanels(panelWall, frontZ);
   const meshes = [];
   for (const panel of panelWall.panels) {
@@ -332,7 +486,7 @@ function makePanelMeshes(panelWall, frontZ, thickness) {
     // ...then fold it into place.
     board.applyMatrix4(matrices[panel.id]);
 
-    const mesh = new THREE.Mesh(board, panelMaterial);
+    const mesh = new THREE.Mesh(board, material);
     mesh.userData.panelId = panel.id; // remember which panel this is
     meshes.push(mesh);
     meshes.push(new THREE.LineSegments(new THREE.EdgesGeometry(board), outlineMaterial));
@@ -341,6 +495,7 @@ function makePanelMeshes(panelWall, frontZ, thickness) {
 }
 
 export {
-  foldPanels, makePanelMeshes, usePanelWall, panelWallIsOn, isOnPanels, panelPointAt, panelLeanAt, panelTurnAt,
-  panelSpotFromRay, keepOnPanels, pushFromPanels, foldedPanelsOf, howFarOutside, panelIdAt
+  foldPanels, makePanelMeshes, usePanelWall, panelWallIsOn, isOnPanels, panelPointAt, panelReachBetween, panelCornerAngle, panelLeanAt, panelFacingAt,
+  panelSpotFromRay, keepOnPanels, pushFromPanels, pushOutOfBoards, foldedPanelsOf, howFarOutside, panelIdAt, sidesOf,
+  panelUnder, pushOntoPanel, movePanelWall, panelMaterial
 };

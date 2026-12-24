@@ -1,15 +1,15 @@
-// shaper.js: changing a wall made of connected panels (panel editor, step 3).
+// shaper.js: changing a wall made of connected panels (panel editor, steps 3 to 5).
 // The top half changes the wall's data (see panels.js for what's in it), and
 // the bottom half draws the helpers you see in the route maker: the yellow
-// panel you picked, its + buttons, and red for anything that's wrong.
+// panel you picked, its + buttons and blue corner dots, and red for anything that's wrong.
 
 import * as THREE from "three";
 import { scene } from "./scene.js";
-import { foldPanels, foldedPanelsOf, howFarOutside } from "./panels.js";
+import { foldPanels, foldedPanelsOf, howFarOutside, sidesOf } from "./panels.js";
 
 const front = 0.15; // how far out the front of the wall is, on the flat map
 
-// The wall a new panel draft starts with: one square panel on the floor.
+// The wall a new draft starts with: one square panel on the floor.
 function onePanelWall() {
   return {
     points: { p1: { x: -1.5, y: 0 }, p2: { x: 1.5, y: 0 }, p3: { x: 1.5, y: 3 }, p4: { x: -1.5, y: 3 } },
@@ -62,13 +62,21 @@ function roomForPanel(panelWall, panel, sideNumber) {
 // Would a panel with these points lie on top of another one on the map?
 function overlapsAPanel(panelWall, corners) {
   return panelWall.panels.some(function (panel) {
-    const others = panel.points.map(function (name) {
-      return panelWall.points[name];
-    });
-    // Two shapes without dents are apart if you can draw a straight line
-    // between them, and if you can, it can always go along one of their sides.
-    return hasGapSide(corners, others) === false && hasGapSide(others, corners) === false;
+    return shapesOverlap(corners, cornersOf(panelWall, panel));
   });
+}
+
+// A panel's points as a list of map spots, going round it.
+function cornersOf(panelWall, panel) {
+  return panel.points.map(function (name) {
+    return panelWall.points[name];
+  });
+}
+
+// Two shapes without dents are apart if you can draw a straight line between
+// them, and if you can, it can always go along one of their sides.
+function shapesOverlap(corners, others) {
+  return hasGapSide(corners, others) === false && hasGapSide(others, corners) === false;
 }
 
 // Does the first shape have a side with the whole second shape outside it?
@@ -131,6 +139,214 @@ function newName(start, usedNames) {
   return start + number;
 }
 
+// --- Moving a point (step 4) ---
+
+const shortestSide = 0.3;
+const sharpestCorner = 15; // degrees
+
+// Is something wrong with the panels that use this point? Gives back a message
+// saying what, or "" if they're fine.
+function whyPointIsBad(panelWall, pointName) {
+  if (panelWall.points[pointName].y < -0.001) {
+    return "A corner can't go under the floor.";
+  }
+  for (const panel of panelWall.panels) {
+    if (panel.points.includes(pointName) === false) {
+      continue; // this panel didn't change
+    }
+    const corners = cornersOf(panelWall, panel);
+    const shapeProblem = whyShapeIsBad(corners);
+    if (shapeProblem !== "") {
+      return shapeProblem;
+    }
+    const overlaps = panelWall.panels.some(function (other) {
+      return other !== panel && shapesOverlap(corners, cornersOf(panelWall, other));
+    });
+    if (overlaps) {
+      return "A corner can't go there: two panels would cover each other on the flat map.";
+    }
+  }
+  return "";
+}
+
+// Check one shape by going round its corners. At each one, look back along
+// one side and forward along the next, and measure the angle between them.
+function whyShapeIsBad(corners) {
+  let angleTotal = 0;
+  for (let i = 0; i < corners.length; i = i + 1) {
+    const corner = corners[i];
+    const before = corners[(i + corners.length - 1) % corners.length];
+    const after = corners[(i + 1) % corners.length];
+    const backX = before.x - corner.x;
+    const backY = before.y - corner.y;
+    const nextX = after.x - corner.x;
+    const nextY = after.y - corner.y;
+    if (Math.hypot(nextX, nextY) < shortestSide) {
+      return "A side can't be shorter than " + shortestSide + ".";
+    }
+    // atan2 gives the angle to turn from "next" round to "back": 0 to 180 is
+    // a normal corner, and below 0 is a dent.
+    const angle = Math.atan2(nextX * backY - nextY * backX, nextX * backX + nextY * backY) * 180 / Math.PI;
+    const isStraight = Math.abs(angle) > 179.999; // a corner in the middle of a straight side is fine
+    if (angle < 0 && isStraight === false) {
+      return "A panel can't have a dent.";
+    }
+    if (angle < sharpestCorner && isStraight === false) {
+      return "That corner would be too sharp.";
+    }
+    angleTotal = angleTotal + Math.abs(angle);
+  }
+  // The corners of a triangle add up to 180 degrees, and each extra corner
+  // adds 180 more. If they don't, the sides cross over each other (a star).
+  if (Math.abs(angleTotal - (corners.length - 2) * 180) > 1) {
+    return "A panel's sides can't cross.";
+  }
+  return "";
+}
+
+// The first panel stands on the floor along its first side, so those two
+// points can only move sideways.
+function isOnFloorSide(panelWall, pointName) {
+  return panelWall.panels[0].points.slice(0, 2).includes(pointName);
+}
+
+// Move a point to this map spot, or as far toward it as it can go. Every panel
+// that uses the point changes. Gives back "" if it got there, or a message
+// saying what stopped it.
+const moveGrid = 0.1;      // points snap to a 0.1 grid, like holds
+const pointSnapGap = 0.15; // and to another panel's point, if it's this close
+
+function movePoint(panelWall, pointName, wanted) {
+  const point = panelWall.points[pointName];
+  const startX = point.x;
+  const startY = point.y;
+  let problem = "";
+  // Try the whole way first, then three quarters, half and a quarter.
+  for (const part of [1, 0.75, 0.5, 0.25]) {
+    const spot = snapPoint(panelWall, pointName, {
+      x: startX + (wanted.x - startX) * part,
+      y: startY + (wanted.y - startY) * part
+    });
+    point.x = spot.x;
+    point.y = spot.y;
+    const newProblem = whyPointIsBad(panelWall, pointName);
+    if (newProblem === "") {
+      return problem;
+    }
+    if (problem === "") {
+      problem = newProblem; // remember what stopped it from going the whole way
+    }
+  }
+  point.x = startX; // nowhere on the way works, so it stays
+  point.y = startY;
+  return problem;
+}
+
+// Where a point really goes when you drop it here: on a close point of another
+// panel (so the panels touch exactly), or else on the grid.
+function snapPoint(panelWall, pointName, spot) {
+  const y = isOnFloorSide(panelWall, pointName) ? 0 : spot.y;
+  // The points of its own panels don't count: it can't sit on top of those.
+  const ownPoints = [];
+  for (const panel of panelWall.panels) {
+    if (panel.points.includes(pointName)) {
+      ownPoints.push(...panel.points);
+    }
+  }
+  for (const [name, other] of Object.entries(panelWall.points)) {
+    if (ownPoints.includes(name) === false && Math.hypot(other.x - spot.x, other.y - y) < pointSnapGap) {
+      return { x: other.x, y: other.y };
+    }
+  }
+  // Number(...toFixed(1)) turns 1.2000000001 into 1.2.
+  return {
+    x: Number((Math.round(spot.x / moveGrid) * moveGrid).toFixed(1)),
+    y: Number((Math.round(y / moveGrid) * moveGrid).toFixed(1))
+  };
+}
+
+// While you drag a point, which map spot is the mouse over? Gives back { x, y },
+// or null if the laser misses. Moving a point can swing the panels attached
+// after it, so we use the FIRST panel that has the point: that one holds still.
+function pointSpotFromRay(panelWall, pointName, ray) {
+  const panel = panelWall.panels.find(function (onePanel) {
+    return onePanel.points.includes(pointName);
+  });
+  // Unfold the laser onto the flat map (like panelSpotFromRay in panels.js).
+  const flatRay = ray.clone().applyMatrix4(foldPanels(panelWall, front)[panel.id].invert());
+  const mapSheet = new THREE.Plane(new THREE.Vector3(0, 0, 1), -front); // the flat sheet z = front
+  const hit = flatRay.intersectPlane(mapSheet, new THREE.Vector3());
+  if (hit === null) {
+    return null;
+  }
+  return { x: hit.x, y: hit.y };
+}
+
+// --- Adding and removing corners (step 5) ---
+
+const fewestCorners = 3;
+const mostCorners = 8;
+
+// Can this side get a new corner in its middle? Not if it's a fold (a fold has
+// to stay one straight line) or the side the first panel stands on.
+function canAddCorner(panelWall, panel, sideNumber) {
+  if (panel.points.length >= mostCorners) {
+    return false;
+  }
+  if (panel.attachedTo === undefined && sideNumber === 0) {
+    return false; // on the floor
+  }
+  const start = panelWall.points[panel.points[sideNumber]];
+  const end = panelWall.points[panel.points[(sideNumber + 1) % panel.points.length]];
+  const isLongEnough = Math.hypot(end.x - start.x, end.y - start.y) >= 2 * shortestSide;
+  return isLongEnough && sidesOf(panel, panelWall)[sideNumber].isEdge;
+}
+
+// Add a corner in the middle of a side. Gives back the new point's name.
+// (The side is still straight until you drag the new corner.)
+function addCorner(panelWall, panelId, sideNumber) {
+  const panel = findPanel(panelWall, panelId);
+  const start = panelWall.points[panel.points[sideNumber]];
+  const end = panelWall.points[panel.points[(sideNumber + 1) % panel.points.length]];
+  const name = newName("p", Object.keys(panelWall.points));
+  panelWall.points[name] = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
+  // splice(where, 0, name) puts the name into the list without taking any out.
+  // It goes right after the side's first point, so the order stays right.
+  panel.points.splice(sideNumber + 1, 0, name);
+  return name;
+}
+
+// Why can't this corner be removed? Gives back a message, or "" if it can.
+function whyCantRemoveCorner(panelWall, panelId, pointName) {
+  const panel = findPanel(panelWall, panelId);
+  if (panel.points.length <= fewestCorners) {
+    return "A panel needs at least " + fewestCorners + " corners.";
+  }
+  if (panel.attachedTo === undefined && isOnFloorSide(panelWall, pointName)) {
+    return "The first panel stands on this corner, so it can't be removed.";
+  }
+  // The two sides that meet at this corner: the one before it, and its own.
+  const place = panel.points.indexOf(pointName);
+  const sides = sidesOf(panel, panelWall);
+  const sideBefore = sides[(place + sides.length - 1) % sides.length];
+  if (sides[place].isEdge === false || sideBefore.isEdge === false) {
+    return "This corner is on a fold, so it can't be removed.";
+  }
+  const cornersLeft = cornersOf(panelWall, panel).filter(function (corner, i) {
+    return i !== place;
+  });
+  return whyShapeIsBad(cornersLeft); // like a corner that gets too sharp
+}
+
+// Remove a corner: the corners next to it are joined by a straight side.
+function removeCorner(panelWall, panelId, pointName) {
+  const panel = findPanel(panelWall, panelId);
+  panel.points = panel.points.filter(function (name) {
+    return name !== pointName;
+  });
+  deleteUnusedPoints(panelWall); // (another panel might still use it)
+}
+
 // --- Deleting a panel ---
 
 // This panel's id, and the ids of every panel attached after it. (A panel is
@@ -151,7 +367,11 @@ function deletePanel(panelWall, panelId) {
   panelWall.panels = panelWall.panels.filter(function (panel) {
     return goneIds.includes(panel.id) === false;
   });
-  // Throw away the points no panel uses any more.
+  deleteUnusedPoints(panelWall);
+}
+
+// Throw away the points no panel uses any more.
+function deleteUnusedPoints(panelWall) {
   for (const name of Object.keys(panelWall.points)) {
     const isUsed = panelWall.panels.some(function (panel) {
       return panel.points.includes(name);
@@ -269,24 +489,32 @@ const badMaterial = new THREE.MeshBasicMaterial({ color: "red", transparent: tru
 const crackMaterial = new THREE.MeshBasicMaterial({ color: "red" });
 const helpers = [];     // everything drawn by showHelpers
 const plusButtons = []; // just the + buttons, for clicks
+const cornerDots = [];  // just the blue dots, for dragging
+const smallDots = [];   // just the small dots, for pulling out a new corner
 
-// The + picture, drawn on a little hidden canvas.
-function makePlusMaterial() {
+// A round button picture, drawn on a little hidden canvas: a green + or a
+// plain blue dot.
+function makeButtonMaterial(color, hasPlus) {
   const canvas = document.createElement("canvas");
   canvas.width = 64;
   canvas.height = 64;
   const pen = canvas.getContext("2d");
-  pen.fillStyle = "green";
+  pen.fillStyle = color;
   pen.beginPath();
   pen.arc(32, 32, 30, 0, 2 * Math.PI);
   pen.fill();
   pen.fillStyle = "white";
-  pen.fillRect(14, 27, 36, 10);
-  pen.fillRect(27, 14, 10, 36);
+  if (hasPlus) {
+    pen.fillRect(14, 27, 36, 10);
+    pen.fillRect(27, 14, 10, 36);
+  }
   // A sprite always faces the camera. depthTest false: never hidden by a wall.
   return new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), depthTest: false });
 }
-const plusMaterial = makePlusMaterial();
+const plusMaterial = makeButtonMaterial("green", true);
+const dotMaterial = makeButtonMaterial("royalblue", false);
+const pickedDotMaterial = makeButtonMaterial("orange", false);
+const smallDotMaterial = makeButtonMaterial("white", false);
 
 function hideHelpers() {
   for (const helper of helpers) {
@@ -297,6 +525,8 @@ function hideHelpers() {
   }
   helpers.length = 0;
   plusButtons.length = 0;
+  cornerDots.length = 0;
+  smallDots.length = 0;
 }
 
 function addHelper(helper) {
@@ -315,8 +545,11 @@ function colorPanel(panelWall, panelId, material) {
   addHelper(new THREE.Mesh(sheet, material));
 }
 
-// Draw the helpers. pickedId is the picked panel (null = none).
-function showHelpers(panelWall, pickedId) {
+// Draw the helpers. pickedId is the picked panel, and pickedPoint is the picked
+// corner's point (null = none).
+const plusDistance = 0.3; // how far outside its side each + is
+
+function showHelpers(panelWall, pickedId, pickedPoint) {
   hideHelpers();
   for (const id of findBadPanels(panelWall)) {
     colorPanel(panelWall, id, badMaterial);
@@ -330,23 +563,46 @@ function showHelpers(panelWall, pickedId) {
   }
 
   colorPanel(panelWall, pickedId, pickedMaterial);
-  // A + on each side that has room for another panel.
+  // A + next to each side that has room for another panel, and a small white dot
+  // on each side that can get a new corner (step 5).
   const panel = findPanel(panelWall, pickedId);
   const matrix = foldPanels(panelWall, front)[pickedId];
+  const sides = sidesOf(panel, panelWall);
   for (let i = 0; i < panel.points.length; i = i + 1) {
-    if (roomForPanel(panelWall, panel, i) === null) {
-      continue;
-    }
     const start = panelWall.points[panel.points[i]];
     const end = panelWall.points[panel.points[(i + 1) % panel.points.length]];
-    const plus = new THREE.Sprite(plusMaterial);
-    plus.position.set((start.x + end.x) / 2, (start.y + end.y) / 2, front + 0.05).applyMatrix4(matrix);
-    plus.scale.set(0.35, 0.35, 1);
-    plus.renderOrder = 1; // drawn after the walls
-    plus.userData.sideNumber = i;
-    addHelper(plus);
-    plusButtons.push(plus);
+    const middleX = (start.x + end.x) / 2;
+    const middleY = (start.y + end.y) / 2;
+    if (roomForPanel(panelWall, panel, i) !== null) {
+      // (inX and inY point into the panel, so minus goes outside.)
+      const plus = addButton(plusMaterial, 0.35,
+        middleX - sides[i].inX * plusDistance, middleY - sides[i].inY * plusDistance, matrix);
+      plus.userData.sideNumber = i;
+      plusButtons.push(plus);
+    }
+    if (canAddCorner(panelWall, panel, i)) {
+      const smallDot = addButton(smallDotMaterial, 0.18, middleX, middleY, matrix);
+      smallDot.userData.splitSide = i;
+      smallDots.push(smallDot);
+    }
   }
+  // A blue dot on each corner, to drag (step 4). The picked one is orange.
+  for (const name of panel.points) {
+    const point = panelWall.points[name];
+    const dot = addButton(name === pickedPoint ? pickedDotMaterial : dotMaterial, 0.25, point.x, point.y, matrix);
+    dot.userData.pointName = name;
+    cornerDots.push(dot);
+  }
+}
+
+// Put a round button at a map spot on the picked panel.
+function addButton(material, size, x, y, matrix) {
+  const button = new THREE.Sprite(material);
+  button.position.set(x, y, front + 0.05).applyMatrix4(matrix);
+  button.scale.set(size, size, 1);
+  button.renderOrder = 1; // drawn after the walls
+  addHelper(button);
+  return button;
 }
 
 // Which side's + did this laser hit? Gives back the side's number, or null.
@@ -358,7 +614,27 @@ function plusUnderLaser(raycaster) {
   return hits[0].object.userData.sideNumber;
 }
 
+// Which corner's dot did it hit? Gives back the point's name, or null.
+function dotUnderLaser(raycaster) {
+  const hits = raycaster.intersectObjects(cornerDots);
+  if (hits.length === 0) {
+    return null;
+  }
+  return hits[0].object.userData.pointName;
+}
+
+// Which side's small white dot did it hit? Gives back the side's number, or null.
+function smallDotUnderLaser(raycaster) {
+  const hits = raycaster.intersectObjects(smallDots);
+  if (hits.length === 0) {
+    return null;
+  }
+  return hits[0].object.userData.splitSide;
+}
+
 export {
-  onePanelWall, findPanel, attachPanel, panelAndAttached, deletePanel, findBadPanels, findCracks, leanText,
-  showHelpers, hideHelpers, plusUnderLaser
+  canAddCorner, addCorner, removeCorner, whyCantRemoveCorner, smallDotUnderLaser,
+  movePoint, pointSpotFromRay, dotUnderLaser, onePanelWall, findPanel, attachPanel, panelAndAttached, deletePanel, findBadPanels, findCracks, leanText,
+  showHelpers, hideHelpers, plusUnderLaser,
+  newName, nameForPoint, cornersOf, overlapsAPanel, whyShapeIsBad
 };

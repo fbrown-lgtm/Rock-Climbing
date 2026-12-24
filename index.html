@@ -131,22 +131,23 @@
       <label>Hold color <input type="color" id="maker-color"></label>
 
       <h3>Wall panels</h3>
-      <!-- One row per panel, bottom to top: its height and angle. Below 0 = slab, above 0 = overhang. -->
-      <div id="maker-wall-list"></div>
-      <button id="maker-add-panel">+ Add panel</button>
-      <!-- A wall of connected panels (panel editor, step 3): shown instead of the rows above. -->
       <div id="maker-shape">
         <div id="maker-shape-mode"></div>
         <!-- Only while a panel is picked. -->
         <div id="maker-picked-panel">
           <label title="How far it's folded from the panel it's attached to: 0 is flat, above 0 comes toward you, below 0 goes away.">Fold angle <input type="number" id="maker-panel-angle" step="5"> degrees</label>
           <p id="maker-panel-lean"></p>
+          <p id="maker-corner-count"></p>
+          <!-- For the corner you clicked (step 5). -->
+          <button id="maker-corner-remove" title="Click a blue corner dot first. To add a corner, drag a small white dot.">Remove corner</button>
           <button id="maker-panel-delete">Delete panel</button>
         </div>
+        <!-- Loose puzzle pieces, and Delete piece only while one is picked. -->
+        <button id="maker-piece-add" title="A new panel that floats beside the wall. Drag it to a side to click it on.">Add piece</button>
+        <button id="maker-piece-delete">Delete piece</button>
         <p id="maker-panel-problem"></p>
       </div>
-      <!-- New drafts on connected panels: one panel to build from, or the test wall. -->
-      <button id="maker-panel-new">New draft: connected panels</button>
+      <!-- A new draft that starts with a copy of the test wall (routes/route-panel-test.js). -->
       <button id="maker-panel-draft">New draft: test wall</button>
 
 

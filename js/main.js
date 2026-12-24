@@ -10,7 +10,7 @@ import { gameArea, scene, camera, renderer } from "./scene.js";
 import { game, allRoutes } from "./state.js";
 // Load the holds: building them, finding one by id, and their extra costs (holds.js).
 import { buildHolds, findHold, holdExtraCost, wallSpotFor, freeSpotId, isFree, goodSizeOf, sizeRestBonus } from "./holds.js";
-import { buildWall, wallPoint, flatSpotFromRay, wallAngleAt, lanes, lightUpLane, panels, panelDirections, sheetAmounts, cornersAt, cornerWallLength, cornerAngleBetween, sideGap, cameraFacingAt, pushFromWall } from "./wall.js";
+import { buildWall, wallPoint, flatSpotFromRay, wallAngleAt, lanes, lightUpLane, panels, panelDirections, sheetAmounts, cornersAt, cornerWallLength, cornerAngleBetween, sideGap, reachBetween, cameraFacingAt, pushFromWall } from "./wall.js";
 import { panelWallIsOn, isOnPanels } from "./panels.js";
 import { addBentCopy, bendEverything } from "./bend.js";
 import { setUpMaker } from "./maker.js";
@@ -65,6 +65,7 @@ import {
   isCampusing,
   hangingHeight
 } from "./climber.js";
+import { isFallingForReal, startRealFall, moveRealFall, stopRealFall } from "./fall.js";
 
 // The F key turns true fullscreen on or off (hides the browser's tabs too).
 // document.fullscreenElement is null when we're NOT fullscreen.
@@ -122,8 +123,9 @@ const followSpeed = 5;     // how quickly the camera glides after the climber (b
 // (It uses the body you SEE on the bent wall, step 34.) Step 35: "in front"
 // means straight out from the panel the body is on, so on an overhang the
 // camera looks up at you, and on a slab it looks down a little.
-let cameraPanelTilt = 0; // the tilt of the panel the camera is facing
-let cameraWallTurn = 0;  // step 49: how far round (at a corner) the wall it faces is turned
+// Which way the camera last turned to face: tilt is how much that wall leans,
+// and turn is how far round it's turned (at a corner, step 49).
+let cameraFacing = { tilt: 0, turn: 0 };
 
 // The direction straight out from a panel tipped by "tilt" (like wallPoint's).
 // Step 44 (Amy): on a very steep roof, straight out points almost at the
@@ -134,8 +136,8 @@ const maxCameraTilt = 45 * Math.PI / 180;
 function outFromPanel(tilt, turn = 0) {
   const cameraTilt = keepBetween(tilt, -maxCameraTilt, maxCameraTilt);
   // Step 49: at a corner, "out" is turned round toward the left by turn.
-  return new THREE.Vector3(-Math.sin(turn), 0, 0).addScaledVector(
-    new THREE.Vector3(0, -Math.sin(cameraTilt), Math.cos(cameraTilt)), Math.cos(turn));
+  const level = Math.cos(cameraTilt); // how much of the arrow is level (the rest is up or down)
+  return new THREE.Vector3(-Math.sin(turn) * level, -Math.sin(cameraTilt), Math.cos(turn) * level);
 }
 
 // Step 49: which way the camera faces at corners. Only a few choices, so
@@ -143,9 +145,6 @@ function outFromPanel(tilt, turn = 0) {
 // or (near a fold) right into that corner, halfway between its two walls.
 const cornerCameraGap = 0.4; // "near a fold" = closer than this
 function cameraTurnFor(x, y) {
-  if (panelWallIsOn()) {
-    return cameraFacingAt(x, y).turn;
-  }
   for (const corner of cornersAt(y)) { // the corners of the panel you're on (Amy)
     if (Math.abs(x - corner.x) < cornerCameraGap) {
       return corner.turn / 2;
@@ -155,6 +154,15 @@ function cameraTurnFor(x, y) {
     }
   }
   return 0;
+}
+
+// Which way the camera should face to look straight at the wall the body is on.
+function facingAtBody() {
+  const facing = cameraFacingAt(body.position.x, body.position.y);
+  if (facing.turn === null) { // an older wall: its turn comes from its corners
+    facing.turn = cameraTurnFor(body.position.x, body.position.y);
+  }
+  return facing;
 }
 
 // Is this spot inside or behind a wall (or too close to one)? It asks
@@ -174,8 +182,8 @@ const cameraTurnTries = 20; // 20 tries of 5% each
 function openCameraSpot(distance) {
   const spot = new THREE.Vector3();
   for (let i = cameraTurnTries; i >= 0; i = i - 1) {
-    const turn = cameraWallTurn * i / cameraTurnTries;
-    spot.copy(controls.target).addScaledVector(outFromPanel(cameraPanelTilt, turn), distance);
+    const turn = cameraFacing.turn * i / cameraTurnTries;
+    spot.copy(controls.target).addScaledVector(outFromPanel(cameraFacing.tilt, turn), distance);
     spot.y = Math.max(spot.y, cameraFloorHeight); // not under the floor
     if (wallIsInTheWay(spot) === false) {
       return spot;
@@ -188,48 +196,98 @@ function openCameraSpot(distance) {
 
 function placeCameraInFront() {
   bendEverything(); // so the shown body is in the right place first
-  cameraPanelTilt = cameraFacingAt(body.position.x, body.position.y).tilt;
-  cameraWallTurn = cameraTurnFor(body.position.x, body.position.y);
-  isSwinging = false;
+  cameraFacing = facingAtBody();
+  cameraSwing = null;
+  newWallSeconds = 0;
+  keptDistance = cameraDistance;
+  playerZoomed = false;
   controls.target.copy(shownBody.position);
   camera.position.copy(openCameraSpot(cameraDistance));
   controls.update();
 }
 
-// Swinging (step 35): when the body moves onto a panel with a different
-// angle, the camera swings round to face that panel. If you turn the camera
-// yourself, it keeps your turn until the body reaches another panel.
-let isSwinging = false;
-let swingSeconds = 0;       // how long this swing has been going
-const longestSwing = 1.5;   // a swing always stops after this many seconds
+// The gentle camera (Amy): it always follows the climber, but it only turns
+// when the wall really changes direction, and then it turns slowly.
+const smallestSwing = 20 * Math.PI / 180; // a wall that faces less than 20 degrees away doesn't count
+const swingWait = 0.5;                    // seconds on the new wall before the camera starts to turn
+const swingSpeed = 45 * Math.PI / 180;    // how far it turns in a second (so 90 degrees takes 2 seconds)
+const shortestSwing = 0.8;                // but even a small turn takes this many seconds
 
-function swingCameraToPanel(amount, seconds) {
-  const panelTilt = cameraFacingAt(body.position.x, body.position.y).tilt;
-  const wallTurn = cameraTurnFor(body.position.x, body.position.y);
-  if (panelTilt !== cameraPanelTilt || wallTurn !== cameraWallTurn) {
-    cameraPanelTilt = panelTilt; // a new panel: start swinging toward it
-    cameraWallTurn = wallTurn;   // (or a new side of a corner, step 49)
-    isSwinging = true;
-    swingSeconds = 0;
+let cameraSwing = null;     // the turn that's going on now (null = none), see startSwing
+let newWallSeconds = 0;     // how long the body has been on a really different wall
+let keptDistance = cameraDistance; // how far away the camera should be: only you change it, by zooming
+let playerZoomed = false;   // did you zoom since the last turn?
+
+renderer.domElement.addEventListener("wheel", function () {
+  playerZoomed = true;
+});
+
+// Called every frame (by followClimber).
+function swingCameraGently(seconds) {
+  // Has the body been on a really different wall for long enough? (Crossing a
+  // fold and coming straight back sets the clock back to 0.)
+  const facing = facingAtBody();
+  const change = outFromPanel(facing.tilt, facing.turn).angleTo(outFromPanel(cameraFacing.tilt, cameraFacing.turn));
+  if (isDropping || isFlying || change < smallestSwing) {
+    newWallSeconds = 0; // (falling or jumping past a wall doesn't count)
+  } else {
+    newWallSeconds = newWallSeconds + seconds;
   }
-  if (isSwinging === false) {
-    return;
+  if (newWallSeconds >= swingWait) {
+    newWallSeconds = 0;
+    cameraFacing = facing;
+    startSwing();
   }
-  // Where the camera wants to be: straight out from the panel, at the same
-  // distance it is now (so your zoom stays the same).
-  const distance = camera.position.distanceTo(controls.target);
-  // Amy: the camera used to get stuck when it swung to a spot it could never
-  // reach (under the floor, or past another wall in a narrow corner). It kept
-  // swinging forever and undid your turns. openCameraSpot only picks spots it
-  // can reach.
-  const wanted = openCameraSpot(distance);
-  camera.position.lerp(wanted, amount); // a part of the way each frame
-  // Close enough? Then stop swinging, so you can turn the camera yourself again.
-  // (Or out of time: then it stops wherever it is, so it can never get stuck.)
-  swingSeconds = swingSeconds + seconds;
-  if (camera.position.distanceTo(wanted) < 0.01 || swingSeconds > longestSwing) {
-    isSwinging = false;
+  if (cameraSwing !== null) {
+    moveSwing(seconds);
   }
+}
+
+// Work out a turn: where the camera is now, and where it's going, both as
+// arrows from the climber. (openCameraSpot only picks spots it can reach.)
+function startSwing() {
+  const from = camera.position.clone().sub(controls.target);
+  if (playerZoomed) {
+    keptDistance = from.length();
+    playerZoomed = false;
+  }
+  const to = openCameraSpot(keptDistance).sub(controls.target);
+  const angle = from.angleTo(to);
+  cameraSwing = {
+    from: from,
+    to: to,
+    secondsDone: 0,
+    secondsLong: Math.max(shortestSwing, angle / swingSpeed)
+  };
+}
+
+// Do the next bit of the turn.
+function moveSwing(seconds) {
+  cameraSwing.secondsDone = cameraSwing.secondsDone + seconds;
+  const part = Math.min(1, cameraSwing.secondsDone / cameraSwing.secondsLong);
+  const smooth = part * part * (3 - 2 * part); // starts slowly and stops slowly
+
+  // Turn the arrow round, like the hand of a clock. (Going in a straight line
+  // instead would cut the corner and bring the camera closer to the climber.)
+  const fromDirection = cameraSwing.from.clone().normalize();
+  const toDirection = cameraSwing.to.clone().normalize();
+  const wholeTurn = new THREE.Quaternion().setFromUnitVectors(fromDirection, toDirection);
+  const partOfTurn = new THREE.Quaternion().slerp(wholeTurn, smooth); // starts as "no turn"
+  const direction = fromDirection.applyQuaternion(partOfTurn);
+  const distance = cameraSwing.from.length() + (cameraSwing.to.length() - cameraSwing.from.length()) * smooth;
+  camera.position.copy(controls.target).addScaledVector(direction, distance);
+
+  if (part === 1) {
+    cameraSwing = null; // done
+  }
+}
+
+// You're turning the camera yourself, so the automatic turn stops. Your view
+// stays until the body gets to a wall that's really different from this one.
+function playerTurnsCamera() {
+  cameraSwing = null;
+  newWallSeconds = 0;
+  cameraFacing = facingAtBody();
 }
 
 placeCameraInFront();
@@ -427,9 +485,7 @@ function positionDrain() {
       continue;
     }
     const hold = findHold(climber[limb]);
-    const dx = sideGap(hold.x, bodySpot.x, hold.y);
-    const dy = hold.y - (bodySpot.y + limbJoinHeight[limb]);
-    const distance = Math.sqrt(dx * dx + dy * dy);
+    const distance = reachBetween(hold.x, hold.y, bodySpot.x, bodySpot.y + limbJoinHeight[limb]);
     if (distance > stretchedPart * maxLimbStretch[limb]) {
       stretchedLimbs = stretchedLimbs + 1;
     }
@@ -653,9 +709,7 @@ function updatePositionText() {
 // Is this a long move? (The limb travels farther than longMoveDistance.)
 function isLongMove(limb, hold) {
   const oldHold = findHold(climber[limb]);
-  const dx = sideGap(hold.x, oldHold.x, hold.y); // straight across corners (Amy)
-  const dy = hold.y - oldHold.y;
-  const travel = Math.sqrt(dx * dx + dy * dy);
+  const travel = reachBetween(hold.x, hold.y, oldHold.x, oldHold.y); // straight across folds (Amy)
   return travel > longMoveDistance;
 }
 
@@ -781,7 +835,7 @@ const cameraOffset = new THREE.Vector3();  // the arrow from the climber to the 
 
 // Turn the camera around the climber by however far the mouse moved.
 function turnCamera(moveX, moveY) {
-  isSwinging = false; // you're turning it yourself, so the automatic swing stops
+  playerTurnsCamera(); // the automatic turn stops
   const spotBefore = camera.position.clone();
 
   // Where is the camera compared to the point it circles (the climber)?
@@ -1251,7 +1305,7 @@ renderer.domElement.addEventListener("pointermove", function (event) {
     // Without our dot, the camera controls do the turning. That stops the
     // automatic swing too, like in turnCamera.
     if (cursorIsOn === false && event.buttons !== 0) {
-      isSwinging = false;
+      playerTurnsCamera();
     }
     return;
   }
@@ -1537,8 +1591,8 @@ function isAcrossACrack(limbHolds, moves) {
   }
   const bodySpot = findBodySpot(limbHolds);
   return moves.some(function (move) {
-    const join = wallPoint(bodySpot.x, bodySpot.y + limbJoinHeight[move.limb], 0.15); // 0.15 = the wall's front
-    const hold = wallPoint(move.hold.x, move.hold.y, 0.15);
+    const join = wallPoint(bodySpot.x, bodySpot.y + limbJoinHeight[move.limb], 0.35); // 0.35 = where the cubes are
+    const hold = wallPoint(move.hold.x, move.hold.y, 0.35);
     return join.distanceTo(hold) > maxLimbStretch[move.limb] + crackWiggleRoom;
   });
 }
@@ -2115,6 +2169,7 @@ function restartFrom(holds) {
   clearTimeout(fallTimer);
   isFalling = false;
   isDropping = false;
+  stopRealFall();
 
   // Stop any rest that was happening, and forget where you've rested.
   clearInterval(restTimer);
@@ -2233,6 +2288,17 @@ function moveDown(shape, drop, floorHeight) {
 // "seconds" is how much time passed since the last frame.
 // (Only the 3D shapes move. restartFrom() fixes the climber's data later.)
 function updateFall(seconds) {
+  if (panelWallIsOn()) {
+    // Connected panels: fall straight down in the real world (see fall.js).
+    if (isFallingForReal() === false) {
+      startRealFall(fallSpeed);
+    }
+    if (moveRealFall(seconds, gravity)) {
+      landOnMat();
+    }
+    return;
+  }
+
   // Gravity makes the climber fall faster and faster.
   fallSpeed = fallSpeed + gravity * seconds;
   const drop = fallSpeed * seconds;
@@ -2248,15 +2314,18 @@ function updateFall(seconds) {
   }
 
   if (everythingLanded) {
-    isDropping = false;
-    playLanding(); // step 40: thump on the mat
-
-    // Lie on the mat for a moment, then start again from the ground.
-    fallTimer = setTimeout(function () {
-      restartFrom(fallRestartHolds);
-      statusText.textContent = fallEndMessage;
-    }, landedWaitTime);
+    landOnMat();
   }
+}
+
+// The fall is over: lie on the mat for a moment, then start again from the ground.
+function landOnMat() {
+  isDropping = false;
+  playLanding(); // step 40: thump on the mat
+  fallTimer = setTimeout(function () {
+    restartFrom(fallRestartHolds);
+    statusText.textContent = fallEndMessage;
+  }, landedWaitTime);
 }
 
 // 17b. Jumping: a dyno (step 31). Press J and all four limbs let go. The body
@@ -2524,9 +2593,8 @@ function feetComeOff() {
       continue; // in the air already
     }
     const hold = findHold(climber[foot]);
-    const dx = sideGap(hold.x, body.position.x, hold.y);
-    const dy = hold.y - (body.position.y + limbJoinHeight[foot]);
-    if (Math.sqrt(dx * dx + dy * dy) > maxLimbStretch[foot]) {
+    const joinY = body.position.y + limbJoinHeight[foot];
+    if (reachBetween(hold.x, hold.y, body.position.x, joinY) > maxLimbStretch[foot]) {
       limbInAir[foot] = true;
       airOffset[foot] = limbMarkers[foot].position.clone().sub(body.position); // hang where it is now
       statusText.textContent = limbLabels[foot] + " came off! Catch a hold with a hand!";
@@ -2598,13 +2666,11 @@ function sagIntoCatch(seconds) {
     for (const limb of caughtLimbs) {
       const hold = findHold(climber[limb]);
       const joinY = target.y + limbJoinHeight[limb];
-      const dx = sideGap(target.x, hold.x, hold.y);
-      const dy = joinY - hold.y;
-      const distance = Math.sqrt(dx * dx + dy * dy);
+      const distance = reachBetween(hold.x, hold.y, target.x, joinY);
       const reach = maxLimbStretch[limb];
       if (distance > reach) {
         target.x = hold.x + (target.x - hold.x) / distance * reach;
-        target.y = hold.y + dy / distance * reach - limbJoinHeight[limb];
+        target.y = hold.y + (joinY - hold.y) / distance * reach - limbJoinHeight[limb];
       }
     }
   }
@@ -3086,7 +3152,7 @@ function followClimber(seconds) {
 
   controls.target.add(step);
   camera.position.add(step);
-  swingCameraToPanel(amount, seconds); // face a new panel's angle (step 35)
+  swingCameraGently(seconds); // turn to face a new wall, if it's really different
   keepCameraAboveFloor();
   controls.update();
 }
@@ -3157,13 +3223,12 @@ function showWorldBehindMenu(route) {
 
   // Far enough back to see the whole strip and the
   // whole wall, in the part of the screen the panel doesn't cover.
-  // (The gap between two lanes' middles is the room each lane takes up:
-  // 3 in a world, more for your own climbs, which are 6 wide.)
-  let stripWidth = 6;
-  if (lanes.length > 1) {
-    const laneGap = (lanes[lanes.length - 1].centerX - lanes[0].centerX) / (lanes.length - 1);
-    stripWidth = laneGap * lanes.length;
-  }
+  // (Each lane's "room" says how much space its wall takes up: see wall.js.)
+  const firstLane = lanes[0];
+  const lastLane = lanes[lanes.length - 1];
+  const stripLeft = firstLane.centerX + firstLane.room.left;
+  const stripRight = lastLane.centerX + lastLane.room.right;
+  const stripWidth = stripRight - stripLeft;
   const canvasWidth = renderer.domElement.clientWidth;
   const openPart = 1 - menuPanelWidth / canvasWidth; // how much of the screen you can see
   const halfView = Math.tan(camera.fov * Math.PI / 360); // half the view, per unit away
@@ -3171,20 +3236,13 @@ function showWorldBehindMenu(route) {
   // The tallest wall in the strip (a tilted panel is a bit less tall than its length).
   let wallTop = 0;
   for (const lane of lanes) {
-    let top = 0;
-    for (const panel of lane.panels) {
-      top = top + panel.height * Math.cos(panel.tilt);
-    }
-    wallTop = Math.max(wallTop, top);
+    wallTop = Math.max(wallTop, lane.room.top);
   }
   const backForHeight = (wallTop / 2 + 1.5) / halfView;
   // Overhangs stick out toward you, so back up that much more (step 39).
   let mostOut = 0;
   for (const lane of lanes) {
-    for (const panel of lane.panels) {
-      const topOut = panel.frontZ + panel.height * Math.sin(panel.tilt); // the panel's top edge
-      mostOut = Math.max(mostOut, panel.frontZ, topOut);
-    }
+    mostOut = Math.max(mostOut, lane.room.out);
   }
   const distance = Math.min(Math.max(backForWidth, backForHeight) + mostOut, controls.maxDistance);
 
@@ -3194,10 +3252,7 @@ function showWorldBehindMenu(route) {
   const slide = (menuPanelWidth / 2) / canvasWidth * viewWidth;
 
   // The strip's middle (with an even number of climbs, it's between two lanes).
-  let stripMiddle = 0;
-  if (lanes.length > 0) {
-    stripMiddle = (lanes[0].centerX + lanes[lanes.length - 1].centerX) / 2;
-  }
+  const stripMiddle = (stripLeft + stripRight) / 2;
 
   // Look at the middle of the wall (a little lower, for the floor and signs).
   const lookHeight = wallTop / 2 - 0.5;

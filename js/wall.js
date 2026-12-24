@@ -39,7 +39,9 @@ import { scene } from "./scene.js";
 import { game, allRoutes } from "./state.js";
 import { worlds } from "./worlds.js";
 import {
-  makePanelMeshes, usePanelWall, panelWallIsOn, panelPointAt, panelLeanAt, panelTurnAt, panelSpotFromRay, pushFromPanels
+  makePanelMeshes, usePanelWall, panelWallIsOn, panelPointAt, panelReachBetween, panelCornerAngle, panelLeanAt,
+  panelFacingAt, panelSpotFromRay, pushFromPanels, pushOutOfBoards, foldedPanelsOf, panelUnder, pushOntoPanel,
+  movePanelWall, panelMaterial
 } from "./panels.js";
 
 const wallWidth = 6;        // left to right (x from -3 to 3) for a climb on its own
@@ -61,9 +63,11 @@ const panelMeshes = []; // every panel, join strip and sign in the scene, so we 
 let laneHalfWidth = wallWidth / 2;
 
 // Every lane of the strip, from left to right, like
-//   { route, centerX, panels }
-// centerX is the middle of the lane (yours is 0), and panels is that
-// lane's own panel layout (from layOutPanels).
+//   { route, centerX, panels, room, material }
+// centerX is where the lane's own x = 0 is (yours is 0), and panels is that
+// lane's own panel layout (from layOutPanels). room is how much space its wall
+// takes up (see roomForLane). A lane made of connected panels has panelWall
+// too, and its panels are folded by panels.js instead.
 let lanes = [];
 
 // Where each panel is, worked out by layOutPanels. Each one is like
@@ -282,6 +286,9 @@ function wallFacing(x, y, z, panelList = panels) {
 // whole degrees, like a corner's own angle: 90 is square like a room, and 180
 // means both spots' walls face the same way. leftSpot is the one further left.
 function cornerAngleBetween(leftSpot, rightSpot) {
+  if (panelWallIsOn()) {
+    return panelCornerAngle(leftSpot.x, leftSpot.y, rightSpot.x, rightSpot.y, frontDepth);
+  }
   const leftTurn = wallTurnAt(leftSpot);
   const rightTurn = wallTurnAt(rightSpot);
   return Math.round(180 - (rightTurn - leftTurn) * 180 / Math.PI);
@@ -306,12 +313,30 @@ function wallTurnAt(spot) {
 const cubeDepth = 0.35;
 function sideGap(xA, xB, y) {
   const flatGap = xA - xB;
-  const isPlain = panelWallIsOn() === false && cornersAt(y).length === 0 && twistPart(panelAt(y), y) === null;
+  if (panelWallIsOn()) {
+    return Math.sign(flatGap) * panelReachBetween(xA, y, xB, y, cubeDepth, frontDepth);
+  }
+  const isPlain = cornersAt(y).length === 0 && twistPart(panelAt(y), y) === null;
   if (isPlain) {
     return flatGap;
   }
   const straight = wallPoint(xA, y, cubeDepth).distanceTo(wallPoint(xB, y, cubeDepth));
   return Math.sign(flatGap) * Math.min(Math.abs(flatGap), straight);
+}
+
+// How far an arm or a leg has to reach between two map spots: from a hold to
+// the shoulder or hip (or to another hold). Every reach rule asks this. On a
+// flat wall it's just Pythagoras. On a wall of connected panels it goes
+// straight across every fold that bends toward you. On the older walls it goes
+// straight across corners, but still along the wall going up and down, so the
+// built-in climbs are as hard as they always were.
+function reachBetween(holdX, holdY, x, y) {
+  if (panelWallIsOn()) {
+    return panelReachBetween(holdX, holdY, x, y, cubeDepth, frontDepth);
+  }
+  const dx = sideGap(holdX, x, holdY);
+  const dy = holdY - y;
+  return Math.sqrt(dx * dx + dy * dy);
 }
 
 // Which panel is this flat height on? Below the floor counts as the first
@@ -353,7 +378,7 @@ function wallAngleAt(x, y) {
 // older walls work out their turn in main.js, from their corners).
 function cameraFacingAt(x, y) {
   if (panelWallIsOn()) {
-    return { tilt: panelLeanAt(x, y), turn: panelTurnAt(x, y) };
+    return panelFacingAt(x, y);
   }
   return { tilt: tiltAt(y), turn: null };
 }
@@ -362,10 +387,14 @@ function cameraFacingAt(x, y) {
 // 3D spot on the bent wall. x never changes. Going up the panel moves along
 // its slope (cos, sin), and going out moves along the panel's "out" direction,
 // which is the slope turned a quarter turn (-sin, cos).
-// (panelList is optional, like in panelAt.)
+// (panelList is optional, like in panelAt. Another lane's panels can be of
+// either kind: stacked ones, or connected ones folded by panels.js.)
 function wallPoint(x, y, z, panelList = panels) {
-  if (panelWallIsOn()) {
+  if (panelList === panels && panelWallIsOn()) {
     return panelPointAt(x, y, z, frontDepth);
+  }
+  if (panelList[0].matrix !== undefined) { // only connected panels have a matrix
+    return panelPointAt(x, y, z, frontDepth, panelList);
   }
   const panel = panelAt(y, panelList);
   const along = y - panel.startY;  // how far up this panel
@@ -567,29 +596,13 @@ function clearWall() {
   usePanelWall(null, frontDepth);
 }
 
-// Build a wall made of connected panels (see panels.js). While one is up, the
-// functions in this file that say where things are (wallPoint, sideGap,
-// flatSpotFromRay...) ask panels.js instead.
-function buildPanelWall(panelWall) {
-  lanes = [];  // no world strip
-  panels = []; // none of the older, stacked kind of panel
-  laneHalfWidth = wallWidth / 2;
-  usePanelWall(panelWall, frontDepth);
-  for (const mesh of makePanelMeshes(panelWall, frontDepth, wallThickness)) {
-    scene.add(mesh);
-    panelMeshes.push(mesh); // so clearWall takes it away later
-  }
-}
-
 // Take away the old wall and build a new one for game.route: its whole
-// world strip, with game.route's lane in the middle.
+// world strip (or My climbs row), with game.route's lane in the middle.
+// While you're on a wall of connected panels (see panels.js), the functions in
+// this file that say where things are (wallPoint, sideGap, flatSpotFromRay...)
+// ask panels.js instead.
 function buildWall() {
   clearWall();
-  if (game.route.panelWall !== undefined) {
-    buildPanelWall(game.route.panelWall);
-    return;
-  }
-
   const stripRoutes = stripRoutesFor(game.route);
   const isStrip = stripRoutes.length > 1;
   let width = wallWidth;       // the room each lane takes up
@@ -605,49 +618,125 @@ function buildWall() {
   }
   laneHalfWidth = panelWidth / 2; // the climber stays on your lane's own panels
 
-  // Work out each lane: your lane at 0, the others laneWidth apart.
-  const yourPlace = stripRoutes.indexOf(game.route);
-  lanes = [];
-  for (let i = 0; i < stripRoutes.length; i = i + 1) {
-    lanes.push({
-      route: stripRoutes[i],
-      centerX: (i - yourPlace) * width,
-      panels: panelsOfLane(stripRoutes[i], (i - yourPlace) * width),
-      // Each lane gets its own copy of the wall's color, so one lane can
-      // light up on its own (see lightUpLane).
-      material: wallMaterial.clone()
-    });
+  lanes = layOutLanes(stripRoutes, width);
+  if (game.route.panelWall !== undefined) {
+    panels = []; // none of the older, stacked kind of panel
+    usePanelWall(game.route.panelWall, frontDepth);
+  } else {
+    panels = panelsOf(game.route); // the rules use your lane's panels
   }
-  panels = panelsOf(game.route); // the rules use your lane's panels
 
   for (let i = 0; i < lanes.length; i = i + 1) {
     const lane = lanes[i];
-    // Step 49: each panel is a box on each side of each of its folds.
-    // Amy: a panel's twist (at its bottom) is a curved sheet of its own.
-    const leftEdge = lane.centerX - panelWidth / 2;
-    const rightEdge = lane.centerX + panelWidth / 2;
-    for (const panel of lane.panels) {
-      let boxBottom = 0; // how far up the panel the boxes start
-      if (panel.twistFrom !== undefined) {
-        boxBottom = panel.twistHeight;
-        addTwist(lane, panel, leftEdge, rightEdge);
+    if (lane.panelWall !== undefined) {
+      drawPanelLane(lane);
+    } else {
+      drawStackedLane(lane, panelWidth);
+      // Join this lane smoothly to the next one (not after the last lane, and
+      // not to connected panels: their edges can be any shape).
+      if (i < lanes.length - 1 && lanes[i + 1].panelWall === undefined) {
+        addJoin(lane, lanes[i + 1], panelWidth);
       }
-      // Each piece between folds is a solid sheet from the top of the
-      // twist (or the panel's bottom) to the panel's top. It's drawn from
-      // wallPoint, like the twist, so the pieces always meet (Amy).
-      const pieces = piecesBetweenFolds(panel.corners, leftEdge, rightEdge);
-      const ys = [panel.startY + boxBottom, panel.startY + panel.height];
-      const mesh = addWallSheet(lane, pieces, ys);
-      if (panel === lane.panels[0]) {
-        mesh.userData.hasOwnMaterial = true; // dispose the lane's color once, with its first panel
-      }
-    }
-    // Join this lane smoothly to the next one (not after the last lane).
-    if (i < lanes.length - 1) {
-      addJoin(lane, lanes[i + 1], panelWidth);
     }
     if (isStrip) {
       addSign(lane);
+    }
+  }
+}
+
+// Work out where each lane goes: your lane at 0, and the others side by side
+// next to it. width is the room an older wall takes up. A wall of connected
+// panels takes up as much as it needs.
+const panelLaneGap = 0.5; // empty space on each side of a wall of connected panels
+
+function layOutLanes(stripRoutes, width) {
+  const laidOut = [];
+  let edge = 0; // where the last lane ended
+  for (const route of stripRoutes) {
+    const room = roomForLane(route, width);
+    // centerX is where the lane's own x = 0 goes.
+    laidOut.push({ route: route, room: room, centerX: edge - room.left });
+    edge = edge + room.right - room.left;
+  }
+
+  const yourLane = laidOut.find(function (lane) {
+    return lane.route === game.route;
+  });
+  const yourX = yourLane.centerX;
+  for (const lane of laidOut) {
+    lane.centerX = lane.centerX - yourX;
+    // Each lane gets its own copy of the wall's color, so one lane can
+    // light up on its own (see lightUpLane).
+    if (lane.route.panelWall !== undefined) {
+      lane.panelWall = movePanelWall(lane.route.panelWall, lane.centerX);
+      lane.panels = foldedPanelsOf(lane.panelWall, frontDepth);
+      lane.material = panelMaterial.clone();
+    } else {
+      lane.panels = panelsOfLane(lane.route, lane.centerX);
+      lane.material = wallMaterial.clone();
+    }
+  }
+  return laidOut;
+}
+
+// How much room a route's wall takes up in the real world, measured from its
+// own x = 0: how far it goes to the left and right, how high its top is, and
+// how far it sticks out toward you.
+function roomForLane(route, width) {
+  if (route.panelWall === undefined) {
+    const room = { left: -width / 2, right: width / 2, top: 0, out: 0 };
+    for (const panel of panelsOf(route)) {
+      const topOut = panel.frontZ + panel.height * Math.sin(panel.tilt); // the panel's top edge
+      room.top = room.top + panel.height * Math.cos(panel.tilt);
+      room.out = Math.max(room.out, panel.frontZ, topOut);
+    }
+    return room;
+  }
+  // Connected panels: a box around every corner of the folded wall.
+  const box = new THREE.Box3();
+  for (const mesh of makePanelMeshes(route.panelWall, frontDepth, wallThickness)) {
+    mesh.geometry.computeBoundingBox();
+    box.union(mesh.geometry.boundingBox);
+    mesh.geometry.dispose(); // we only needed its size
+  }
+  return {
+    left: box.min.x - panelLaneGap,
+    right: box.max.x + panelLaneGap,
+    top: box.max.y,
+    out: Math.max(0, box.max.z)
+  };
+}
+
+// Draw a lane that's a wall of connected panels.
+function drawPanelLane(lane) {
+  const meshes = makePanelMeshes(lane.panelWall, frontDepth, wallThickness, lane.material);
+  for (const mesh of meshes) {
+    scene.add(mesh);
+    panelMeshes.push(mesh); // so clearWall takes it away later
+  }
+  meshes[0].userData.hasOwnMaterial = true; // dispose the lane's color once, with its first panel
+}
+
+// Draw a lane with the older kind of wall: panels stacked on top of each other.
+function drawStackedLane(lane, panelWidth) {
+  // Step 49: each panel is a box on each side of each of its folds.
+  // Amy: a panel's twist (at its bottom) is a curved sheet of its own.
+  const leftEdge = lane.centerX - panelWidth / 2;
+  const rightEdge = lane.centerX + panelWidth / 2;
+  for (const panel of lane.panels) {
+    let boxBottom = 0; // how far up the panel the boxes start
+    if (panel.twistFrom !== undefined) {
+      boxBottom = panel.twistHeight;
+      addTwist(lane, panel, leftEdge, rightEdge);
+    }
+    // Each piece between folds is a solid sheet from the top of the
+    // twist (or the panel's bottom) to the panel's top. It's drawn from
+    // wallPoint, like the twist, so the pieces always meet (Amy).
+    const pieces = piecesBetweenFolds(panel.corners, leftEdge, rightEdge);
+    const ys = [panel.startY + boxBottom, panel.startY + panel.height];
+    const mesh = addWallSheet(lane, pieces, ys);
+    if (panel === lane.panels[0]) {
+      mesh.userData.hasOwnMaterial = true; // dispose the lane's color once, with its first panel
     }
   }
 }
@@ -913,11 +1002,17 @@ function addSign(lane) {
       leftMostX = Math.min(leftMostX, hold.x);
     }
   }
-  // (But never hanging off the left edge of the wall.)
-  const tagX = Math.max(leftMostX - 0.25 - tagWidth / 2, -laneHalfWidth + tagWidth / 2 + 0.05);
-  sign.position.copy(wallPoint(lane.centerX + tagX, tagHeightUp, 0.16, lane.panels));
+  let tagSpot = { x: lane.centerX + leftMostX - 0.25 - tagWidth / 2, y: tagHeightUp };
+  // (But never hanging off the wall's edge.)
+  if (lane.panelWall !== undefined) {
+    // Connected panels: move it onto the closest panel, away from all its sides.
+    tagSpot = pushOntoPanel(panelUnder(tagSpot.x, tagSpot.y, lane.panels), tagSpot, tagWidth / 2, tagWidth / 2);
+  } else {
+    tagSpot.x = Math.max(tagSpot.x, lane.centerX - laneHalfWidth + tagWidth / 2 + 0.05);
+  }
+  sign.position.copy(wallPoint(tagSpot.x, tagSpot.y, 0.16, lane.panels));
   // Facing out from the wall right there (even past a fold, step 49).
-  sign.quaternion.copy(wallFacing(lane.centerX + tagX, tagHeightUp, 0.16, lane.panels));
+  sign.quaternion.copy(wallFacing(tagSpot.x, tagSpot.y, 0.16, lane.panels));
   sign.userData.isSign = true;
   scene.add(sign);
   panelMeshes.push(sign);
@@ -929,4 +1024,10 @@ function pushFromWall(spot, clearance, deepest) {
   return pushFromPanels(spot, clearance, deepest, frontDepth);
 }
 
-export { cameraFacingAt, pushFromWall, buildWall, wallPoint, tiltAt, flatSpotFromRay, lanes, laneHalfWidth, lightUpLane, panels, panelDirections, sheetAmounts, wallFacing, cornersAt, cornerWallLength, cornerAngleBetween, sideGap, wallAngleAt };
+// The same for a falling climber, but from every side of the panels: front,
+// back and edges.
+function pushOutOfWall(spot, room) {
+  return pushOutOfBoards(spot, room, frontDepth, wallThickness);
+}
+
+export { cameraFacingAt, pushFromWall, pushOutOfWall, buildWall, wallPoint, tiltAt, flatSpotFromRay, lanes, laneHalfWidth, lightUpLane, panels, panelDirections, sheetAmounts, wallFacing, cornersAt, cornerWallLength, cornerAngleBetween, sideGap, reachBetween, wallAngleAt };

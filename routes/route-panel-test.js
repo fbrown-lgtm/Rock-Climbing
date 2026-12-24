@@ -1,5 +1,5 @@
 // A climb for testing connected panels (see js/panels.js). It isn't in the
-// menu: the route maker's "New draft on the panel wall" button starts a new
+// menu: the route maker's "New draft: test wall" button starts a new
 // draft with a COPY of it. So if you change the numbers here, refresh and click
 // that button again to see what happens (older drafts keep their old copy).
 export const panelTest = {
