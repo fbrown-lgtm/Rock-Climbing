@@ -10,6 +10,7 @@ import { game } from "./state.js";
 import { findHold, freeSpotId, isFree } from "./holds.js";
 import { addBentCopy, standing } from "./bend.js";
 import { laneHalfWidth, sideGap, wallPoint } from "./wall.js";
+import { panelWallIsOn, keepOnPanels } from "./panels.js";
 
 // 8. The climber's data: which hold each limb is on, by hold id.
 //    It starts as a copy of the route's start positions.
@@ -979,6 +980,10 @@ function keepBelowHead(limb, bodySpot, spot) {
 const laneEdgeGap = 0.1;
 
 function keepInLane(spot) {
+  // A wall of connected panels can be any shape, so stop at its real edges.
+  if (panelWallIsOn()) {
+    return keepOnPanels(spot, laneEdgeGap);
+  }
   const edge = laneHalfWidth - laneEdgeGap;
   if (spot.x > edge) {
     spot.x = edge;

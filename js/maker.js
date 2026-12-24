@@ -10,6 +10,12 @@ import { buildWall, wallPoint, flatSpotFromRay } from "./wall.js";
 import { buildHolds } from "./holds.js";
 import { setClimberVisible, limbsNotOverstretched } from "./climber.js";
 import { isTyping } from "./menu.js";
+import { panelTest } from "../routes/route-panel-test.js";
+import { isOnPanels, panelIdAt } from "./panels.js";
+import {
+  onePanelWall, findPanel, attachPanel, panelAndAttached, deletePanel, findBadPanels, findCracks, leanText,
+  showHelpers, hideHelpers, plusUnderLaser
+} from "./shaper.js";
 import {
   playPlaceHold, playAddPanel, playSetHold, playDeleteHold, playRemovePanel, playNotReady, playColorChange, setFlyWind,
   playHoldType, playCheckOk, playNewDraft, playOpenDraft, playCopyDraft, playDeleteDraft
@@ -54,6 +60,7 @@ function currentWork() {
     grade: makerRoute.grade,
     holdColor: makerRoute.holdColor,
     wallPanels: makerRoute.wallPanels,
+    panelWall: makerRoute.panelWall, // only for a wall of connected panels (undefined = none)
     startIds: startIds,
     holds: makerRoute.holds,
     nextHoldNumber: nextHoldNumber,
@@ -83,6 +90,7 @@ function useWork(work) {
   makerRoute.grade = work.grade;
   makerRoute.holdColor = work.holdColor;
   makerRoute.wallPanels = work.wallPanels;
+  makerRoute.panelWall = work.panelWall;
   // A draft from before Amy's change has its corners on the whole route
   // (and the first version had one "corner": a right one). Copy them
   // onto every panel that doesn't have its own.
@@ -313,6 +321,10 @@ const setModes = [
   { id: "finish", label: "Place finish" },
   { id: "start", label: "Place start" }
 ];
+// Only for walls of connected panels (panel editor, step 3).
+const shapeModes = [
+  { id: "shape", label: "Shape panels" }
+];
 let chosenMode = "place";
 
 const gridSize = 0.1;     // holds snap to a 0.1 grid
@@ -330,6 +342,7 @@ const gradeBox = document.getElementById("maker-grade");
 const colorBox = document.getElementById("maker-color");
 const wallList = document.getElementById("maker-wall-list");
 const typeArea = document.getElementById("maker-types");
+const shapeModeArea = document.getElementById("maker-shape-mode");
 const placeModeArea = document.getElementById("maker-place-modes");
 const setModeArea = document.getElementById("maker-set-modes");
 const resetButton = document.getElementById("maker-reset");
@@ -416,16 +429,28 @@ renderer.domElement.addEventListener("pointerup", function (event) {
   mousePoint.x = ((event.clientX - box.left) / box.width) * 2 - 1;
   mousePoint.y = -((event.clientY - box.top) / box.height) * 2 + 1;
   raycaster.setFromCamera(mousePoint, camera);
+  if (chosenMode === "shape") {
+    clickToShape();
+    return;
+  }
   if (flatSpotFromRay(raycaster.ray, 0.15, clickSpot) === null) {
     return; // missed the wall
   }
   clickWall(snap(clickSpot.x), snap(clickSpot.y));
 });
 
+// Is this spot on the wall?
+function isOnWall(x, y) {
+  if (makerRoute.panelWall !== undefined) {
+    return isOnPanels(x, y) && y >= gridSize; // (not right down on the floor)
+  }
+  return Math.abs(x) <= wallHalfWidth && y >= gridSize && y <= wallLength();
+}
+
 // Put a new hold of the chosen type at this spot. Gives back the new hold,
 // or null if it can't go there (the message says why).
 function placeHoldAt(x, y) {
-  if (Math.abs(x) > wallHalfWidth || y < gridSize || y > wallLength()) {
+  if (isOnWall(x, y) === false) {
     messageText.textContent = "That's off the wall.";
     return null;
   }
@@ -589,6 +614,7 @@ function makeChoiceButtons(area, choices, labelOf, isPicked, pick) {
 }
 
 function showChoices() {
+  showShapeTools(); // first, because it can change the mode
   makeChoiceButtons(typeArea, holdTypes,
     function (type) { return holdTypeLabels[type] || type; },
     function (type) { return type === chosenType; },
@@ -597,6 +623,10 @@ function showChoices() {
     function (mode) { return mode.label; },
     function (mode) { return mode.id === chosenMode; },
     function (mode) { chosenMode = mode.id; });
+  makeChoiceButtons(shapeModeArea, shapeModes,
+    function (mode) { return mode.label; },
+    function (mode) { return mode.id === chosenMode; },
+    function (mode) { chosenMode = mode.id; messageText.textContent = "Click a panel to pick it."; });
   makeChoiceButtons(setModeArea, setModes,
     function (mode) { return mode.label; },
     function (mode) { return mode.id === chosenMode; },
@@ -606,6 +636,13 @@ function showChoices() {
 // The wall panel rows: a height box, an angle box, and a remove button each.
 function showWallList() {
   wallList.innerHTML = "";
+  // Connected panels don't have these rows: they have the shape tools instead.
+  const hasPanelWall = makerRoute.panelWall !== undefined;
+  document.getElementById("maker-add-panel").style.display = hasPanelWall ? "none" : "";
+  document.getElementById("maker-shape").style.display = hasPanelWall ? "block" : "none";
+  if (hasPanelWall) {
+    return;
+  }
   makerRoute.wallPanels.forEach(function (panel, index) {
     const row = document.createElement("div");
     row.className = "maker-wall-row";
@@ -718,23 +755,171 @@ document.getElementById("maker-add-panel").addEventListener("click", function ()
   rebuildWall();
 });
 
+// --- A wall of connected panels (panel editor) ---
+
+// Start a new draft on a panel wall. (The open draft is kept.)
+function openPanelDraft(name, panelWall) {
+  saveMakerWork();
+  const work = emptyWork(name);
+  let number = 2;
+  while (nameIsUsed(work.name)) {
+    work.name = name + " " + number;
+    number = number + 1;
+  }
+  work.panelWall = panelWall;
+  drafts.push(work);
+  return work;
+}
+
+// A new draft with one panel, to build your own wall from.
+document.getElementById("maker-panel-new").addEventListener("click", function () {
+  useWork(openPanelDraft("Panel Route", onePanelWall()));
+  chosenMode = "shape";
+  pickedPanelId = "panel1";
+  showPanelValues();
+  messageText.textContent = "Click a green + to attach another panel to that side.";
+  playNewDraft();
+});
+
+// A new draft on the test wall from route-panel-test.js, with its holds.
+document.getElementById("maker-panel-draft").addEventListener("click", function () {
+  // Full copies, so changing this draft can't change the test route.
+  const copy = JSON.parse(JSON.stringify(panelTest));
+  const work = openPanelDraft(copy.name, copy.panelWall);
+  work.holds = copy.holds;
+  work.holdColor = copy.holdColor;
+  work.nextHoldNumber = work.holds.length + 1; // its holds are m1, m2, m3...
+  work.startIds = copy.startIds;
+  work.finishId = copy.finishId;
+  useWork(work);
+  showPanelValues();
+  messageText.textContent = "This wall is 6 connected panels. Place holds on it, or click Try it.";
+  playNewDraft();
+});
+
+// Shaping (step 3): click a panel to pick it, then change its angle, attach
+// panels to its sides, or delete it.
+let pickedPanelId = null; // the picked panel (null = none)
+const panelAngleBox = document.getElementById("maker-panel-angle");
+const panelLeanText = document.getElementById("maker-panel-lean");
+const panelProblemText = document.getElementById("maker-panel-problem");
+const deletePanelButton = document.getElementById("maker-panel-delete");
+const biggestFold = 90;     // an attached panel folds at most this far either way
+const biggestFirstLean = 80; // the first panel can't lie flat on the floor
+
+// Show the picked panel's angle, and redraw the yellow, the + buttons and the red.
+function showShapeTools() {
+  disarmDeletePanel();
+  const panelWall = makerRoute.panelWall;
+  if (panelWall === undefined) {
+    pickedPanelId = null;
+    if (chosenMode === "shape") {
+      chosenMode = "place"; // this draft has no connected panels
+    }
+    hideHelpers();
+    return;
+  }
+  // The picked panel might be gone (deleted, or another draft was opened).
+  if (pickedPanelId !== null && findPanel(panelWall, pickedPanelId) === undefined) {
+    pickedPanelId = null;
+  }
+  const isPicked = chosenMode === "shape" && pickedPanelId !== null;
+  document.getElementById("maker-picked-panel").style.display = isPicked ? "block" : "none";
+  if (isPicked) {
+    const panel = findPanel(panelWall, pickedPanelId);
+    panelAngleBox.value = panel.angle;
+    panelLeanText.textContent = "It's really " + leanText(panelWall, pickedPanelId) + ".";
+    deletePanelButton.disabled = panel.attachedTo === undefined; // the first panel stays
+  }
+
+  let problem = "";
+  if (findBadPanels(panelWall).length > 0) {
+    problem = "Red panels go through each other or under the floor. Change an angle to fix them.";
+  } else if (findCracks(panelWall).length > 0) {
+    problem = "Red lines are cracks: those panels don't really touch, so you can't climb across a wide one.";
+  }
+  panelProblemText.textContent = problem;
+  showHelpers(panelWall, isPicked ? pickedPanelId : null);
+}
+
+// A click on the wall while shaping (the laser is already aimed).
+function clickToShape() {
+  disarmReset(); // doing something else cancels a half-done Reset climb
+  const sideNumber = plusUnderLaser(raycaster);
+  if (sideNumber !== null) {
+    pickedPanelId = attachPanel(makerRoute.panelWall, pickedPanelId, sideNumber); // pick the new one
+    playAddPanel();
+    rebuildWall();
+    messageText.textContent = "Attached a panel. Change its angle to fold it.";
+    return;
+  }
+  pickedPanelId = null;
+  if (flatSpotFromRay(raycaster.ray, 0.15, clickSpot) !== null) {
+    pickedPanelId = panelIdAt(clickSpot.x, clickSpot.y); // null if it missed every panel
+  }
+  if (pickedPanelId === null) {
+    messageText.textContent = "Click a panel to pick it.";
+  } else {
+    messageText.textContent = "Picked a panel. Click a + to attach another one to that side.";
+  }
+  showShapeTools();
+}
+
+panelAngleBox.addEventListener("change", function () {
+  const panel = findPanel(makerRoute.panelWall, pickedPanelId);
+  const biggest = panel.attachedTo === undefined ? biggestFirstLean : biggestFold;
+  panel.angle = Math.max(-biggest, Math.min(biggest, Number(panelAngleBox.value) || 0));
+  rebuildWall(); // this also shows the angle that was really used
+});
+
+// Delete panel: two clicks, because everything attached after it goes too.
+let deletePanelIsArmed = false;
+
+function disarmDeletePanel() {
+  deletePanelIsArmed = false;
+  deletePanelButton.textContent = "Delete panel";
+}
+
+deletePanelButton.addEventListener("click", function () {
+  const panelCount = panelAndAttached(makerRoute.panelWall, pickedPanelId).length;
+  if (deletePanelIsArmed === false) {
+    disarmReset();
+    deletePanelIsArmed = true;
+    deletePanelButton.textContent = "Delete?";
+    messageText.textContent = "Click Delete? again to delete this panel and its holds.";
+    if (panelCount > 1) {
+      messageText.textContent = "Click Delete? again to delete " + panelCount + " panels (this one and the ones attached after it) and their holds.";
+    }
+    return;
+  }
+  // Pick the panel it was attached to, so you can carry on from there.
+  const parentId = findPanel(makerRoute.panelWall, pickedPanelId).attachedTo;
+  deletePanel(makerRoute.panelWall, pickedPanelId);
+  pickedPanelId = parentId;
+  messageText.textContent = panelCount === 1 ? "Deleted the panel." : "Deleted " + panelCount + " panels.";
+  playRemovePanel();
+  rebuildWall();
+});
+
 // The wall changed: build it again, and the holds on it, and the rows.
 function rebuildWall() {
-  removeHoldsAboveTop();
   buildWall();
+  removeHoldsOffTheWall();
   refreshHolds();
   showWallList();
+  showShapeTools();
 }
 
 // Amy: when a panel is removed (or made shorter), the holds that were up
 // there would float in the air. So any hold above the top of the wall goes,
 // and it can't be a start or the finish any more.
-function removeHoldsAboveTop() {
-  let wallHeight = 0;
-  for (const panel of makerRoute.wallPanels) {
-    wallHeight = wallHeight + panel.height;
-  }
+// (With connected panels, it's any hold that isn't on a panel now.)
+function removeHoldsOffTheWall() {
+  const wallHeight = wallLength();
   const kept = makerRoute.holds.filter(function (hold) {
+    if (makerRoute.panelWall !== undefined) {
+      return isOnPanels(hold.x, hold.y);
+    }
     return hold.y <= wallHeight;
   });
   const removedCount = makerRoute.holds.length - kept.length;
@@ -751,7 +936,7 @@ function removeHoldsAboveTop() {
   if (finishId !== null && keptIds.includes(finishId) === false) {
     finishId = null;
   }
-  messageText.textContent = "Removed " + removedCount + " holds that were above the top of the wall.";
+  messageText.textContent = "Removed " + removedCount + " holds that weren't on the wall any more.";
   saveMakerWork();
 }
 
@@ -886,6 +1071,7 @@ function clearMakerRoute() {
   makerRoute.grade = "5.8";
   makerRoute.holdColor = "#ff8800";
   makerRoute.wallPanels = [{ height: 10, angle: 0 }];
+  makerRoute.panelWall = undefined;
   makerRoute.startPositions = { leftHand: null, rightHand: null, leftFoot: null, rightFoot: null };
   startIds = [];
   makerRoute.holds = [];
@@ -936,6 +1122,7 @@ function resetMakerRoute() {
 }
 
 function closeMaker() {
+  hideHelpers(); // no yellow, + or red while climbing
   game.isInMaker = false;
   setClimberVisible(true);
   gameArea.classList.remove("making");
@@ -984,6 +1171,12 @@ function routeChecks() {
     passed: allStartsSet
   });
   checks.push({ text: "There is a finish hold", passed: finishId !== null });
+  if (makerRoute.panelWall !== undefined) {
+    checks.push({
+      text: "No panels go through each other or under the floor (they're red)",
+      passed: findBadPanels(makerRoute.panelWall).length === 0
+    });
+  }
   checks.push({
     text: "No panel bends more than " + maxPanelBend + "\u00b0 from the one below it (or the wall folds into itself)",
     passed: panelsDontFold()
@@ -1105,6 +1298,11 @@ function finishedRoute() {
 }
 
 document.getElementById("maker-save").addEventListener("click", function () {
+  if (makerRoute.panelWall !== undefined) {
+    // My climbs can't show these walls in its row yet. (The draft is kept.)
+    messageText.textContent = "Climbs on connected panels can't go in the menu yet. Your draft is saved.";
+    return;
+  }
   if (routeIsReady() === false) {
     return;
   }

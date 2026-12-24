@@ -10,7 +10,8 @@ import { gameArea, scene, camera, renderer } from "./scene.js";
 import { game, allRoutes } from "./state.js";
 // Load the holds: building them, finding one by id, and their extra costs (holds.js).
 import { buildHolds, findHold, holdExtraCost, wallSpotFor, freeSpotId, isFree, goodSizeOf, sizeRestBonus } from "./holds.js";
-import { buildWall, wallPoint, flatSpotFromRay, tiltAt, wallAngleAt, lanes, lightUpLane, panels, panelDirections, sheetAmounts, cornersAt, cornerWallLength, cornerAngleBetween, sideGap } from "./wall.js";
+import { buildWall, wallPoint, flatSpotFromRay, wallAngleAt, lanes, lightUpLane, panels, panelDirections, sheetAmounts, cornersAt, cornerWallLength, cornerAngleBetween, sideGap, cameraFacingAt, pushFromWall } from "./wall.js";
+import { panelWallIsOn, isOnPanels } from "./panels.js";
 import { addBentCopy, bendEverything } from "./bend.js";
 import { setUpMaker } from "./maker.js";
 // Load the account: saving, recording climbs, and the Account screen (account.js).
@@ -142,6 +143,9 @@ function outFromPanel(tilt, turn = 0) {
 // or (near a fold) right into that corner, halfway between its two walls.
 const cornerCameraGap = 0.4; // "near a fold" = closer than this
 function cameraTurnFor(x, y) {
+  if (panelWallIsOn()) {
+    return cameraFacingAt(x, y).turn;
+  }
   for (const corner of cornersAt(y)) { // the corners of the panel you're on (Amy)
     if (Math.abs(x - corner.x) < cornerCameraGap) {
       return corner.turn / 2;
@@ -184,7 +188,7 @@ function openCameraSpot(distance) {
 
 function placeCameraInFront() {
   bendEverything(); // so the shown body is in the right place first
-  cameraPanelTilt = tiltAt(body.position.y);
+  cameraPanelTilt = cameraFacingAt(body.position.x, body.position.y).tilt;
   cameraWallTurn = cameraTurnFor(body.position.x, body.position.y);
   isSwinging = false;
   controls.target.copy(shownBody.position);
@@ -200,7 +204,7 @@ let swingSeconds = 0;       // how long this swing has been going
 const longestSwing = 1.5;   // a swing always stops after this many seconds
 
 function swingCameraToPanel(amount, seconds) {
-  const panelTilt = tiltAt(body.position.y);
+  const panelTilt = cameraFacingAt(body.position.x, body.position.y).tilt;
   const wallTurn = cameraTurnFor(body.position.x, body.position.y);
   if (panelTilt !== cameraPanelTilt || wallTurn !== cameraWallTurn) {
     cameraPanelTilt = panelTilt; // a new panel: start swinging toward it
@@ -817,6 +821,13 @@ function keepCameraAboveFloor(spot = camera.position) {
 // less than cameraWallGap in front of it (or anywhere behind it), it's pushed out.
 
 function keepCameraInFrontOfWall(spot) {
+  if (panelWallIsOn()) {
+    const push = pushFromWall(spot, cameraWallGap, Infinity);
+    if (push !== null) {
+      spot.add(push);
+    }
+    return;
+  }
   for (const panel of panels) {
     const up = new THREE.Vector3(0, Math.cos(panel.tilt), Math.sin(panel.tilt));
     const outward = new THREE.Vector3(0, -Math.sin(panel.tilt), Math.cos(panel.tilt));
@@ -1467,9 +1478,18 @@ function costOf(moves) {
 // Do these moves break a rule? Gives back "" if they're fine,
 // or the message that says why not.
 function whyMoveFails(moves) {
+  // A wall of connected panels can have gaps, with nothing there to stand on.
+  for (const move of moves) {
+    if (move.hold.kind === "wall" && isOffTheWall(move.hold)) {
+      return "There's no wall there.";
+    }
+  }
   const pretendClimber = pretendClimberFor(moves);
   if (limbsNotOverstretched(pretendClimber) === false) {
     return "That hold is just out of reach.";
+  }
+  if (isAcrossACrack(pretendClimber, moves)) {
+    return "That's too far across the gap in the wall.";
   }
   for (const move of moves) {
     // Two partners (both hands, or both feet) moving together keep the same
@@ -1499,6 +1519,28 @@ function whyMoveFails(moves) {
     return "Not enough stamina.";
   }
   return "";
+}
+
+// Is this spot past the edge of a wall made of connected panels? (The older
+// walls have no gaps, and cubes already stop at the edge of the lane.)
+function isOffTheWall(spot) {
+  return panelWallIsOn() && isOnPanels(spot.x, spot.y) === false;
+}
+
+// Two connected panels can be close on the flat map but far apart in the real
+// world, with a crack between them. So this measures the REAL distance from each
+// moved limb's shoulder or hip to its hold.
+const crackWiggleRoom = 0.15; // the body's real spot is a bit rough near a gap
+function isAcrossACrack(limbHolds, moves) {
+  if (panelWallIsOn() === false) {
+    return false; // the older walls have no cracks
+  }
+  const bodySpot = findBodySpot(limbHolds);
+  return moves.some(function (move) {
+    const join = wallPoint(bodySpot.x, bodySpot.y + limbJoinHeight[move.limb], 0.15); // 0.15 = the wall's front
+    const hold = wallPoint(move.hold.x, move.hold.y, 0.15);
+    return join.distanceTo(hold) > maxLimbStretch[move.limb] + crackWiggleRoom;
+  });
 }
 
 // What to say when the crossing rule stops a limb (Amy: say what to do instead).
@@ -2591,7 +2633,7 @@ function catchHold() {
   const marker = limbMarkers[limb];
   const isHand = limb === "leftHand" || limb === "rightHand";
   let hold = findClosestHold(marker.position.x, marker.position.y);
-  if (hold === null && isHand === false) {
+  if (hold === null && isHand === false && isOffTheWall(marker.position) === false) {
     hold = wallSpotFor(marker.position.x, marker.position.y); // a foot can smear on the bare wall
   }
   stopDragging();
@@ -2720,6 +2762,9 @@ function endCatchAfterAWhile() {
   for (const limb of limbNames) {
     if (limbInAir[limb]) {
       const marker = limbMarkers[limb];
+      if (isOffTheWall(marker.position)) {
+        keepInLane(marker.position); // it hung over a gap: put it on the closest bit of wall
+      }
       climber[limb] = findSpotFor(limb, marker.position.x, marker.position.y).id;
       limbInAir[limb] = false;
     }

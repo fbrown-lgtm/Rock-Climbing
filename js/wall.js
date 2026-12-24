@@ -38,6 +38,9 @@ import * as THREE from "three";
 import { scene } from "./scene.js";
 import { game, allRoutes } from "./state.js";
 import { worlds } from "./worlds.js";
+import {
+  makePanelMeshes, usePanelWall, panelWallIsOn, panelPointAt, panelLeanAt, panelTurnAt, panelSpotFromRay, pushFromPanels
+} from "./panels.js";
 
 const wallWidth = 6;        // left to right (x from -3 to 3) for a climb on its own
 const laneWidth = 3;        // each climb's lane in a world strip
@@ -303,7 +306,7 @@ function wallTurnAt(spot) {
 const cubeDepth = 0.35;
 function sideGap(xA, xB, y) {
   const flatGap = xA - xB;
-  const isPlain = cornersAt(y).length === 0 && twistPart(panelAt(y), y) === null;
+  const isPlain = panelWallIsOn() === false && cornersAt(y).length === 0 && twistPart(panelAt(y), y) === null;
   if (isPlain) {
     return flatGap;
   }
@@ -334,6 +337,9 @@ function tiltAt(y, panelList = panels) {
 // we look at the arrow straight out of the wall: the more it points up, the
 // more it's a slab, and the more it points down, the more it's an overhang.
 function wallAngleAt(x, y) {
+  if (panelWallIsOn()) {
+    return panelLeanAt(x, y);
+  }
   const isPlain = cornersAt(y).length === 0 && twistPart(panelAt(y), y) === null;
   if (isPlain) {
     return tiltAt(y);
@@ -342,12 +348,25 @@ function wallAngleAt(x, y) {
   return -Math.asin(Math.max(-1, Math.min(1, out.y))); // (kept from -1 to 1 because of rounding)
 }
 
+// Which way the camera should face at a flat spot: tilt is how much the wall
+// leans, and turn is how far round it's turned (only for connected panels: the
+// older walls work out their turn in main.js, from their corners).
+function cameraFacingAt(x, y) {
+  if (panelWallIsOn()) {
+    return { tilt: panelLeanAt(x, y), turn: panelTurnAt(x, y) };
+  }
+  return { tilt: tiltAt(y), turn: null };
+}
+
 // Turn a flat spot (x, y up the surface, z out from the wall) into the real
 // 3D spot on the bent wall. x never changes. Going up the panel moves along
 // its slope (cos, sin), and going out moves along the panel's "out" direction,
 // which is the slope turned a quarter turn (-sin, cos).
 // (panelList is optional, like in panelAt.)
 function wallPoint(x, y, z, panelList = panels) {
+  if (panelWallIsOn()) {
+    return panelPointAt(x, y, z, frontDepth);
+  }
   const panel = panelAt(y, panelList);
   const along = y - panel.startY;  // how far up this panel
   const out = z - frontDepth;      // how far out from its front face
@@ -418,6 +437,9 @@ function panelPoint(panel, x, along, out) {
 // bent sheet that's z out from the wall? Puts the FLAT spot in "target"
 // and gives it back, or gives back null if the laser misses every panel.
 function flatSpotFromRay(ray, z, target) {
+  if (panelWallIsOn()) {
+    return panelSpotFromRay(ray, z, target);
+  }
   let bestDistance = Infinity;
   const hit = new THREE.Vector3();
   const out = z - frontDepth;
@@ -528,9 +550,8 @@ function stripRoutesFor(route) {
   return [route];
 }
 
-// Take away the old wall and build a new one for game.route: its whole
-// world strip, with game.route's lane in the middle.
-function buildWall() {
+// Take away the old wall.
+function clearWall() {
   for (const oldPart of panelMeshes) {
     scene.remove(oldPart);
     oldPart.geometry.dispose();
@@ -543,6 +564,31 @@ function buildWall() {
   }
   panelMeshes.length = 0; // empty the list
   twistMeshes.length = 0;
+  usePanelWall(null, frontDepth);
+}
+
+// Build a wall made of connected panels (see panels.js). While one is up, the
+// functions in this file that say where things are (wallPoint, sideGap,
+// flatSpotFromRay...) ask panels.js instead.
+function buildPanelWall(panelWall) {
+  lanes = [];  // no world strip
+  panels = []; // none of the older, stacked kind of panel
+  laneHalfWidth = wallWidth / 2;
+  usePanelWall(panelWall, frontDepth);
+  for (const mesh of makePanelMeshes(panelWall, frontDepth, wallThickness)) {
+    scene.add(mesh);
+    panelMeshes.push(mesh); // so clearWall takes it away later
+  }
+}
+
+// Take away the old wall and build a new one for game.route: its whole
+// world strip, with game.route's lane in the middle.
+function buildWall() {
+  clearWall();
+  if (game.route.panelWall !== undefined) {
+    buildPanelWall(game.route.panelWall);
+    return;
+  }
 
   const stripRoutes = stripRoutesFor(game.route);
   const isStrip = stripRoutes.length > 1;
@@ -877,4 +923,10 @@ function addSign(lane) {
   panelMeshes.push(sign);
 }
 
-export { buildWall, wallPoint, tiltAt, flatSpotFromRay, lanes, laneHalfWidth, lightUpLane, panels, panelDirections, sheetAmounts, wallFacing, cornersAt, cornerWallLength, cornerAngleBetween, sideGap, wallAngleAt };
+// Push a real 3D spot away from connected panels, or null if it's fine there.
+// (See pushFromPanels in panels.js. The older walls don't use this.)
+function pushFromWall(spot, clearance, deepest) {
+  return pushFromPanels(spot, clearance, deepest, frontDepth);
+}
+
+export { cameraFacingAt, pushFromWall, buildWall, wallPoint, tiltAt, flatSpotFromRay, lanes, laneHalfWidth, lightUpLane, panels, panelDirections, sheetAmounts, wallFacing, cornersAt, cornerWallLength, cornerAngleBetween, sideGap, wallAngleAt };

@@ -578,6 +578,19 @@ body {
   margin-right: 4px;
 }
 
+/* Shaping connected panels (panel editor, step 3). */
+#maker-shape {
+  display: none; /* maker.js shows it for a wall of connected panels */
+}
+
+#maker-panel-angle {
+  width: 55px;
+}
+
+#maker-panel-problem {
+  color: salmon;
+}
+
 /* The hold type and mode buttons. The picked one is highlighted. */
 .maker-choice {
   margin: 2px;

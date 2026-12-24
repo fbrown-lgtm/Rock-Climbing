@@ -7,7 +7,8 @@
 
 import * as THREE from "three";
 import { scene } from "./scene.js";
-import { wallPoint, tiltAt, panels, panelDirections, sheetAmounts, wallFacing, cornerWallLength, sideGap } from "./wall.js";
+import { wallPoint, tiltAt, panels, panelDirections, sheetAmounts, wallFacing, cornerWallLength, sideGap, pushFromWall } from "./wall.js";
+import { panelWallIsOn } from "./panels.js";
 import { scaledHoldFrontAt } from "./holds.js";
 
 // Big holds (Amy): every part is drawn at least this far in front of a
@@ -293,6 +294,10 @@ const wallClearance = 0.2;            // the body's thickness, plus a little
 const bodySpotsAlong = [-0.4, -0.2, 0, 0.2, 0.4, 0.6]; // bottom of torso to top of head
 
 function keepOffWall(shown, flatY) {
+  if (panelWallIsOn()) {
+    keepOffPanels(shown);
+    return;
+  }
   const ownTilt = tiltAt(flatY);
   const ownOut = new THREE.Vector3(0, -Math.sin(ownTilt), Math.cos(ownTilt));
   shown.updateMatrixWorld();
@@ -326,6 +331,20 @@ function keepOffWall(shown, flatY) {
     }
     if (pushedThisRound === false) {
       return; // the body fits
+    }
+  }
+}
+
+// The same for a wall of connected panels.
+function keepOffPanels(shown) {
+  for (let round = 0; round < 3; round = round + 1) {
+    for (const along of bodySpotsAlong) {
+      shown.updateMatrixWorld();
+      const spot = shown.localToWorld(new THREE.Vector3(0, along, 0));
+      const push = pushFromWall(spot, wallClearance, 1); // 1: farther behind a panel isn't poking into it
+      if (push !== null) {
+        shown.position.add(push);
+      }
     }
   }
 }
