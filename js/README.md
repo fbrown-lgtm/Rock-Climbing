@@ -12,7 +12,7 @@ JavaScript game logic goes here. index.html loads main.js, and main.js loads the
 - `olddrafts.js`: turning route maker drafts from before connected panels (rows with a height, an angle and corners) into connected panels.
 - `bend.js`: the shown copies of the climber's parts, moved onto the bent wall every frame (`bendEverything`).
 - `fall.js`: falling off a wall of connected panels: the climber you see drops straight down in the real 3D world and stays out of the panels.
-- `holds.js`: building the holds, finding a hold by id, and each hold type's extra stamina cost.
+- `holds.js`: building the holds, finding a hold by id, where you grab each hold (big wide holds have a left, middle and right spot), and each hold type's extra stamina cost.
 - `climber.js`: the climber's data and 3D parts, drawing limbs (lean and sag too), and the reach math.
 - `account.js`: saving the account in localStorage, recording climbs, likes, and the Account screen.
 - `menu.js`: the menu screen: route cards, search, grade buttons, and the Liked / Completed filters.

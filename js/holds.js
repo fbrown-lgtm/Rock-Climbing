@@ -6,7 +6,8 @@
 import * as THREE from "three";
 import { scene } from "./scene.js";
 import { game } from "./state.js";
-import { wallPoint, lanes, wallFacing } from "./wall.js";
+import { wallPoint, lanes, wallFacing, laneHalfWidth } from "./wall.js";
+import { panelWallIsOn, isOnPanels } from "./panels.js";
 
 // 7. The holds: one small ball for each hold in the route's list.
 //    Start holds are green, the finish hold is red and a bit bigger,
@@ -201,12 +202,14 @@ function isFree(id) {
 // the middle, which doesn't move when they grow: a jug's lip and an edge's
 // flat top are there, an undercling's open bottom, a side pull's or
 // gaston's flat side, and you grab a pocket's hole or squeeze a pinch.
+// A volume isn't listed either (Amy): its tip, the point that sticks out
+// toward you, is right in its middle.
 // The hold as the rules see it: a scaled hold gets a copy with y moved up
 // to the part you grab. (The real hold is never changed.)
 function grabSpotOf(hold) {
   // (These numbers are inside the function because other files can ask for
   // a hold before this file has finished loading.)
-  const grabTopHeight = { crimp: 0.2, sloper: 1.2, rail: 0.25, horn: 0.6, footchip: 0.5, volume: 3 };
+  const grabTopHeight = { crimp: 0.2, sloper: 1.2, rail: 0.25, horn: 0.6, footchip: 0.5 };
   const scale = hold.scale || 1;
   const top = grabTopHeight[hold.type] || 0;
   if (scale === 1 || top === 0) {
@@ -216,6 +219,119 @@ function grabSpotOf(hold) {
   const copy = Object.assign({}, hold); // a copy, so the real hold keeps its middle
   copy.y = hold.y + (scale - 1) * top * size;
   return copy;
+}
+
+// Big wide holds (Amy): you can grab the left side, the middle or the right
+// side. The middle has the hold's own id, like "h5", and the sides have ids
+// like "h5 left" and "h5 right".
+const smallestThreeSpotScale = 2;
+
+function hasThreeSpots(hold) {
+  return sideSpotOf(hold.type) !== undefined && (hold.scale || 1) >= smallestThreeSpotScale;
+}
+
+// How far a side spot is from the middle one, in hold sizes: out to the side,
+// and down (a sloper is round, so its sides are lower than its top).
+function sideSpotOf(type) {
+  const sideSpots = {
+    jug: { out: 0.7, down: 0 }, crimp: { out: 0.7, down: 0 }, sloper: { out: 0.9, down: 0.24 },
+    edge: { out: 0.8, down: 0 }, rail: { out: 1.1, down: 0 }, undercling: { out: 0.7, down: 0 }
+  };
+  return sideSpots[type];
+}
+
+// The hold as the rules see it when you grab its "left" or "right" side: a copy
+// with x and y moved over there.
+function sideGrabOf(hold, side) {
+  const spot = Object.assign({}, grabSpotOf(hold)); // start from the middle
+  const { out, down } = sideSpotOf(hold.type);
+  const alongX = (side === "left" ? -out : out) * holdSize(hold);
+  const alongY = -down * holdSize(hold);
+  // If the hold is turned, its sides turn with it.
+  const turn = (hold.rotation || 0) * Math.PI / 180;
+  spot.id = hold.id + " " + side;
+  spot.x = spot.x + alongX * Math.cos(turn) - alongY * Math.sin(turn);
+  spot.y = spot.y + alongX * Math.sin(turn) + alongY * Math.cos(turn);
+  return spot;
+}
+
+// Every spot where you can grab this hold: one, or three on a big wide hold.
+// (A side that hangs past the wall's edge is left out.)
+function grabSpotsOf(hold) {
+  const spots = [grabSpotOf(hold)];
+  if (hasThreeSpots(hold)) {
+    for (const side of ["left", "right"]) {
+      const spot = sideGrabOf(hold, side);
+      const isOnWall = panelWallIsOn() ? isOnPanels(spot.x, spot.y) : Math.abs(spot.x) <= laneHalfWidth;
+      if (isOnWall) {
+        spots.push(spot);
+      }
+    }
+  }
+  return spots;
+}
+
+// Are two limbs on the same hold, maybe on different sides of it? The hold's
+// own id is the part before the space. (Bare wall ids have spaces too, but two
+// of those are only the same if everything is the same.)
+function isSameHold(idA, idB) {
+  if (idA.startsWith("wall ") || isFree(idA)) {
+    return idA === idB;
+  }
+  return idA.split(" ")[0] === idB.split(" ")[0];
+}
+
+// How big a hold's shape is: the "size" from addHoldMesh, times its scale.
+function holdSize(hold) {
+  return (hold.kind === "finish" ? 0.22 : 0.15) * (hold.scale || 1);
+}
+
+// Where a flat spot is compared to a hold's middle, in hold sizes. If the hold
+// is turned, we turn the spot back the other way, so the rest can pretend the
+// hold is straight.
+function spotOnHold(hold, x, y) {
+  const turn = -(hold.rotation || 0) * Math.PI / 180;
+  const fromX = (x - hold.x) / holdSize(hold);
+  const fromY = (y - hold.y) / holdSize(hold);
+  return {
+    x: fromX * Math.cos(turn) - fromY * Math.sin(turn),
+    y: fromX * Math.sin(turn) + fromY * Math.cos(turn)
+  };
+}
+
+// Is this flat spot on a big hold's shape (Amy)? Then letting go there grabs
+// it. Only for holds bigger than 1x: around the others, close is good enough.
+const holdEdgeRoom = 0.1; // this far past the edge still counts (half a cube)
+
+function isOnBigHold(hold, x, y) {
+  if ((hold.scale || 1) <= 1) {
+    return false;
+  }
+  // How far each shape goes from its middle, in hold sizes (see makeHoldShape):
+  // left, right, up and down. A jug is the bottom half of a ball: nothing up.
+  const shapes = {
+    jug: [1.2, 1.2, 0, 1.2], undercling: [1.2, 1.2, 1.2, 0], edge: [1.3, 1.3, 0, 1.3],
+    sloper: [1.5, 1.5, 1.2, 1.2], pocket: [1.45, 1.45, 1.45, 1.45], footchip: [0.5, 0.5, 0.5, 0.5],
+    sidepull: [1.3, 0, 1.3, 1.3], gaston: [0.91, 0, 1.95, 1.95], horn: [0.7, 0.7, 0.5, 1.1],
+    crimp: [1.2, 1.2, 0.2, 0.2], pinch: [0.3, 0.3, 1.1, 1.1], rail: [1.75, 1.75, 0.25, 0.25],
+    volume: [3, 3, 3, 3]
+  };
+  let [left, right, up, down] = shapes[hold.type] || [1, 1, 1, 1];
+  if (hold.side === "left") {
+    [left, right] = [right, left]; // a side pull or gaston that faces the other way
+  }
+  const spot = spotOnHold(hold, x, y);
+  const room = holdEdgeRoom / holdSize(hold);
+  // How far to the edge is it, sideways and up or down? 0 = middle, 1 = edge.
+  const across = Math.abs(spot.x) / ((spot.x < 0 ? left : right) + room);
+  const high = Math.abs(spot.y) / ((spot.y < 0 ? down : up) + room);
+  if (["crimp", "pinch", "rail"].includes(hold.type)) {
+    return across <= 1 && high <= 1; // a box
+  }
+  if (hold.type === "volume") {
+    return across + high <= 1; // a diamond
+  }
+  return across * across + high * high <= 1; // something round
 }
 
 // How good a hold's size is (Amy). Up to 3x, it's just the scale. Past 3x
@@ -240,7 +356,6 @@ function sizeRestBonus(hold) {
   return Math.min(goodSize - 1, 2);
 }
 
-// Give this function a hold id (like "h3") and it gives back that hold.
 // Big holds (Amy): the climber is drawn in front of scaled holds, not inside
 // them. How far a hold reaches from its middle, in hold sizes: sideways
 // (w), up and down (h), and out from the wall (d). These are a bit bigger
@@ -267,24 +382,30 @@ function scaledHoldFrontAt(x, y) {
     if (scale <= 1) {
       continue;
     }
-    const size = (hold.kind === "finish" ? 0.22 : 0.15) * scale;
     const [w, h, d] = reach[hold.type] || [1, 1, 1];
-    const isInFront = Math.abs(x - hold.x) <= w * size && Math.abs(y - hold.y) <= h * size;
+    const spot = spotOnHold(hold, x, y);
+    const isInFront = Math.abs(spot.x) <= w && Math.abs(spot.y) <= h;
     if (isInFront) {
-      front = Math.max(front, 0.15 + d * size); // 0.15 = the wall's front
+      front = Math.max(front, 0.15 + d * holdSize(hold)); // 0.15 = the wall's front
     }
   }
   return front;
 }
 
+// Give this function a hold id (like "h3") and it gives back that hold.
+// "h3 left" and "h3 right" are the sides of a big hold.
 function findHold(id) {
   if (id.startsWith("wall ") || isFree(id)) {
     // A bare wall spot (or a hand that let go): read its x and y back out of the id.
     const parts = id.split(" "); // ["wall", "0.25", "1.80"]
     return { id: id, kind: parts[0], type: parts[0], x: parseFloat(parts[1]), y: parseFloat(parts[2]) };
   }
+  const [holdId, side] = id.split(" "); // side is undefined for just "h3"
   for (const hold of game.route.holds) {
-    if (hold.id === id) {
+    if (hold.id === holdId) {
+      if (side !== undefined) {
+        return sideGrabOf(hold, side);
+      }
       return grabSpotOf(hold);
     }
   }
@@ -314,4 +435,4 @@ const holdExtraCost = {
 };
 
 // Share these with the other files.
-export { buildHolds, findHold, holdExtraCost, wallSpotFor, freeSpotId, isFree, goodSizeOf, sizeRestBonus, scaledHoldFrontAt };
+export { buildHolds, findHold, holdExtraCost, wallSpotFor, freeSpotId, isFree, goodSizeOf, sizeRestBonus, scaledHoldFrontAt, grabSpotsOf, isOnBigHold, isSameHold };

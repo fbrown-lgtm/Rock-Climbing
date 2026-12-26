@@ -9,7 +9,7 @@ import { gameArea, scene, camera, renderer } from "./scene.js";
 // Load the shared values (game.route) and the list of every route (state.js).
 import { game, allRoutes } from "./state.js";
 // Load the holds: building them, finding one by id, and their extra costs (holds.js).
-import { buildHolds, findHold, holdExtraCost, wallSpotFor, freeSpotId, isFree, goodSizeOf, sizeRestBonus } from "./holds.js";
+import { buildHolds, findHold, holdExtraCost, wallSpotFor, freeSpotId, isFree, goodSizeOf, sizeRestBonus, grabSpotsOf, isOnBigHold, isSameHold } from "./holds.js";
 import { buildWall, wallPoint, flatSpotFromRay, wallAngleAt, lanes, lightUpLane, panels, panelDirections, sheetAmounts, cornersAt, cornerWallLength, cornerAngleBetween, sideGap, reachBetween, cameraFacingAt, pushFromWall } from "./wall.js";
 import { panelWallIsOn, isOnPanels } from "./panels.js";
 import { addBentCopy, bendEverything } from "./bend.js";
@@ -540,9 +540,15 @@ const wallAngleBands = [
   { from: 50, to: 91, drain: 5, position: -6, name: "very steep overhang" }
 ];
 
+// The wall's angle at this flat spot, in whole degrees. Rounded, because the
+// computer can work out 15 degrees as 14.9999, which would miss the 15 band.
+function wallDegreesAt(spot) {
+  return Math.round(wallAngleAt(spot.x, spot.y) * 180 / Math.PI);
+}
+
 // Which band is the wall in at this flat spot (where the body is)?
 function wallBandAt(spot) {
-  const degrees = wallAngleAt(spot.x, spot.y) * 180 / Math.PI;
+  const degrees = wallDegreesAt(spot);
   for (const band of wallAngleBands) {
     if (degrees >= band.from && degrees < band.to) {
       return band;
@@ -991,18 +997,23 @@ function aimLaser(event) {
   raycaster.setFromCamera(mousePoint, camera);
 }
 
-// Give this function a spot on the wall, and it gives back the closest hold
-// within 0.3 units of it, or null if no hold is that close.
+// Give this function a spot on the wall, and it gives back the hold you'd grab
+// there, or null if there's none. You grab a hold if the spot is within 0.3
+// units of where you hold it, or anywhere on a big hold's shape (Amy). A big
+// wide hold has three spots to grab, and you get the closest one.
 function findClosestHold(x, y) {
   let closestHold = null;
-  let closestDistance = 0.3;
+  let closestDistance = Infinity;
   for (const hold of game.route.holds) {
-    const dx = hold.x - x;
-    const dy = hold.y - y;
-    const distance = Math.sqrt(dx * dx + dy * dy);
-    if (distance < closestDistance) {
-      closestHold = hold;
-      closestDistance = distance;
+    const isOnIt = isOnBigHold(hold, x, y);
+    for (const grabSpot of grabSpotsOf(hold)) {
+      const dx = grabSpot.x - x;
+      const dy = grabSpot.y - y;
+      const distance = Math.sqrt(dx * dx + dy * dy);
+      if ((distance < 0.3 || isOnIt) && distance < closestDistance) {
+        closestHold = grabSpot;
+        closestDistance = distance;
+      }
     }
   }
   return closestHold;
@@ -1025,10 +1036,14 @@ function findSpotFor(limb, x, y) {
   return wallSpotFor(x, y);
 }
 
-// A name for a hold in messages, like "h5", or "the bare wall".
+// A name for a hold in messages, like "h5", "h5 (left side)", or "the bare wall".
 function holdName(hold) {
   if (hold.kind === "wall") {
     return "the bare wall";
+  }
+  const [holdId, side] = hold.id.split(" ");
+  if (side !== undefined) {
+    return holdId + " (" + side + " side)"; // the side of a big hold
   }
   return hold.id;
 }
@@ -1076,7 +1091,7 @@ function whyFeetTooHigh(limbHolds) {
       continue; // not on the wall
     }
     const footHold = findHold(foot);
-    const onHandHold = foot === limbHolds.leftHand || foot === limbHolds.rightHand;
+    const onHandHold = isSameHold(foot, limbHolds.leftHand) || isSameHold(foot, limbHolds.rightHand);
     // A rail (step 48) is wide enough to share at any lean.
     if (onHandHold && footHold.type !== "rail") {
       if (leanDegrees > matchLeanLimit) {
@@ -2382,7 +2397,7 @@ document.addEventListener("keydown", function (event) {
 // Letting go (Amy): the L key lets go with the limb you picked up (or both).
 // With nothing picked up, it lets go with both feet or both hands by itself.
 // Hands: you stand on your feet, only on a slab of 45 degrees or more.
-// Feet: you campus (hang from your hands), only on an overhang of 15 or more.
+// Feet: you campus (hang from your hands), only on an overhang of 5 or more.
 document.addEventListener("keydown", function (event) {
   if (pressedKeyIs(event, "letGo") === false) {
     return;
@@ -2396,16 +2411,10 @@ document.addEventListener("keydown", function (event) {
   letGo();
 });
 
-// The wall's angle where the body is, in degrees. (Rounded, so a wall of
-// exactly 45 degrees always counts.)
-function wallDegreesAtBody() {
-  return Math.round(wallAngleAt(liveBodySpot.x, liveBodySpot.y) * 180 / Math.PI);
-}
-
 // L with nothing picked up (Amy): the wall's angle chooses which limbs let go.
 // Both feet on an overhang, both hands on a slab, and none anywhere else.
 function limbsToCut() {
-  const angle = wallDegreesAtBody();
+  const angle = wallDegreesAt(liveBodySpot);
   if (angle >= overhangForCampusing) {
     return ["leftFoot", "rightFoot"];
   }
@@ -2417,7 +2426,7 @@ function limbsToCut() {
 
 // Why can't these limbs let go? Gives back a message, or "" if they can.
 function whyCantLetGo(limbs) {
-  const angle = wallDegreesAtBody();
+  const angle = wallDegreesAt(liveBodySpot);
   const handCount = limbs.filter(isHandLimb).length;
   if (handCount === 0) {
     return whyCantCampus(limbs, angle);
@@ -2458,7 +2467,7 @@ function whyCantCampus(feet, angle) {
   }
   return "";
 }
-const overhangForCampusing = 15; // degrees: the wall must lean out at least this much
+const overhangForCampusing = 5; // degrees: the wall must lean out at least this much (Amy)
 const slabForStanding = -45; // degrees: the wall must lean back at least this much (Amy)
 
 function letGo() {
