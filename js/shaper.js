@@ -1,7 +1,7 @@
 // shaper.js: changing a wall made of connected panels (panel editor, steps 3 to 5).
 // The top half changes the wall's data (see panels.js for what's in it), and
 // the bottom half draws the helpers you see in the route maker: the yellow
-// panel you picked, its + buttons, blue corner dots and purple fold arrow, and red for anything that's wrong.
+// panel you picked, its + buttons, blue corner dots and two rings, and red for anything that's wrong.
 
 import * as THREE from "three";
 import { scene } from "./scene.js";
@@ -491,7 +491,7 @@ const helpers = [];     // everything drawn by showHelpers
 const plusButtons = []; // just the + buttons, for clicks
 const cornerDots = [];  // just the blue dots, for dragging
 const smallDots = [];   // just the small dots, for pulling out a new corner
-let arrow = null;       // the fold arrow, like { base, tip, reach, grip } (null = none)
+const rings = [];       // the rings you can drag (see addRing)
 
 // A round button picture, drawn on a little hidden canvas: a green + or a
 // plain blue dot.
@@ -528,7 +528,7 @@ function hideHelpers() {
   plusButtons.length = 0;
   cornerDots.length = 0;
   smallDots.length = 0;
-  arrow = null;
+  rings.length = 0;
 }
 
 function addHelper(helper) {
@@ -588,7 +588,7 @@ function showHelpers(panelWall, pickedId, pickedPoint) {
       smallDots.push(smallDot);
     }
   }
-  addFoldArrow(panelWall, panel, matrix);
+  addPanelRings(panelWall, panel, matrix);
   // A blue dot on each corner, to drag (step 4). The picked one is orange.
   for (const name of panel.points) {
     const point = panelWall.points[name];
@@ -598,59 +598,130 @@ function showHelpers(panelWall, pickedId, pickedPoint) {
   }
 }
 
-// The arrow sticking straight out of the picked panel's middle. Dragging it folds
-// the panel toward you or away from you (see startFoldDrag in maker.js).
-const arrowMaterial = new THREE.MeshBasicMaterial({ color: "purple", transparent: true, depthTest: false }); // (transparent: drawn after the yellow)
+// The two rings around the middle of the picked panel or loose piece. Dragging
+// one turns the piece like a wheel (see startRingDrag in maker.js).
+//   purple: tips it toward you or away from you (the x axis)
+//   blue:   turns it left or right (the y axis)
+// A panel attached on the top folds by tipping, but one attached on the left or
+// right folds by turning. So which ring folds a panel depends on its side.
+// Only the half in front of its own panel is there, and other panels can hide it too.
+// (transparent: drawn after the yellow)
+const tipRingMaterial = new THREE.MeshBasicMaterial({ color: "purple", transparent: true });
+const turnRingMaterial = new THREE.MeshBasicMaterial({ color: "blue", transparent: true });
 const gripMaterial = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthTest: false, depthWrite: false });
-const arrowLength = 0.8;
+const ringPart = 0.75;     // how much of the way from the middle to the closest side
+const smallestRing = 0.4;
+const ringThickness = 0.045;
+const gripThickness = 0.1;
 
-function addFoldArrow(panelWall, panel, matrix) {
-  // The panel's middle: the average of its corners, on the flat map.
-  const corners = cornersOf(panelWall, panel);
-  let x = 0;
-  let y = 0;
-  for (const corner of corners) {
-    x = x + corner.x / corners.length;
-    y = y + corner.y / corners.length;
+// Draw one ring round the real spot "middle". axis (1 long) is the line it turns
+// round, like a wheel's axle, and out is the arrow straight out of the panel. kind
+// is "fold", "turn", "tip piece" or "turn piece".
+function addRing(kind, material, middle, axis, radius, out) {
+  // Which half is in front of the panel? The one that goes furthest out. (A panel
+  // that lies flat inside its ring has no front half, so then it's the whole ring.)
+  const frontArrow = out.clone().addScaledVector(axis, -out.dot(axis));
+  const isFlatInRing = frontArrow.length() < 0.1;
+  if (isFlatInRing) {
+    frontArrow.set(1, 0, 0).addScaledVector(axis, -axis.x); // any way along the ring is fine
   }
-  const shaft = new THREE.CylinderGeometry(0.04, 0.04, arrowLength - 0.25, 12);
-  shaft.translate(0, (arrowLength - 0.25) / 2, 0);
-  const point = new THREE.ConeGeometry(0.12, 0.25, 16);
-  point.translate(0, arrowLength - 0.125, 0);
-  // The grip is a fatter tube you can't see, so the arrow is easy to grab.
-  const grip = new THREE.CylinderGeometry(0.15, 0.15, arrowLength, 12);
-  grip.translate(0, arrowLength / 2, 0);
+  frontArrow.normalize();
+  const howMuch = isFlatInRing ? 2 * Math.PI : Math.PI; // the whole way round, or half
 
-  const parts = [[shaft, arrowMaterial], [point, arrowMaterial], [grip, gripMaterial]].map(function ([shape, material]) {
-    shape.rotateX(Math.PI / 2);    // from pointing up to pointing out of the flat wall...
-    shape.translate(x, y, front);  // ...at the panel's middle...
-    shape.applyMatrix4(matrix);    // ...then folded with the panel
-    const part = new THREE.Mesh(shape, material);
+  const shape = new THREE.TorusGeometry(radius, ringThickness, 8, 64, howMuch);
+  // The grip is a fatter ring you can't see, so it's easy to grab.
+  const grip = new THREE.TorusGeometry(radius, gripThickness, 8, 64, howMuch);
+
+  // These shapes turn round z and go from x over y. Turn them so z becomes the
+  // axis, and y the front.
+  const turned = new THREE.Matrix4().makeBasis(frontArrow.clone().cross(axis), frontArrow, axis);
+  const parts = [[shape, material], [grip, gripMaterial]].map(function ([ring, itsMaterial]) {
+    ring.applyMatrix4(turned);
+    ring.translate(middle.x, middle.y, middle.z);
+    const part = new THREE.Mesh(ring, itsMaterial);
     part.renderOrder = 2; // drawn last, on top of the buttons
     addHelper(part);
     return part;
   });
-
-  // The panel turns round its first side, so how far is its middle from there?
-  const [start, end] = corners;
-  const sideLength = Math.hypot(end.x - start.x, end.y - start.y);
-  const reach = Math.abs((end.x - start.x) * (y - start.y) - (end.y - start.y) * (x - start.x)) / sideLength;
-  arrow = {
-    base: new THREE.Vector3(x, y, front).applyMatrix4(matrix),
-    tip: new THREE.Vector3(x, y, front + arrowLength).applyMatrix4(matrix),
-    reach: reach,
-    grip: parts[2]
-  };
+  rings.push({ kind: kind, middle: middle, axis: axis, radius: radius, grip: parts[1] });
 }
 
-// Did this laser hit the arrow? Gives back { base, tip, reach }: the real spots of
-// its two ends, and how far the panel's middle is from the side it folds along.
-// Or null if it missed.
-function arrowUnderLaser(raycaster) {
-  if (arrow === null || raycaster.intersectObject(arrow.grip).length === 0) {
-    return null;
+// The middle of a panel: the average of its corners, on the flat map.
+function middleOf(corners) {
+  const middle = { x: 0, y: 0 };
+  for (const corner of corners) {
+    middle.x = middle.x + corner.x / corners.length;
+    middle.y = middle.y + corner.y / corners.length;
   }
-  return arrow;
+  return middle;
+}
+
+// How big should a panel's rings be? A bit smaller than the panel, so they don't
+// cover its dots and + buttons.
+function ringSize(panelWall, panel, middle) {
+  const distances = sidesOf(panel, panelWall).map(function (side) {
+    return (middle.x - side.x) * side.inX + (middle.y - side.y) * side.inY;
+  });
+  return Math.max(smallestRing, Math.min(...distances) * ringPart);
+}
+
+function addPanelRings(panelWall, panel, matrix) {
+  const corners = cornersOf(panelWall, panel);
+  const middle = middleOf(corners);
+  const radius = ringSize(panelWall, panel, middle);
+  const realMiddle = new THREE.Vector3(middle.x, middle.y, front).applyMatrix4(matrix);
+  const out = new THREE.Vector3(0, 0, 1).transformDirection(matrix);
+
+  // One ring folds the panel round the side it's attached by (its first side), so
+  // that ring's axis goes the same way as the side.
+  const [start, end] = corners;
+  const isOnTheSide = Math.abs(end.y - start.y) > Math.abs(end.x - start.x); // attached on the left or right
+  const side = new THREE.Vector3(end.x - start.x, end.y - start.y, 0).transformDirection(matrix);
+  addRing("fold", isOnTheSide ? turnRingMaterial : tipRingMaterial, realMiddle, side, radius, out);
+
+  // The other ring turns it the other way (see turns.js). The first panel turns
+  // round a line that goes straight up and down.
+  const isFirst = panel.attachedTo === undefined;
+  const otherAxis = isFirst ? new THREE.Vector3(0, -1, 0) : side.clone().cross(out);
+  addRing("turn", isOnTheSide ? tipRingMaterial : turnRingMaterial, realMiddle, otherAxis, radius, out);
+}
+
+// The two rings on a loose piece. It tips round its own left-right line, and turns
+// round a line that goes straight up and down, both through its first panel's middle.
+function showPieceRings(piece) {
+  const matrix = new THREE.Matrix4().fromArray(piece.matrix);
+  const panel = piece.panelWall.panels[0];
+  const middle = middleOf(cornersOf(piece.panelWall, panel));
+  const radius = ringSize(piece.panelWall, panel, middle);
+  const realMiddle = new THREE.Vector3(middle.x, middle.y, front).applyMatrix4(matrix);
+  const right = new THREE.Vector3(1, 0, 0).transformDirection(matrix);
+  const out = new THREE.Vector3(0, 0, 1).transformDirection(matrix);
+  addRing("tip piece", tipRingMaterial, realMiddle, right, radius, out);
+  addRing("turn piece", turnRingMaterial, realMiddle, new THREE.Vector3(0, -1, 0), radius, out);
+}
+
+// Did this laser hit a ring? Gives back { ring, spot }: the ring (see addRing) and
+// the spot that was hit, or null if it missed. The grips are fat, so where the
+// rings cross it can hit both. Then it's the ring you aimed at best. You can't grab
+// a part you can't see: wallDistance is how far away the closest panel is.
+function ringUnderLaser(raycaster, wallDistance) {
+  const hits = raycaster.intersectObjects(rings.map(function (ring) { return ring.grip; }));
+  let best = null; // (hits are sorted: the closest to you comes first)
+  for (const hit of hits) {
+    const ring = rings.find(function (one) { return one.grip === hit.object; });
+    // The closest spot right on the thin ring, and how far the laser missed it.
+    const arrow = hit.point.clone().sub(ring.middle);
+    arrow.addScaledVector(ring.axis, -arrow.dot(ring.axis)).setLength(ring.radius);
+    const spot = ring.middle.clone().add(arrow);
+    const missedBy = raycaster.ray.distanceToPoint(spot);
+    if (spot.distanceTo(raycaster.ray.origin) > wallDistance + ringThickness) {
+      continue; // it's behind a panel
+    }
+    if (best === null || missedBy < best.missedBy - 0.03) { // (0.03: about the same, so keep the closer one)
+      best = { ring: ring, spot: spot, missedBy: missedBy };
+    }
+  }
+  return best;
 }
 
 // Put a round button at a map spot on the picked panel.
@@ -693,6 +764,6 @@ function smallDotUnderLaser(raycaster) {
 export {
   canAddCorner, addCorner, removeCorner, whyCantRemoveCorner, smallDotUnderLaser,
   movePoint, pointSpotFromRay, dotUnderLaser, onePanelWall, findPanel, attachPanel, panelAndAttached, deletePanel, findBadPanels, findCracks, leanText,
-  showHelpers, hideHelpers, plusUnderLaser, arrowUnderLaser,
+  showHelpers, showPieceRings, hideHelpers, plusUnderLaser, ringUnderLaser,
   newName, nameForPoint, cornersOf, overlapsAPanel, whyShapeIsBad, whyPointIsBad
 };

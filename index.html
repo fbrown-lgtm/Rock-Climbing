@@ -114,7 +114,8 @@
 
     <!-- The route maker's side panels (step 36). maker.js fills in the lists.
          Amy: split in two. The left one is the route and its wall; the right
-         one is for placing holds. -->
+         one is for placing holds. Between them are a bar at the top and one at
+         the bottom. -->
     <div id="maker-panel" class="maker-side-panel">
       <h2>Route maker</h2>
       <!-- Your drafts (step 41): pick one in the list and click Open. -->
@@ -125,6 +126,8 @@
         <button id="maker-copy">Copy</button>
         <!-- Two clicks, so one slip can't delete a draft (step 42). -->
         <button id="maker-delete-draft">Delete</button>
+        <!-- Erases the route you're making (click twice to be sure). -->
+        <button id="maker-reset">Reset climb</button>
       </div>
       <label title="Type a new name to rename this draft">Name <input type="text" id="maker-name"></label>
       <label>Grade <input type="text" id="maker-grade"></label>
@@ -150,16 +153,16 @@
         <button id="maker-crack-fix" title="Bends a panel, and moves its corners if it has to, so the red line closes.">Fix crack</button>
         <button id="maker-crack-undo">Undo fix</button>
       </div>
-      <!-- A new draft that starts with a copy of the test wall (routes/route-panel-test.js). -->
-      <button id="maker-panel-draft">New draft: test wall</button>
-
-
+    </div>
+    <!-- Bars above and below the wall, so these never move when the side panels change. -->
+    <div id="maker-top-bar" class="maker-bar">
       <button id="maker-try">Try it</button>
       <!-- Adds the route to the menu (saved in this browser). -->
       <button id="maker-save">Save to menu</button>
       <button id="maker-back">Back to menu</button>
-      <!-- Erases the route you're making (click twice to be sure). -->
-      <button id="maker-reset">Reset climb</button>
+    </div>
+    <div id="maker-bottom-bar" class="maker-bar">
+      <p id="maker-message">Click the wall to place a hold.</p>
     </div>
     <div id="maker-panel-right" class="maker-side-panel">
       <h3>Hold type</h3>
@@ -177,7 +180,6 @@
       <p id="maker-hint">Fly: W/S forward and back, up/down arrows up and down, A/D or left/right sideways. Drag to turn, scroll to zoom.</p>
       <!-- How fast the fly keys move the camera. -->
       <label>Fly speed <input type="range" id="maker-speed" min="0.5" max="10" step="0.5" value="3"> <span id="maker-speed-text">3</span></label>
-      <p id="maker-message">Click the wall to place a hold.</p>
     </div>
 
     <!-- The route maker's check screen: shows when Try it or Save to menu

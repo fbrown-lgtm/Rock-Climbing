@@ -14,7 +14,7 @@
 import * as THREE from "three";
 import { scene, camera, renderer } from "./scene.js";
 import { foldPanels, foldedPanelsOf, howFarOutside, makePanelMeshes, sidesOf } from "./panels.js";
-import { findPanel, panelAndAttached, deletePanel, newName, nameForPoint, cornersOf, overlapsAPanel, whyShapeIsBad } from "./shaper.js";
+import { findPanel, findBadPanels, panelAndAttached, deletePanel, newName, nameForPoint, cornersOf, overlapsAPanel, whyShapeIsBad } from "./shaper.js";
 
 const front = 0.15;     // how far out the front of the wall is, on the flat map
 const thickness = 0.3;  // how thick a panel is
@@ -54,6 +54,7 @@ function pullOff(panelWall, panelId, holds) {
   });
   delete piece.panels[0].attachedTo; // it's in your hand now
   piece.panels[0].angle = 0;
+  delete piece.turn; // (matrix below has the wall's turn in it already)
   return {
     rest: rest,
     restHolds: holds.filter(function (hold) { return isOnPiece(hold) === false; }),
@@ -181,7 +182,33 @@ function clickOn(pulled, pieceSide, wallSide) {
     const spot = movedSpot(hold, side, isStretched);
     return Object.assign({}, hold, { x: roundOff(spot.x), y: roundOff(spot.y) });
   });
-  return { panelWall: panelWall, holds: pulled.restHolds.concat(movedHolds), clickedId: newIds[held.id] };
+  // Keep the way the piece was turned, as far as its new fold allows. But not if
+  // that would push it through another panel.
+  const clicked = findPanel(panelWall, newIds[held.id]);
+  const badWhenFlat = findBadPanels(panelWall).length;
+  clicked.angle = angleToKeep(pulled.piece, pieceSide.panelId, wallSide, panelWall, targetId);
+  if (findBadPanels(panelWall).length > badWhenFlat) {
+    clicked.angle = 0;
+  }
+  return { panelWall: panelWall, holds: pulled.restHolds.concat(movedHolds), clickedId: clicked.id };
+}
+
+// The fold angle that turns a panel (nearly) the way it's turned in your hand.
+// Folding only turns it round the side it clicks onto, so any other turn is lost.
+const angleStep = 5; // degrees
+
+function angleToKeep(piece, pieceId, wallSide, panelWall, targetId) {
+  const flat = new THREE.Vector3(0, 0, 1);
+  const inHandMatrix = inHand.matrixWorld.clone().multiply(foldPanels(piece, front)[pieceId]);
+  const pieceOut = flat.clone().transformDirection(inHandMatrix); // straight out of each front
+  const wallOut = flat.clone().transformDirection(foldPanels(panelWall, front)[targetId]);
+  const side = wallSide.start.clone().sub(wallSide.end).normalize(); // (the piece goes along it the opposite way)
+  pieceOut.addScaledVector(side, -pieceOut.dot(side)); // leave out the turn it can't keep
+  if (pieceOut.length() < 0.1) {
+    return 0;
+  }
+  const angle = Math.atan2(wallOut.clone().cross(pieceOut).dot(side), wallOut.dot(pieceOut)) * 180 / Math.PI;
+  return Math.max(-90, Math.min(90, Math.round(angle / angleStep) * angleStep));
 }
 
 // Ids for the piece's panels on the wall. They stay the same, unless the wall
@@ -461,12 +488,17 @@ function pickUp(piece, panelWall, holds) {
 // piece that floats right there (but never under the floor).
 function letGoOfPiece(pulled, id) {
   inHand.updateMatrixWorld();
-  const matrix = inHand.matrixWorld.clone();
-  const box = boxAround(pulled.piece, matrix);
+  const matrix = liftOffFloor(pulled.piece, inHand.matrixWorld.clone());
+  return { id: id, panelWall: pulled.piece, holds: pulled.pieceHolds, matrix: matrix.toArray() };
+}
+
+// Move a piece up if it's in the floor. Changes matrix, and gives it back.
+function liftOffFloor(piece, matrix) {
+  const box = boxAround(piece, matrix);
   if (box.min.y < lowestPiece) {
     matrix.premultiply(new THREE.Matrix4().makeTranslation(0, lowestPiece - box.min.y, 0));
   }
-  return { id: id, panelWall: pulled.piece, holds: pulled.pieceHolds, matrix: matrix.toArray() };
+  return matrix;
 }
 
 // The box that just fits round a piece (or the wall) in the real world.
@@ -519,5 +551,5 @@ function freeX(x, direction, boxes) {
 
 export {
   pullOff, clickOn, drawInHand, moveInHand, showInHand, clearHand, markSide, closestSides,
-  showLoosePieces, pieceUnderLaser, pickUp, letGoOfPiece, newPiece
+  showLoosePieces, pieceUnderLaser, pickUp, letGoOfPiece, liftOffFloor, newPiece
 };

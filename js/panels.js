@@ -53,6 +53,15 @@ function foldPanels(panelWall, frontZ) {
     fold.multiply(new THREE.Matrix4().makeRotationAxis(hingeDirection, angle));
     fold.multiply(new THREE.Matrix4().makeTranslation(hingeSpot.clone().negate()));
 
+    // The first panel can also be turned left or right, and the whole wall turns
+    // with it, round the middle of its bottom (see turns.js).
+    if (panel.attachedTo === undefined && panelWall.turn !== undefined) {
+      const post = new THREE.Vector3((start.x + end.x) / 2, 0, frontZ);
+      fold.premultiply(new THREE.Matrix4().makeTranslation(post.clone().negate()));
+      fold.premultiply(new THREE.Matrix4().makeRotationY(panelWall.turn * Math.PI / 180));
+      fold.premultiply(new THREE.Matrix4().makeTranslation(post));
+    }
+
     // Then do whatever the panel it's attached to does. That's why tilting
     // one panel also swings everything attached after it.
     if (panel.attachedTo !== undefined) {
@@ -465,7 +474,7 @@ function movePanelWall(panelWall, shiftX) {
   for (const [name, point] of Object.entries(panelWall.points)) {
     points[name] = { x: point.x + shiftX, y: point.y };
   }
-  return { points: points, panels: panelWall.panels };
+  return { points: points, panels: panelWall.panels, turn: panelWall.turn };
 }
 
 // Make the 3D shapes for a panel wall. Gives back a list of them (wall.js

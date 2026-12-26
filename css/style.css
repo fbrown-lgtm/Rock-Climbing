@@ -538,6 +538,35 @@ body {
   right: 0;
 }
 
+/* The bars above and below the wall, between the two panels. */
+.maker-bar {
+  display: none;
+  position: absolute;
+  left: 300px;
+  right: 300px;
+  padding: 10px;
+  box-sizing: border-box;
+  background-color: rgba(20, 20, 20, 0.85);
+  text-align: center;
+  z-index: 6;
+}
+
+#game-area.making .maker-bar {
+  display: block;
+}
+
+#maker-top-bar {
+  top: 0;
+}
+
+#maker-top-bar button {
+  font-size: 16px;
+}
+
+#maker-bottom-bar {
+  bottom: 0;
+}
+
 #maker-panel h2 {
   margin-top: 0;
 }
@@ -578,6 +607,7 @@ body {
 }
 
 #maker-message {
+  margin: 0;
   color: lightgreen;
 }
 

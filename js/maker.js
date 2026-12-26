@@ -6,22 +6,22 @@
 import * as THREE from "three";
 import { camera, renderer } from "./scene.js";
 import { game, allRoutes } from "./state.js";
-import { buildWall, wallPoint, flatSpotFromRay } from "./wall.js";
+import { wallDistanceOnRay, buildWall, wallPoint, flatSpotFromRay } from "./wall.js";
 import { buildHolds } from "./holds.js";
 import { setClimberVisible, limbsNotOverstretched } from "./climber.js";
 import { isTyping } from "./menu.js";
-import { panelTest } from "../routes/route-panel-test.js";
 import { isOnPanels, panelIdAt, keepOnPanels } from "./panels.js";
 import {
   onePanelWall, findPanel, attachPanel, panelAndAttached, deletePanel, findBadPanels, findCracks, leanText,
-  showHelpers, hideHelpers, plusUnderLaser, arrowUnderLaser, movePoint, pointSpotFromRay, dotUnderLaser,
+  showHelpers, showPieceRings, hideHelpers, plusUnderLaser, ringUnderLaser, movePoint, pointSpotFromRay, dotUnderLaser,
   addCorner, removeCorner, whyCantRemoveCorner, smallDotUnderLaser, newName
 } from "./shaper.js";
 import {
   pullOff, clickOn, drawInHand, moveInHand, showInHand, clearHand, markSide, closestSides,
-  showLoosePieces, pieceUnderLaser, pickUp, letGoOfPiece, newPiece
+  showLoosePieces, pieceUnderLaser, pickUp, letGoOfPiece, liftOffFloor, newPiece
 } from "./puzzle.js";
 import { fixCrack, copyWall, edgesTogether, areStillTogether, clickEdges, followEdges, biggestAngle } from "./edges.js";
+import { turnWall, turnAttached, isTooFlatToTurn, turnPiece, biggestTurn } from "./turns.js";
 import { panelWallFromRows, keepsItsShape } from "./olddrafts.js";
 import {
   playPlaceHold, playAddPanel, playSetHold, playDeleteHold, playRemovePanel, playNotReady, playColorChange, setFlyWind,
@@ -448,11 +448,11 @@ renderer.domElement.addEventListener("pointerdown", function (event) {
   pressY = event.clientY;
   if (game.isInMaker && chosenMode === "shape") {
     aimLaser(event);
-    startFoldDrag(event); // only if the purple arrow was pressed (it's on top)
-    if (heldArrow === null) {
-      startCornerDrag(event); // only if a corner's dot was pressed
+    startCornerDrag(event); // only if a corner's dot was pressed
+    if (isHoldingCorner() === false) {
+      startRingDrag(event); // only if a ring was pressed (you can grab it anywhere, so the dots go first)
     }
-    if (heldArrow === null && isHoldingCorner() === false) {
+    if (heldRing === null && isHoldingCorner() === false) {
       startPanelDrag(event); // only if the picked panel was pressed
     }
   }
@@ -462,8 +462,9 @@ renderer.domElement.addEventListener("pointermove", function (event) {
   if (isHoldingCorner()) {
     aimLaser(event);
     dragCorner(event);
-  } else if (heldArrow !== null) {
-    dragFold(event);
+  } else if (heldRing !== null) {
+    aimLaser(event);
+    dragRing(event);
   } else if (heldPanel !== null) {
     aimLaser(event);
     dragPanel(event);
@@ -473,7 +474,7 @@ renderer.domElement.addEventListener("pointermove", function (event) {
 // The browser stopped the drag (like when another window pops up).
 renderer.domElement.addEventListener("pointercancel", function () {
   endCornerDrag();
-  endFoldDrag();
+  endRingDrag();
   endPanelDrag(false); // the piece goes back where it was
 });
 
@@ -485,9 +486,12 @@ renderer.domElement.addEventListener("pointerup", function (event) {
     endCornerDrag();
     return; // that was a corner, not a click on the wall
   }
-  if (heldArrow !== null) {
-    endFoldDrag();
-    return; // that was the arrow
+  if (heldRing !== null) {
+    const wasDragged = heldRing.hasMoved;
+    endRingDrag();
+    if (wasDragged) {
+      return; // (a click on a ring counts as a click on what's behind it)
+    }
   }
   if (heldPanel !== null && endPanelDrag(true)) {
     return; // that was a panel being moved
@@ -704,30 +708,6 @@ function showChoices() {
 
 // --- A wall of connected panels (panel editor) ---
 
-// A new draft on the test wall from route-panel-test.js, with its holds.
-document.getElementById("maker-panel-draft").addEventListener("click", function () {
-  // Full copies, so changing this draft can't change the test route.
-  const copy = JSON.parse(JSON.stringify(panelTest));
-  saveMakerWork();
-  const work = emptyWork(copy.name);
-  let number = 2;
-  while (nameIsUsed(work.name)) {
-    work.name = copy.name + " " + number;
-    number = number + 1;
-  }
-  work.panelWall = copy.panelWall;
-  work.holds = copy.holds;
-  work.holdColor = copy.holdColor;
-  work.nextHoldNumber = work.holds.length + 1; // its holds are m1, m2, m3...
-  work.startIds = copy.startIds;
-  work.finishId = copy.finishId;
-  drafts.push(work);
-  useWork(work);
-  showPanelValues();
-  messageText.textContent = "This wall is 6 connected panels. Place holds on it, or click Try it.";
-  playNewDraft();
-});
-
 // Shaping (step 3): click a panel to pick it, then change its angle, attach
 // panels to its sides, or delete it.
 let pickedPanelId = null; // the picked panel (null = none)
@@ -774,6 +754,9 @@ function showShapeTools() {
   disarmDeletePiece();
   deletePieceButton.style.display = pickedPieceId === null ? "none" : "inline-block";
   showLoosePieces(loosePieces, pickedPieceId, makerRoute.holdColor);
+  if (pickedPieceId !== null) {
+    showPieceRings(loosePieces.find(function (piece) { return piece.id === pickedPieceId; }));
+  }
 }
 
 // A click on the wall while shaping (the laser is already aimed).
@@ -784,7 +767,7 @@ function clickToShape() {
     pickedPanelId = attachPanel(makerRoute.panelWall, pickedPanelId, sideNumber); // pick the new one
     playAddPanel();
     rebuildWall();
-    messageText.textContent = "Attached a panel. Drag the purple arrow to fold it.";
+    messageText.textContent = "Attached a panel. Drag a ring to fold it.";
     return;
   }
   pickedPanelId = null;
@@ -792,7 +775,7 @@ function clickToShape() {
   const piece = pieceInFront();
   if (piece !== null) {
     pickedPieceId = piece.id;
-    messageText.textContent = "Picked a loose piece. Drag it to a side of the wall to click it on.";
+    messageText.textContent = "Picked a loose piece. Drag the purple ring to tip it or the blue ring to turn it, or drag it to a side of the wall to click it on.";
     showShapeTools();
     return;
   }
@@ -802,7 +785,7 @@ function clickToShape() {
   if (pickedPanelId === null) {
     messageText.textContent = "Click a panel to pick it.";
   } else {
-    messageText.textContent = "Picked a panel. Drag the purple arrow to fold it, drag the panel to move it, drag a blue dot to reshape it, or click a + to attach another one.";
+    messageText.textContent = "Picked a panel. Drag the purple ring to tip it or the blue ring to turn it, drag the panel to move it, drag a blue dot to reshape it, or click a + to attach another one.";
   }
   showShapeTools();
 }
@@ -916,16 +899,17 @@ function endCornerDrag() {
   rebuildWall(); // takes away holds that aren't on the wall now, and saves
 }
 
-// Dragging the purple arrow folds the picked panel toward you or away from you.
-// It turns round the side it's attached by, like a door. (The first panel leans
-// from the floor.)
+// Dragging a ring turns the picked panel or loose piece, like a wheel: the spot you
+// grabbed follows the mouse round the ring. The purple ring tips it toward you
+// or away from you, and the blue one turns it left or right. One of
+// them folds the panel round the side it's attached by, like a door. (The first
+// panel leans from the floor.) The other one is in turns.js.
 // Close to another panel's edge, its own edge clicks onto it. And edges that are
 // together already stay together: the other panel follows (see edges.js). Holding
 // Shift while you drag stops both, so you can pull edges apart.
-let heldArrow = null;     // null = none, otherwise see startFoldDrag
+let heldRing = null;      // null = none, otherwise see startRingDrag
 const foldSnap = 5;       // degrees
-const shortLook = 0.4;    // an arrow that looks less than 0.4 of its real length points almost right at you
-const shortestReach = 1;  // so a tiny panel doesn't spin round too fast
+const openEnough = 0.5;   // 1 = you see the ring as a perfect circle, 0 = as a straight line
 
 // Where a real 3D spot is on the screen, in pixels.
 function screenSpotOf(spot) {
@@ -934,42 +918,34 @@ function screenSpotOf(spot) {
   return { x: (onScreen.x + 1) / 2 * box.width, y: (1 - onScreen.y) / 2 * box.height };
 }
 
-// The mouse went down (the laser is already aimed). Was it on the arrow?
-function startFoldDrag(event) {
-  const arrow = arrowUnderLaser(raycaster);
-  if (arrow === null) {
+// The mouse went down (the laser is already aimed). Was it on a ring?
+function startRingDrag(event) {
+  const piece = pieceUnderLaser(raycaster); // (a loose piece can be in front of a ring too)
+  const pieceDistance = piece === null ? Infinity : piece.distance;
+  const hit = ringUnderLaser(raycaster, Math.min(wallDistanceOnRay(raycaster), pieceDistance));
+  if (hit === null) {
     return;
   }
+  const ring = hit.ring;
   // How far in the real world is one pixel, that far away? (worldHeight is how
   // much of the world fits in the height of the screen there.)
-  const distance = arrow.base.distanceTo(camera.position);
+  const distance = ring.middle.distanceTo(camera.position);
   const worldHeight = 2 * distance * Math.tan(camera.fov / 2 * Math.PI / 180);
   const unitsPerPixel = worldHeight / renderer.domElement.clientHeight;
 
-  // Which way does the arrow point on the screen, and how long does it look?
-  const base = screenSpotOf(arrow.base);
-  const tip = screenSpotOf(arrow.tip);
-  let alongX = tip.x - base.x;
-  let alongY = tip.y - base.y;
-  const looksLong = Math.hypot(alongX, alongY);
-  const realLength = arrow.tip.distanceTo(arrow.base) / unitsPerPixel; // seen from its side
-  if (looksLong < realLength * shortLook) {
-    // You're looking almost right along it, so it has no clear direction on the
-    // screen. Then dragging down brings the panel toward you, and up pushes it away.
-    const pointsAtYou = arrow.tip.distanceTo(camera.position) < distance;
-    alongX = 0;
-    alongY = pointsAtYou ? 1 : -1; // (y goes DOWN the screen in pixels)
-  } else {
-    alongX = alongX / looksLong; // the same direction, but 1 long
-    alongY = alongY / looksLong;
-  }
-  heldArrow = {
-    alongX: alongX, // the arrow's direction on the screen, 1 long
-    alongY: alongY,
+  const toCamera = camera.position.clone().sub(ring.middle).normalize();
+  heldRing = {
+    ring: ring,
     unitsPerPixel: unitsPerPixel,
-    reach: Math.max(shortestReach, arrow.reach),
-    startAngle: findPanel(makerRoute.panelWall, pickedPanelId).angle,
+    isOpen: Math.abs(toCamera.dot(ring.axis)) > openEnough, // does it look like a circle, or like a line?
+    along: alongRing(ring, hit.spot, toCamera),
+    lastArrow: mouseOnRing(ring),
+    hasMoved: false, // so a click isn't a drag
+    turned: 0, // how far round it has gone so far, in degrees
+    startHolds: structuredClone(makerRoute.holds),
+    startPiece: loosePieces.find(function (piece) { return piece.id === pickedPieceId; }), // (undefined for a panel)
     startWall: copyWall(makerRoute.panelWall), // every step of the drag starts from this one
+    holdPanels: makerRoute.holds.map(function (hold) { return panelIdAt(hold.x, hold.y); }), // the panel each hold is on
     pairs: edgesTogether(makerRoute.panelWall), // the edges that were together
     clickedEdge: "" // which edge it's clicked onto ("" = none)
   };
@@ -978,32 +954,81 @@ function startFoldDrag(event) {
   renderer.domElement.setPointerCapture(event.pointerId);
 }
 
-function dragFold(event) {
-  // How far did the mouse go along the arrow? (Sideways doesn't count.)
-  const pixels = (event.clientX - pressX) * heldArrow.alongX + (event.clientY - pressY) * heldArrow.alongY;
-  if (Math.abs(pixels) <= 5) {
+// For a ring that looks like a circle: the arrow from its middle to the mouse, on
+// the ring's own flat sheet. (null if the laser misses the sheet)
+function mouseOnRing(ring) {
+  const sheet = new THREE.Plane().setFromNormalAndCoplanarPoint(ring.axis, ring.middle);
+  const spot = raycaster.ray.intersectPlane(sheet, new THREE.Vector3());
+  return spot === null ? null : spot.sub(ring.middle);
+}
+
+// For a ring that looks (almost) like a line: which way to drag on the screen,
+// 1 long. The front of the ring follows the mouse. If you grabbed the back of it,
+// that part goes the opposite way.
+function alongRing(ring, grabbedSpot, toCamera) {
+  const frontArrow = toCamera.clone().addScaledVector(ring.axis, -toCamera.dot(ring.axis));
+  const frontSpot = ring.middle.clone().addScaledVector(frontArrow.normalize(), ring.radius);
+  const goesTo = frontSpot.clone().add(ring.axis.clone().cross(frontArrow)); // when it turns a little
+  const from = screenSpotOf(frontSpot);
+  const to = screenSpotOf(goesTo);
+  const length = Math.hypot(to.x - from.x, to.y - from.y);
+  const isBack = grabbedSpot.clone().sub(ring.middle).dot(frontArrow) < -0.3 * ring.radius;
+  const way = isBack ? -1 : 1;
+  return { x: way * (to.x - from.x) / length, y: way * (to.y - from.y) / length };
+}
+
+// (The laser is already aimed.)
+function dragRing(event) {
+  const moveX = event.clientX - pressX;
+  const moveY = event.clientY - pressY;
+  if (heldRing.isOpen) {
+    // How far did the mouse go round the middle since last time? Adding up small
+    // steps lets you go round more than once.
+    const arrow = mouseOnRing(heldRing.ring);
+    if (arrow === null || heldRing.lastArrow === null) {
+      return;
+    }
+    const step = Math.atan2(heldRing.lastArrow.clone().cross(arrow).dot(heldRing.ring.axis), heldRing.lastArrow.dot(arrow));
+    heldRing.turned = heldRing.turned + step * 180 / Math.PI;
+    heldRing.lastArrow = arrow;
+  } else {
+    // Distance along a circle / radius = the angle, in radians.
+    const pixels = moveX * heldRing.along.x + moveY * heldRing.along.y;
+    heldRing.turned = pixels * heldRing.unitsPerPixel / heldRing.ring.radius * 180 / Math.PI;
+  }
+  if (heldRing.hasMoved === false && Math.abs(moveX) + Math.abs(moveY) <= 5) {
     return; // still just a click
   }
-  // The panel's middle goes round a circle, and its reach is the circle's radius.
-  // Distance along a circle / radius = the angle, in radians.
-  const turn = pixels * heldArrow.unitsPerPixel / heldArrow.reach * 180 / Math.PI;
-  const panelWall = copyWall(heldArrow.startWall);
+  heldRing.hasMoved = true;
+  const degrees = heldRing.turned;
+  if (heldRing.ring.kind === "fold") {
+    dragFold(degrees, event.shiftKey);
+  } else if (heldRing.ring.kind === "turn") {
+    dragTurn(degrees, event.shiftKey);
+  } else {
+    dragPieceTurn(degrees);
+  }
+}
+
+// The ring that folds a panel round the side it's attached by.
+function dragFold(degrees, isLoose) {
+  const panelWall = copyWall(heldRing.startWall);
   const panel = findPanel(panelWall, pickedPanelId);
-  const wanted = heldArrow.startAngle + turn;
+  const wanted = panel.angle + degrees;
   panel.angle = keepAngleAllowed(panel, wanted);
 
   // Try to click with the exact angle first. If nothing clicks, use steps of 5.
-  const click = event.shiftKey ? null : clickEdges(panelWall, pickedPanelId, heldArrow.pairs);
+  const click = isLoose ? null : clickEdges(panelWall, pickedPanelId, heldRing.pairs);
   panel.angle = keepAngleAllowed(panel, Math.round(panel.angle / foldSnap) * foldSnap);
   let newWall = click === null ? panelWall : click.panelWall;
-  if (event.shiftKey === false) {
+  if (isLoose === false) {
     const changedIds = click === null ? panelAndAttached(panelWall, pickedPanelId) : click.panelIds;
-    newWall = followEdges(newWall, changedIds, heldArrow.pairs);
+    newWall = followEdges(newWall, changedIds, heldRing.pairs);
   }
   showClick(click);
 
   const angle = Math.round(findPanel(newWall, pickedPanelId).angle);
-  const cameApart = heldArrow.pairs.some(function (pair) {
+  const cameApart = heldRing.pairs.some(function (pair) {
     return areStillTogether(newWall, pair) === false;
   });
   if (click !== null) {
@@ -1016,6 +1041,67 @@ function dragFold(event) {
     messageText.textContent = "Folding: " + angle + "\u00b0.";
   }
 
+  showTurnedWall(newWall);
+}
+
+// The other ring on a panel.
+function dragTurn(degrees, isLoose) {
+  const startWall = heldRing.startWall;
+  const panel = findPanel(startWall, pickedPanelId);
+  const wanted = Math.round(degrees / foldSnap) * foldSnap;
+  if (panel.attachedTo === undefined) {
+    const turnedWall = turnWall(startWall, wanted);
+    const isAtEnd = Math.abs(turnedWall.turn) === biggestTurn;
+    messageText.textContent = isAtEnd ? "The wall can't turn more than " + biggestTurn + "\u00b0." :
+      "Turning the whole wall: " + Math.abs(turnedWall.turn) + "\u00b0.";
+    showTurnedWall(turnedWall);
+    return;
+  }
+  if (isTooFlatToTurn(panel)) {
+    messageText.textContent = "Fold it with the other ring first. A flat panel can't turn this way.";
+    return;
+  }
+
+  const turned = turnAttached(startWall, pickedPanelId, wanted, foldSnap);
+  let newWall = turned.panelWall;
+  if (isLoose === false) {
+    // The panel it's attached to changed shape too.
+    const changedIds = panelAndAttached(startWall, pickedPanelId).concat([panel.attachedTo]);
+    newWall = followEdges(newWall, changedIds, heldRing.pairs);
+  }
+  messageText.textContent = "Turning: " + Math.abs(turned.degrees) + "\u00b0.";
+  if (turned.degrees !== wanted) {
+    messageText.textContent = "It can't turn more that way: its corners ran out of room.";
+  }
+
+  // The holds on the turned panels go along.
+  const turnedIds = panelAndAttached(startWall, pickedPanelId);
+  heldRing.startHolds.forEach(function (oldHold, i) {
+    let spot = oldHold;
+    if (turnedIds.includes(heldRing.holdPanels[i])) {
+      spot = turned.moveSpot(oldHold);
+    }
+    makerRoute.holds[i].x = Number(spot.x.toFixed(3));
+    makerRoute.holds[i].y = Number(spot.y.toFixed(3));
+  });
+  showTurnedWall(newWall);
+}
+
+// Either ring on a loose piece. It can go all the way round.
+function dragPieceTurn(degrees) {
+  const wanted = Math.round(degrees / foldSnap) * foldSnap;
+  const piece = heldRing.startPiece;
+  const matrix = liftOffFloor(piece.panelWall, turnPiece(piece.matrix, heldRing.ring, wanted));
+  loosePieces = loosePieces.map(function (other) {
+    return other.id === piece.id ? Object.assign({}, piece, { matrix: matrix.toArray() }) : other;
+  });
+  const isTipping = heldRing.ring.kind === "tip piece";
+  messageText.textContent = (isTipping ? "Tipping: " : "Turning: ") + wanted + "\u00b0.";
+  showShapeTools();
+}
+
+// Draw the wall while a ring is dragged.
+function showTurnedWall(newWall) {
   if (JSON.stringify(newWall) === JSON.stringify(makerRoute.panelWall)) {
     return; // nothing to redraw
   }
@@ -1028,23 +1114,23 @@ function dragFold(event) {
 // Light up the edge the panel clicked onto, and play the click once.
 function showClick(click) {
   if (click === null) {
-    heldArrow.clickedEdge = "";
+    heldRing.clickedEdge = "";
     markSide(null, false);
     return;
   }
   const edgeName = click.edge.panelId + " " + click.edge.names.join(" ");
-  if (edgeName !== heldArrow.clickedEdge) {
+  if (edgeName !== heldRing.clickedEdge) {
     playAddPanel();
   }
-  heldArrow.clickedEdge = edgeName;
+  heldRing.clickedEdge = edgeName;
   markSide({ start: click.edge.spots[0], end: click.edge.spots[1] }, false);
 }
 
-function endFoldDrag() {
-  if (heldArrow === null) {
+function endRingDrag() {
+  if (heldRing === null) {
     return;
   }
-  heldArrow = null;
+  heldRing = null;
   markSide(null, false);
   tools.controls.enabled = true;
   moveHoldsBackOn();

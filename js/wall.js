@@ -1018,6 +1018,14 @@ function addSign(lane) {
   panelMeshes.push(sign);
 }
 
+// How far along the laser is the first panel it hits, from any side? Infinity if it
+// misses them all.
+function wallDistanceOnRay(raycaster) {
+  const solidParts = panelMeshes.filter(function (part) { return part.isMesh; }); // (not the outlines)
+  const hits = raycaster.intersectObjects(solidParts, false);
+  return hits.length === 0 ? Infinity : hits[0].distance;
+}
+
 // Push a real 3D spot away from connected panels, or null if it's fine there.
 // (See pushFromPanels in panels.js. The older walls don't use this.)
 function pushFromWall(spot, clearance, deepest) {
@@ -1030,4 +1038,4 @@ function pushOutOfWall(spot, room) {
   return pushOutOfBoards(spot, room, frontDepth, wallThickness);
 }
 
-export { cameraFacingAt, pushFromWall, pushOutOfWall, buildWall, wallPoint, tiltAt, flatSpotFromRay, lanes, laneHalfWidth, lightUpLane, panels, panelDirections, sheetAmounts, wallFacing, cornersAt, cornerWallLength, cornerAngleBetween, sideGap, reachBetween, wallAngleAt };
+export { wallDistanceOnRay, cameraFacingAt, pushFromWall, pushOutOfWall, buildWall, wallPoint, tiltAt, flatSpotFromRay, lanes, laneHalfWidth, lightUpLane, panels, panelDirections, sheetAmounts, wallFacing, cornersAt, cornerWallLength, cornerAngleBetween, sideGap, reachBetween, wallAngleAt };
