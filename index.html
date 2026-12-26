@@ -130,7 +130,9 @@
         <button id="maker-reset">Reset climb</button>
       </div>
       <label title="Type a new name to rename this draft">Name <input type="text" id="maker-name"></label>
-      <label>Grade <input type="text" id="maker-grade"></label>
+      <!-- The game works out the grade (grader.js). -->
+      <p id="maker-grade-line">Grade: <span id="maker-grade">not graded yet</span></p>
+      <button id="maker-grade-button">Grade my climb</button>
       <label>Hold color <input type="color" id="maker-color"></label>
 
       <h3>Wall panels</h3>
@@ -189,6 +191,15 @@
         <h2>Your route isn't ready yet</h2>
         <ul id="maker-check-list"></ul>
         <button id="maker-check-ok">OK</button>
+      </div>
+    </div>
+
+    <!-- Shows while the test climber works out the grade. It starts hidden. -->
+    <div id="maker-measuring-popup">
+      <div id="maker-measuring-box">
+        <h2>Measuring...</h2>
+        <p>The test climber is looking for the easiest way up. Big walls with lots of holds can take up to 2 minutes.</p>
+        <button id="maker-measuring-cancel">Cancel</button>
       </div>
     </div>
 

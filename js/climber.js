@@ -394,6 +394,7 @@ function redrawLine(limb) {
 // Changes bodySpot. Gives back true if every limb reaches, false if not.
 function fitBodyInReach(bodySpot, limbSpots) {
   for (let round = 0; round < 30; round = round + 1) {
+    let hasMoved = false; // did the body move in this round?
     for (const spot of limbSpots) {
       const centerX = spot.x;
       const centerY = spot.y - limbJoinHeight[spot.limb];
@@ -405,7 +406,11 @@ function fitBodyInReach(bodySpot, limbSpots) {
       if (distance > radius) {
         bodySpot.x = centerX + dx / distance * radius;
         bodySpot.y = centerY + dy / distance * radius;
+        hasMoved = true;
       }
+    }
+    if (hasMoved === false) {
+      break; // every limb reaches, so more rounds wouldn't change anything
     }
   }
 
@@ -524,11 +529,31 @@ function limbSpotsFor(limbHolds) {
   return limbSpots;
 }
 
+// The grader's test climber asks for the same body spots many times. While it's
+// climbing, the answers are kept in this Map. null = not keeping any.
+let knownBodySpots = null;
+function keepBodySpotsIn(map) {
+  knownBodySpots = map;
+}
+
 // Give this function a set of limb holds (like climber), and it gives back
-// where the body would be. It starts at the middle point (the average) of the
+// where the body would be.
+function findBodySpot(limbHolds) {
+  if (knownBodySpots === null) {
+    return workOutBodySpot(limbHolds);
+  }
+  const key = limbHolds.leftHand + "|" + limbHolds.rightHand + "|" + limbHolds.leftFoot + "|" + limbHolds.rightFoot;
+  if (knownBodySpots.has(key) === false) {
+    knownBodySpots.set(key, workOutBodySpot(limbHolds));
+  }
+  const spot = knownBodySpots.get(key);
+  return { x: spot.x, y: spot.y }; // a copy, so nobody can change the kept one
+}
+
+// Works out the body spot for findBodySpot. It starts at the middle point (the average) of the
 // limbs that are on the wall. If a limb can't reach from there, the body pushes off toward it
 // (fitBodyInReach) until it can, or until another limb runs out of length.
-function findBodySpot(limbHolds) {
+function workOutBodySpot(limbHolds) {
   const limbSpots = limbSpotsFor(limbHolds);
   let bodySpot = middleOf(limbSpots);
   if (isStanding(limbHolds)) {
@@ -1022,7 +1047,8 @@ function pullIntoReach(limb, spot, bodySpot) {
 // It also can't cross its partner limb too far (keepFromCrossing).
 // If the cube or another limb is inside the torso box, the body leans out.
 // Gives back true if the cube had to be pulled back, false if not.
-function stretchToward(limb, spot) {
+// (isOnlyATest: the grader's test climber doesn't need the sagging drawing.)
+function stretchToward(limb, spot, isOnlyATest = false) {
   // First, don't let the cube cross its partner too far (step 26).
   let pulledBack = keepFromCrossing(limb, spot);
   // And not out of your lane (step 38).
@@ -1082,6 +1108,9 @@ function stretchToward(limb, spot) {
   body.position.set(bodySpot.x, bodySpot.y, bodyDepthFor(leanedOut));
   liveBodySpot.x = bodySpot.x;
   liveBodySpot.y = bodySpot.y;
+  if (isOnlyATest) {
+    return pulledBack;
+  }
 
   // Hang lower if leaning a lot. Use the cube's spot for this limb.
   const spots = holdSpotsFor(climber);
@@ -1205,6 +1234,9 @@ export {
   findBodySpot,
   updateClimber,
   updateStanding,
+  freeLimbSpot,
+  keepFromCrossing,
+  keepBodySpotsIn,
   isStanding,
   isCampusing,
   hangingHeight,

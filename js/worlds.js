@@ -10,8 +10,8 @@ export const worlds = [
   {
     id: "world-1",
     name: "World 1",
-    // In grade order (Amy's regrade, 2026-12-22).
-    routeIds: ["warm-up-wall", "sloper-slab", "hold-sampler", "pocket-line", "undercling-roof", "crimp-tower"],
+    // In order of their grading scores (regraded 2026-12-26).
+    routeIds: ["warm-up-wall", "hold-sampler", "pocket-line", "sloper-slab", "undercling-roof", "crimp-tower"],
     climbsToUnlock: 0
   },
   {

@@ -1,3 +1,4 @@
+// Graded 5.6 on 2026-12-26 by the test climber (js/grader.js), so all climbs are graded the same way.
 // Regraded to 5.6 on 2026-12-22 (Amy): difficulty = stamina + 20 x (10 - average position score) + 3 x average wall angle.
 // Route data for the first route: "Warm-Up Wall", graded 5.6.
 // Each hold has:
@@ -15,7 +16,7 @@ export const warmUpWall = {
   id: "warm-up-wall",
   name: "Warm-Up Wall",
   grade: "5.6",
-  difficulty: 324, // the grading score (stamina + position + wall angle, 2026-12-22)
+  difficulty: 333, // the grading score, from the test climber in js/grader.js (2026-12-26)
   holdColor: "orange",
 
   // The wall: one straight panel, 15 tall (Amy made every climb 5 longer).

@@ -10,6 +10,7 @@ import { wallDistanceOnRay, buildWall, wallPoint, flatSpotFromRay } from "./wall
 import { buildHolds } from "./holds.js";
 import { setClimberVisible, limbsNotOverstretched } from "./climber.js";
 import { isTyping } from "./menu.js";
+import { gradeClimb } from "./grader.js";
 import { isOnPanels, panelIdAt, keepOnPanels } from "./panels.js";
 import {
   onePanelWall, findPanel, attachPanel, panelAndAttached, deletePanel, findBadPanels, findCracks, leanText,
@@ -33,7 +34,7 @@ import {
 const makerRoute = {
   id: "maker-test",
   name: "My Route",
-  grade: "5.8",
+  grade: "?", // the grader works it out (see measureGrade)
   holdColor: "#ff8800",
   isMakerTest: true, // climbing it counts for nothing in your account
   panelWall: onePanelWall(), // the wall: connected panels (see panels.js)
@@ -46,6 +47,9 @@ let finishId = null;    // the id of the finish hold (null = not picked yet)
 // particular. Try it and Save work out which limb goes on which (assignStarts).
 let startIds = [];
 const startHoldsNeeded = 4;
+// What the climb looked like when it was graded, as text (see gradedParts).
+// null = not graded yet.
+let partsWhenGraded = null;
 // Puzzle pieces that aren't on the wall yet (see puzzle.js). They're saved with
 // the draft, but they aren't part of the climb.
 let loosePieces = [];
@@ -68,6 +72,8 @@ function currentWork() {
     draftId: openDraftId,
     name: makerRoute.name,
     grade: makerRoute.grade,
+    difficulty: makerRoute.difficulty,
+    partsWhenGraded: partsWhenGraded,
     holdColor: makerRoute.holdColor,
     panelWall: makerRoute.panelWall,
     loosePieces: loosePieces,
@@ -80,6 +86,7 @@ function currentWork() {
 
 // Save the open draft (every change ends up here, through refreshHolds).
 function saveMakerWork() {
+  forgetOldGrade(); // did this change the climb? Then its grade is out of date
   const index = drafts.findIndex(function (draft) {
     return draft.draftId === openDraftId;
   });
@@ -98,6 +105,10 @@ function useWork(work) {
   openDraftId = work.draftId;
   makerRoute.name = work.name;
   makerRoute.grade = work.grade;
+  makerRoute.difficulty = work.difficulty;
+  // (Drafts from when you typed the grade yourself don't have this, so they
+  // count as not graded yet.)
+  partsWhenGraded = work.partsWhenGraded || null;
   makerRoute.holdColor = work.holdColor;
   makerRoute.panelWall = work.panelWall;
   loosePieces = work.loosePieces || []; // (older drafts don't have any)
@@ -123,7 +134,7 @@ function emptyWork(name) {
   return {
     draftId: "d" + Date.now(), // the time in milliseconds: a new number every time
     name: name,
-    grade: "5.8",
+    grade: "?",
     holdColor: "#ff8800",
     panelWall: onePanelWall(),
     startIds: [],
@@ -371,7 +382,7 @@ const menuScreen = document.getElementById("menu-screen");
 const makerPanel = document.getElementById("maker-panel");
 const makerPanelRight = document.getElementById("maker-panel-right"); // Amy: the hold tools, on the right
 const nameBox = document.getElementById("maker-name");
-const gradeBox = document.getElementById("maker-grade");
+const gradeText = document.getElementById("maker-grade");
 const colorBox = document.getElementById("maker-color");
 const typeArea = document.getElementById("maker-types");
 const shapeModeArea = document.getElementById("maker-shape-mode");
@@ -1589,10 +1600,6 @@ nameBox.addEventListener("input", function () {
   makerRoute.name = nameBox.value;
   saveMakerWork();
 });
-gradeBox.addEventListener("input", function () {
-  makerRoute.grade = gradeBox.value;
-  saveMakerWork();
-});
 colorBox.addEventListener("input", function () {
   makerRoute.holdColor = colorBox.value;
   playColorChange(colorBox.value); // step 40
@@ -1706,7 +1713,6 @@ function showMaker() {
 function showPanelValues() {
   showDraftList();
   nameBox.value = makerRoute.name;
-  gradeBox.value = makerRoute.grade;
   colorBox.value = makerRoute.holdColor;
   disarmReset();
   showChoices();
@@ -1718,7 +1724,7 @@ function showPanelValues() {
 // Put makerRoute back to a brand-new, empty route.
 function clearMakerRoute() {
   makerRoute.name = "My Route";
-  makerRoute.grade = "5.8";
+  partsWhenGraded = null; // not graded yet
   makerRoute.holdColor = "#ff8800";
   makerRoute.panelWall = onePanelWall();
   loosePieces = [];
@@ -1862,6 +1868,91 @@ document.getElementById("maker-try").addEventListener("click", function () {
   tools.startClimb(makerRoute);
 });
 
+// --- The grade (Amy): grader.js works it out with Amy's formula ---
+
+// Everything the grade depends on, as one piece of text. If the text is the
+// same as last time, the grade is still right. (The name and the color don't
+// matter, and a hold's rotation is only for looks.)
+function gradedParts() {
+  const holds = makerRoute.holds.map(function (hold) {
+    return [hold.id, hold.type, hold.x, hold.y, hold.side, hold.scale];
+  });
+  return JSON.stringify([makerRoute.panelWall, holds, startIds, finishId]);
+}
+
+// If the climb changed after it was graded, forget the grade. Then show it.
+function forgetOldGrade() {
+  if (partsWhenGraded === null || partsWhenGraded !== gradedParts()) {
+    partsWhenGraded = null;
+    makerRoute.grade = "?";
+    makerRoute.difficulty = undefined;
+  }
+  if (partsWhenGraded === null) {
+    gradeText.textContent = "not graded yet";
+  } else if (makerRoute.difficulty === undefined) {
+    gradeText.textContent = "? (no way up found)";
+  } else {
+    gradeText.textContent = makerRoute.grade + " (score " + makerRoute.difficulty + ")";
+  }
+}
+
+const measuringPopup = document.getElementById("maker-measuring-popup");
+let stopMeasuring = false; // the Cancel button sets this to true
+
+document.getElementById("maker-measuring-cancel").addEventListener("click", function () {
+  stopMeasuring = true;
+});
+
+// Grade the climb, if it isn't graded already. The test climber needs time, so
+// this is an "async" function: "await" waits for the answer while the page keeps
+// working. The pop-up covers the page, so nothing can change meanwhile.
+// Gives back (a promise of) a message about the grade, or null if you cancelled.
+async function measureGrade() {
+  if (partsWhenGraded !== null) {
+    return "This climb is " + gradeText.textContent + ".";
+  }
+  stopMeasuring = false;
+  measuringPopup.style.display = "block";
+  let result = null;
+  try {
+    result = await gradeClimb(function () {
+      return stopMeasuring;
+    });
+  } finally {
+    measuringPopup.style.display = "none"; // even if something went wrong
+  }
+  if (result === null) {
+    return null;
+  }
+  makerRoute.grade = result.grade;
+  makerRoute.difficulty = undefined;
+  if (result.score !== null) {
+    makerRoute.difficulty = result.score;
+  }
+  partsWhenGraded = gradedParts();
+  saveMakerWork();
+
+  if (result.ranOutOfTime) {
+    return "The test climber ran out of time, so the grade is \"?\".";
+  }
+  if (result.score === null) {
+    return "The test climber found no way up, so the grade is \"?\".";
+  }
+  let message = "This climb is " + result.grade + ", with a score of " + result.score + ".";
+  if (result.usedSpecialMoves) {
+    message = message + " It needs a jump or cutting feet.";
+  }
+  return message;
+}
+
+document.getElementById("maker-grade-button").addEventListener("click", async function () {
+  if (routeIsReady() === false) {
+    return;
+  }
+  const message = await measureGrade();
+  messageText.textContent = message === null ? "Grading was cancelled." : message;
+});
+
 // --- Save to menu (Amy): the route goes into the game's own menu, saved in
 // localStorage (not as a file on the computer). Saved routes are real routes:
 // climbing them counts in your account.
@@ -1912,6 +2003,7 @@ function finishedRoute() {
     id: "my-" + dashName(makerRoute.name),
     name: makerRoute.name,
     grade: makerRoute.grade,
+    difficulty: makerRoute.difficulty, // the score, for the tag on the wall
     holdColor: makerRoute.holdColor,
     madeByYou: true, // the menu card says "Made by you"
     // A full copy, so changing the draft later can't change the saved climb.
@@ -1926,8 +2018,13 @@ function finishedRoute() {
   };
 }
 
-document.getElementById("maker-save").addEventListener("click", function () {
+document.getElementById("maker-save").addEventListener("click", async function () {
   if (routeIsReady() === false) {
+    return;
+  }
+  const gradeMessage = await measureGrade();
+  if (gradeMessage === null) {
+    messageText.textContent = "Grading was cancelled, so the climb wasn't saved.";
     return;
   }
   const route = finishedRoute();
@@ -1945,10 +2042,10 @@ document.getElementById("maker-save").addEventListener("click", function () {
   });
   if (oldIndex === -1) {
     allRoutes.push(route);
-    messageText.textContent = "Saved " + route.name + " to the menu!";
+    messageText.textContent = "Saved " + route.name + " to the menu! " + gradeMessage;
   } else {
     allRoutes[oldIndex] = route;
-    messageText.textContent = "Updated " + route.name + " in the menu.";
+    messageText.textContent = "Updated " + route.name + " in the menu. " + gradeMessage;
   }
 });
 

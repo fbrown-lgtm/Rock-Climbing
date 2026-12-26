@@ -84,8 +84,13 @@ function foldPanels(panelWall, frontZ) {
 // sides  - one for each side: a spot on it (x, y), the arrow pointing into
 //          the panel (inX, inY), and isEdge: true if no panel is attached there
 let foldedPanels = [];
+// The last few real spots that panelReachBetween worked out for a hand or foot.
+// It asks about the same holds again and again, and folding takes time.
+let knownSpots = new Map();
+const mostKnownSpots = 1000;
 
 function usePanelWall(panelWall, frontZ) {
+  knownSpots = new Map(); // another wall: the old spots are wrong now
   foldedPanels = [];
   if (panelWall !== null) {
     foldedPanels = foldedPanelsOf(panelWall, frontZ);
@@ -239,13 +244,34 @@ function smoothDirectionAt(x, y, name, wall = foldedPanels) {
 // arm has to go round it, so there the map's distance counts.
 function panelReachBetween(xA, yA, xB, yB, z, frontZ) {
   const onMap = Math.hypot(xA - xB, yA - yB);
-  const spotA = panelPointAt(xA, yA, z, frontZ);
+  if (foldedPanels.length === 1) {
+    return onMap; // one flat panel: the map is exactly right
+  }
+  const spotA = knownPanelPoint(xA, yA, z, frontZ);
   const spotB = panelPointAt(xB, yB, z, frontZ);
   const straight = spotA.distanceTo(spotB);
   if (straight >= onMap || panelIsBetween(spotA, spotB, frontZ)) {
     return onMap;
   }
   return straight;
+}
+
+// panelPointAt, but it remembers its answers (don't change the spot it gives).
+function knownPanelPoint(x, y, z, frontZ) {
+  // knownSpots has a Map for each x, and in there is the last answer for each y.
+  if (knownSpots.has(x) === false) {
+    if (knownSpots.size >= mostKnownSpots) {
+      knownSpots.clear(); // full: start again
+    }
+    knownSpots.set(x, new Map());
+  }
+  const known = knownSpots.get(x).get(y);
+  if (known !== undefined && known.z === z) {
+    return known.point;
+  }
+  const point = panelPointAt(x, y, z, frontZ);
+  knownSpots.get(x).set(y, { z: z, point: point });
+  return point;
 }
 
 // Does a straight line between two real spots go through a panel? For each

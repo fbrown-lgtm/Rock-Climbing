@@ -1,3 +1,4 @@
+// Graded 5.8 on 2026-12-26 by the test climber (js/grader.js), so all climbs are graded the same way.
 // Regraded to 5.7 on 2026-12-22 (Amy): difficulty = stamina + 20 x (10 - average position score) + 3 x average wall angle.
 // Route data for "Bend in the Wall", graded 5.8 (first called "Angle Test",
 // step 33): the first route on the angled wall. Bottom to top: a straight panel, a slab, an overhang,
@@ -8,8 +9,8 @@
 export const angleTest = {
   id: "angle-test",
   name: "Bend in the Wall",
-  grade: "5.7",
-  difficulty: 348.5, // the grading score (stamina + position + wall angle, 2026-12-22)
+  grade: "5.8",
+  difficulty: 378, // the grading score, from the test climber in js/grader.js (2026-12-26)
   holdColor: "teal",
 
   // The wall's panels, from the bottom up (see js/wall.js).

@@ -14,6 +14,7 @@ import { buildWall, wallPoint, flatSpotFromRay, wallAngleAt, lanes, lightUpLane,
 import { panelWallIsOn, isOnPanels } from "./panels.js";
 import { addBentCopy, bendEverything } from "./bend.js";
 import { setUpMaker } from "./maker.js";
+import { setUpGrader } from "./grader.js";
 // Load the account: saving, recording climbs, and the Account screen (account.js).
 import { account, recordAscent, recordHighPoint, recordFall, addClimbSecond } from "./account.js";
 // Load the menu's helpers (menu.js).
@@ -2568,6 +2569,26 @@ function startJump() {
   statusText.textContent = "Jump! Grab a hold fast (1-4)!";
 }
 
+// Gravity during a jump: normal when the body moves fast, weaker as it slows
+// down near the top, down to topGravity when it's almost still.
+function jumpGravityAt(speed) {
+  const speedPart = Math.min(Math.abs(speed) / slowSpeed, 1); // 0 = still, 1 = fast
+  return topGravity + (gravity - topGravity) * speedPart;
+}
+
+// How high does a jump go? The same tiny steps as updateJump, until the body
+// stops going up. (The grader's test climber needs to know.)
+function highestJump() {
+  const step = 0.005;
+  let height = 0;
+  let speed = jumpLaunchSpeed;
+  while (speed > 0) {
+    speed = speed - jumpGravityAt(speed) * step;
+    height = height + speed * step;
+  }
+  return height;
+}
+
 // Called every frame while flying: the body moves smoothly up, floats, and falls.
 function updateJump(seconds) {
   // Work in tiny steps (0.005 s each), so the jump is just as high on a slow
@@ -2575,13 +2596,8 @@ function updateJump(seconds) {
   const steps = Math.ceil(seconds / 0.005);
   const step = seconds / steps;
   for (let i = 0; i < steps; i++) {
-    // Gravity: normal when the body moves fast, weaker as it slows down near
-    // the top, down to topGravity when it's almost still.
-    const speedPart = Math.min(Math.abs(jumpSpeed) / slowSpeed, 1); // 0 = still, 1 = fast
-    const jumpGravity = topGravity + (gravity - topGravity) * speedPart;
-
     // Gravity slows the body going up, then speeds it up going down.
-    jumpSpeed = jumpSpeed - jumpGravity * step;
+    jumpSpeed = jumpSpeed - jumpGravityAt(jumpSpeed) * step;
     body.position.y = body.position.y + jumpSpeed * step;
 
     if (jumpSpeed < 0 && body.position.y < jumpStartY) {
@@ -2649,13 +2665,23 @@ function sagIntoCatch(seconds) {
   const caughtLimbs = limbNames.filter(function (limb) {
     return limbInAir[limb] === false;
   });
-  const caughtHands = caughtLimbs.filter(function (limb) {
-    return limb === "leftHand" || limb === "rightHand";
-  });
+  const target = hangSpotFor(caughtLimbs, body.position);
+
+  // Slide part of the way there this frame (smooth, like a swing settling).
+  const amount = 1 - Math.exp(-catchSagSpeed * seconds);
+  body.position.x = body.position.x + (target.x - body.position.x) * amount;
+  body.position.y = body.position.y + (target.y - body.position.y) * amount;
+  placeAirCubes(); // the limbs still in the air hang from the moving body
+}
+
+// Where does the body hang after a jump, when these limbs caught their holds?
+// (bodySpot is where the body is now.)
+function hangSpotFor(caughtLimbs, bodySpot) {
+  const caughtHands = caughtLimbs.filter(isHandLimb);
 
   // Where the body wants to hang: below the caught hands. (Only a hand
   // stops the flight, so there is always one by now.)
-  const target = { x: body.position.x, y: body.position.y };
+  const target = { x: bodySpot.x, y: bodySpot.y };
   if (caughtHands.length > 0) {
     target.x = 0;
     target.y = 0;
@@ -2683,12 +2709,7 @@ function sagIntoCatch(seconds) {
       }
     }
   }
-
-  // Slide part of the way there this frame (smooth, like a swing settling).
-  const amount = 1 - Math.exp(-catchSagSpeed * seconds);
-  body.position.x = body.position.x + (target.x - body.position.x) * amount;
-  body.position.y = body.position.y + (target.y - body.position.y) * amount;
-  placeAirCubes(); // the limbs still in the air hang from the moving body
+  return target;
 }
 
 // Fall in the middle of a jump. The fall keeps the speed the body already
@@ -2836,15 +2857,20 @@ function endCatchAfterAWhile() {
   }
   for (const limb of limbNames) {
     if (limbInAir[limb]) {
-      const marker = limbMarkers[limb];
-      if (isOffTheWall(marker.position)) {
-        keepInLane(marker.position); // it hung over a gap: put it on the closest bit of wall
-      }
-      climber[limb] = findSpotFor(limb, marker.position.x, marker.position.y).id;
+      climber[limb] = landingSpotFor(limb, limbMarkers[limb].position);
       limbInAir[limb] = false;
     }
   }
   finishJump();
+}
+
+// Which hold (or bare wall) does a limb land on, if its cube hangs at this
+// spot when a jump ends? Gives back the hold's id. (Can change the spot.)
+function landingSpotFor(limb, spot) {
+  if (isOffTheWall(spot)) {
+    keepInLane(spot); // it hung over a gap: put it on the closest bit of wall
+  }
+  return findSpotFor(limb, spot.x, spot.y).id;
 }
 
 // Is a hand on an undercling in these limb holds?
@@ -3398,6 +3424,29 @@ whenClimbHovered(showClimbInMenu, stopShowingClimb); // the mouse over a climb's
 
 // The route maker (step 36) needs these too: its Try it button starts a
 // climb, its Back button shows the menu, and it points the camera.
+// The rules the grader's test climber has to follow (grader.js).
+setUpGrader({
+  whyMoveFails: whyMoveFails,
+  moveCost: moveCost,
+  restScore: restScore,
+  positionDrain: positionDrain,
+  wallDegreesAt: wallDegreesAt,
+  handOnFinish: handOnFinish,
+  positionTooLow: positionTooLow,
+  limbsOnRealHolds: limbsOnRealHolds,
+  feetAreLowEnough: feetAreLowEnough,
+  feetTooFarApart: feetTooFarApart,
+  drainSpeedUpSeconds: drainSpeedUpTime,
+  // For cutting feet and jumping:
+  whyCantLetGo: whyCantLetGo,
+  jumpCost: jumpCost,
+  jumpHeight: highestJump(),
+  hangSpotFor: hangSpotFor,
+  landingSpotFor: landingSpotFor,
+  canCatch: function (hold) {
+    return handSlipChance[hold.type] < 1; // a hand always slips off a volume
+  }
+});
 setUpMaker({ startClimb: startClimb, showMenu: showMenu, resetClimb: resetClimb, controls: controls });
 whenWorldShown(showWorldBehindMenu); // the menu's switcher shows a world behind it
 showMenuScreen();
