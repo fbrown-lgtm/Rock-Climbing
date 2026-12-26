@@ -7,8 +7,9 @@ JavaScript game logic goes here. index.html loads main.js, and main.js loads the
 - `state.js`: values more than one file changes (`game.route`, `game.practiceMode`, `game.isInMenu`) and the list of every route.
 - `wall.js`: building the wall's panels (straight, slab, or overhang) for the route, and the world strip (step 38: every climb of a world in its own lane, side by side, joined by smooth bent strips, with name signs; your own climbs on connected panels stand in the My climbs row the same way), and `wallPoint`, which turns a spot on the flat (unfolded) wall into its real 3D spot.
 - `panels.js`: walls made of connected panels, where a panel can be attached to any side of another one. It folds them from a flat map into 3D, and works out which panel a spot is on, where the wall's edges are, and where a click lands. Every climb you make in the route maker uses these.
-- `shaper.js`: changing a wall of connected panels in the route maker: attaching and deleting panels, moving, adding and removing their corners, finding problems, and drawing the yellow picked panel, the + buttons, the corner dots and the red.
+- `shaper.js`: changing a wall of connected panels in the route maker: attaching and deleting panels, moving, adding and removing their corners, finding problems, and drawing the yellow picked panel, the + buttons, the corner dots, the purple fold arrow and the red.
 - `puzzle.js`: pulling a connected panel off the wall in the route maker, and clicking it onto another side. Also the loose pieces that float beside the wall.
+- `edges.js`: clicking the edges of two panels together in the route maker when a fold brings them close, keeping them together when one of the panels changes, and mending cracks (the Fix crack button).
 - `olddrafts.js`: turning route maker drafts from before connected panels (rows with a height, an angle and corners) into connected panels.
 - `bend.js`: the shown copies of the climber's parts, moved onto the bent wall every frame (`bendEverything`).
 - `fall.js`: falling off a wall of connected panels: the climber you see drops straight down in the real 3D world and stays out of the panels.

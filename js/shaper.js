@@ -1,7 +1,7 @@
 // shaper.js: changing a wall made of connected panels (panel editor, steps 3 to 5).
 // The top half changes the wall's data (see panels.js for what's in it), and
 // the bottom half draws the helpers you see in the route maker: the yellow
-// panel you picked, its + buttons and blue corner dots, and red for anything that's wrong.
+// panel you picked, its + buttons, blue corner dots and purple fold arrow, and red for anything that's wrong.
 
 import * as THREE from "three";
 import { scene } from "./scene.js";
@@ -491,6 +491,7 @@ const helpers = [];     // everything drawn by showHelpers
 const plusButtons = []; // just the + buttons, for clicks
 const cornerDots = [];  // just the blue dots, for dragging
 const smallDots = [];   // just the small dots, for pulling out a new corner
+let arrow = null;       // the fold arrow, like { base, tip, reach, grip } (null = none)
 
 // A round button picture, drawn on a little hidden canvas: a green + or a
 // plain blue dot.
@@ -527,6 +528,7 @@ function hideHelpers() {
   plusButtons.length = 0;
   cornerDots.length = 0;
   smallDots.length = 0;
+  arrow = null;
 }
 
 function addHelper(helper) {
@@ -586,6 +588,7 @@ function showHelpers(panelWall, pickedId, pickedPoint) {
       smallDots.push(smallDot);
     }
   }
+  addFoldArrow(panelWall, panel, matrix);
   // A blue dot on each corner, to drag (step 4). The picked one is orange.
   for (const name of panel.points) {
     const point = panelWall.points[name];
@@ -593,6 +596,61 @@ function showHelpers(panelWall, pickedId, pickedPoint) {
     dot.userData.pointName = name;
     cornerDots.push(dot);
   }
+}
+
+// The arrow sticking straight out of the picked panel's middle. Dragging it folds
+// the panel toward you or away from you (see startFoldDrag in maker.js).
+const arrowMaterial = new THREE.MeshBasicMaterial({ color: "purple", transparent: true, depthTest: false }); // (transparent: drawn after the yellow)
+const gripMaterial = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthTest: false, depthWrite: false });
+const arrowLength = 0.8;
+
+function addFoldArrow(panelWall, panel, matrix) {
+  // The panel's middle: the average of its corners, on the flat map.
+  const corners = cornersOf(panelWall, panel);
+  let x = 0;
+  let y = 0;
+  for (const corner of corners) {
+    x = x + corner.x / corners.length;
+    y = y + corner.y / corners.length;
+  }
+  const shaft = new THREE.CylinderGeometry(0.04, 0.04, arrowLength - 0.25, 12);
+  shaft.translate(0, (arrowLength - 0.25) / 2, 0);
+  const point = new THREE.ConeGeometry(0.12, 0.25, 16);
+  point.translate(0, arrowLength - 0.125, 0);
+  // The grip is a fatter tube you can't see, so the arrow is easy to grab.
+  const grip = new THREE.CylinderGeometry(0.15, 0.15, arrowLength, 12);
+  grip.translate(0, arrowLength / 2, 0);
+
+  const parts = [[shaft, arrowMaterial], [point, arrowMaterial], [grip, gripMaterial]].map(function ([shape, material]) {
+    shape.rotateX(Math.PI / 2);    // from pointing up to pointing out of the flat wall...
+    shape.translate(x, y, front);  // ...at the panel's middle...
+    shape.applyMatrix4(matrix);    // ...then folded with the panel
+    const part = new THREE.Mesh(shape, material);
+    part.renderOrder = 2; // drawn last, on top of the buttons
+    addHelper(part);
+    return part;
+  });
+
+  // The panel turns round its first side, so how far is its middle from there?
+  const [start, end] = corners;
+  const sideLength = Math.hypot(end.x - start.x, end.y - start.y);
+  const reach = Math.abs((end.x - start.x) * (y - start.y) - (end.y - start.y) * (x - start.x)) / sideLength;
+  arrow = {
+    base: new THREE.Vector3(x, y, front).applyMatrix4(matrix),
+    tip: new THREE.Vector3(x, y, front + arrowLength).applyMatrix4(matrix),
+    reach: reach,
+    grip: parts[2]
+  };
+}
+
+// Did this laser hit the arrow? Gives back { base, tip, reach }: the real spots of
+// its two ends, and how far the panel's middle is from the side it folds along.
+// Or null if it missed.
+function arrowUnderLaser(raycaster) {
+  if (arrow === null || raycaster.intersectObject(arrow.grip).length === 0) {
+    return null;
+  }
+  return arrow;
 }
 
 // Put a round button at a map spot on the picked panel.
@@ -635,6 +693,6 @@ function smallDotUnderLaser(raycaster) {
 export {
   canAddCorner, addCorner, removeCorner, whyCantRemoveCorner, smallDotUnderLaser,
   movePoint, pointSpotFromRay, dotUnderLaser, onePanelWall, findPanel, attachPanel, panelAndAttached, deletePanel, findBadPanels, findCracks, leanText,
-  showHelpers, hideHelpers, plusUnderLaser,
-  newName, nameForPoint, cornersOf, overlapsAPanel, whyShapeIsBad
+  showHelpers, hideHelpers, plusUnderLaser, arrowUnderLaser,
+  newName, nameForPoint, cornersOf, overlapsAPanel, whyShapeIsBad, whyPointIsBad
 };

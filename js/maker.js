@@ -11,16 +11,17 @@ import { buildHolds } from "./holds.js";
 import { setClimberVisible, limbsNotOverstretched } from "./climber.js";
 import { isTyping } from "./menu.js";
 import { panelTest } from "../routes/route-panel-test.js";
-import { isOnPanels, panelIdAt } from "./panels.js";
+import { isOnPanels, panelIdAt, keepOnPanels } from "./panels.js";
 import {
   onePanelWall, findPanel, attachPanel, panelAndAttached, deletePanel, findBadPanels, findCracks, leanText,
-  showHelpers, hideHelpers, plusUnderLaser, movePoint, pointSpotFromRay, dotUnderLaser,
+  showHelpers, hideHelpers, plusUnderLaser, arrowUnderLaser, movePoint, pointSpotFromRay, dotUnderLaser,
   addCorner, removeCorner, whyCantRemoveCorner, smallDotUnderLaser, newName
 } from "./shaper.js";
 import {
   pullOff, clickOn, drawInHand, moveInHand, showInHand, clearHand, markSide, closestSides,
   showLoosePieces, pieceUnderLaser, pickUp, letGoOfPiece, newPiece
 } from "./puzzle.js";
+import { fixCrack, copyWall, edgesTogether, areStillTogether, clickEdges, followEdges, biggestAngle } from "./edges.js";
 import { panelWallFromRows, keepsItsShape } from "./olddrafts.js";
 import {
   playPlaceHold, playAddPanel, playSetHold, playDeleteHold, playRemovePanel, playNotReady, playColorChange, setFlyWind,
@@ -447,8 +448,11 @@ renderer.domElement.addEventListener("pointerdown", function (event) {
   pressY = event.clientY;
   if (game.isInMaker && chosenMode === "shape") {
     aimLaser(event);
-    startCornerDrag(event); // only if a corner's dot was pressed
-    if (isHoldingCorner() === false) {
+    startFoldDrag(event); // only if the purple arrow was pressed (it's on top)
+    if (heldArrow === null) {
+      startCornerDrag(event); // only if a corner's dot was pressed
+    }
+    if (heldArrow === null && isHoldingCorner() === false) {
       startPanelDrag(event); // only if the picked panel was pressed
     }
   }
@@ -458,6 +462,8 @@ renderer.domElement.addEventListener("pointermove", function (event) {
   if (isHoldingCorner()) {
     aimLaser(event);
     dragCorner(event);
+  } else if (heldArrow !== null) {
+    dragFold(event);
   } else if (heldPanel !== null) {
     aimLaser(event);
     dragPanel(event);
@@ -467,6 +473,7 @@ renderer.domElement.addEventListener("pointermove", function (event) {
 // The browser stopped the drag (like when another window pops up).
 renderer.domElement.addEventListener("pointercancel", function () {
   endCornerDrag();
+  endFoldDrag();
   endPanelDrag(false); // the piece goes back where it was
 });
 
@@ -477,6 +484,10 @@ renderer.domElement.addEventListener("pointerup", function (event) {
   if (isHoldingCorner()) {
     endCornerDrag();
     return; // that was a corner, not a click on the wall
+  }
+  if (heldArrow !== null) {
+    endFoldDrag();
+    return; // that was the arrow
   }
   if (heldPanel !== null && endPanelDrag(true)) {
     return; // that was a panel being moved
@@ -724,8 +735,6 @@ const panelAngleBox = document.getElementById("maker-panel-angle");
 const panelLeanText = document.getElementById("maker-panel-lean");
 const panelProblemText = document.getElementById("maker-panel-problem");
 const deletePanelButton = document.getElementById("maker-panel-delete");
-const biggestFold = 90;     // an attached panel folds at most this far either way
-const biggestFirstLean = 80; // the first panel can't lie flat on the floor
 
 // Show the picked panel's angle, and redraw the yellow, the + buttons and the red.
 function showShapeTools() {
@@ -739,16 +748,19 @@ function showShapeTools() {
   document.getElementById("maker-picked-panel").style.display = isPicked ? "block" : "none";
   if (isPicked) {
     const panel = findPanel(panelWall, pickedPanelId);
-    panelAngleBox.value = panel.angle;
+    panelAngleBox.value = Number(panel.angle.toFixed(1)); // (a click can make it 87.32145)
     panelLeanText.textContent = "It's really " + leanText(panelWall, pickedPanelId) + ".";
     deletePanelButton.disabled = panel.attachedTo === undefined; // the first panel stays
     showCornerTools();
   }
 
+  const hasCrack = findCracks(panelWall).length > 0;
+  fixCrackButton.style.display = hasCrack ? "inline-block" : "none";
+  undoFixButton.style.display = canUndoFix() ? "inline-block" : "none";
   let problem = "";
   if (findBadPanels(panelWall).length > 0) {
     problem = "Red panels go through each other or under the floor. Change an angle to fix them.";
-  } else if (findCracks(panelWall).length > 0) {
+  } else if (hasCrack) {
     problem = "Red lines are cracks: those panels don't really touch, so you can't climb across a wide one.";
   }
   panelProblemText.textContent = problem;
@@ -772,7 +784,7 @@ function clickToShape() {
     pickedPanelId = attachPanel(makerRoute.panelWall, pickedPanelId, sideNumber); // pick the new one
     playAddPanel();
     rebuildWall();
-    messageText.textContent = "Attached a panel. Change its angle to fold it.";
+    messageText.textContent = "Attached a panel. Drag the purple arrow to fold it.";
     return;
   }
   pickedPanelId = null;
@@ -790,7 +802,7 @@ function clickToShape() {
   if (pickedPanelId === null) {
     messageText.textContent = "Click a panel to pick it.";
   } else {
-    messageText.textContent = "Picked a panel. Drag its middle to move it, drag a blue dot to reshape it, or click a + to attach another one.";
+    messageText.textContent = "Picked a panel. Drag the purple arrow to fold it, drag the panel to move it, drag a blue dot to reshape it, or click a + to attach another one.";
   }
   showShapeTools();
 }
@@ -802,6 +814,7 @@ let draggedPoint = null;  // the name of the point being held (null = none)
 let splitSide = null;     // the side whose small white dot is being held (null = none)
 let cornerHasMoved = false; // false until the mouse really moves, so a click isn't a drag
 let newCornerStart = null; // where a new corner was added, like { x, y } (null = not a new one)
+let cornerPairs = [];     // the edges that were together before the drag (see edges.js)
 let pickedPoint = null;   // the picked corner (null = none)
 const cornerCountText = document.getElementById("maker-corner-count");
 const removeCornerButton = document.getElementById("maker-corner-remove");
@@ -821,6 +834,7 @@ function startCornerDrag(event) {
   }
   cornerHasMoved = false;
   newCornerStart = null;
+  cornerPairs = edgesTogether(makerRoute.panelWall);
   disarmReset(); // doing something else cancels a half-done Reset climb
   tools.controls.enabled = false; // or the camera would turn too
   // Keep hearing the mouse even if it goes over the side panels.
@@ -854,6 +868,16 @@ function dragCorner(event) {
   if (point.x === oldX && point.y === oldY) {
     return; // it didn't move, so there's nothing to redraw
   }
+  if (event.shiftKey === false) {
+    // Panels whose edges were together with this one's follow along.
+    const changedIds = [];
+    for (const panel of panelWall.panels) {
+      if (panel.points.includes(draggedPoint)) {
+        changedIds.push(...panelAndAttached(panelWall, panel.id));
+      }
+    }
+    makerRoute.panelWall = followEdges(panelWall, changedIds, cornerPairs);
+  }
   // Redraw the wall and holds. Holds that are off the wall only go when you
   // let go of the mouse, so passing through a small shape doesn't lose them.
   buildWall();
@@ -886,7 +910,169 @@ function endCornerDrag() {
     removeCorner(makerRoute.panelWall, pickedPanelId, point);
   }
   messageText.textContent = "Drag a blue dot to move a corner, or a small white dot to add one.";
+  if (cornerPairs.length > 0) {
+    moveHoldsBackOn(); // another panel might have followed and got smaller
+  }
   rebuildWall(); // takes away holds that aren't on the wall now, and saves
+}
+
+// Dragging the purple arrow folds the picked panel toward you or away from you.
+// It turns round the side it's attached by, like a door. (The first panel leans
+// from the floor.)
+// Close to another panel's edge, its own edge clicks onto it. And edges that are
+// together already stay together: the other panel follows (see edges.js). Holding
+// Shift while you drag stops both, so you can pull edges apart.
+let heldArrow = null;     // null = none, otherwise see startFoldDrag
+const foldSnap = 5;       // degrees
+const shortLook = 0.4;    // an arrow that looks less than 0.4 of its real length points almost right at you
+const shortestReach = 1;  // so a tiny panel doesn't spin round too fast
+
+// Where a real 3D spot is on the screen, in pixels.
+function screenSpotOf(spot) {
+  const box = renderer.domElement.getBoundingClientRect();
+  const onScreen = spot.clone().project(camera); // from -1 to 1 across the screen
+  return { x: (onScreen.x + 1) / 2 * box.width, y: (1 - onScreen.y) / 2 * box.height };
+}
+
+// The mouse went down (the laser is already aimed). Was it on the arrow?
+function startFoldDrag(event) {
+  const arrow = arrowUnderLaser(raycaster);
+  if (arrow === null) {
+    return;
+  }
+  // How far in the real world is one pixel, that far away? (worldHeight is how
+  // much of the world fits in the height of the screen there.)
+  const distance = arrow.base.distanceTo(camera.position);
+  const worldHeight = 2 * distance * Math.tan(camera.fov / 2 * Math.PI / 180);
+  const unitsPerPixel = worldHeight / renderer.domElement.clientHeight;
+
+  // Which way does the arrow point on the screen, and how long does it look?
+  const base = screenSpotOf(arrow.base);
+  const tip = screenSpotOf(arrow.tip);
+  let alongX = tip.x - base.x;
+  let alongY = tip.y - base.y;
+  const looksLong = Math.hypot(alongX, alongY);
+  const realLength = arrow.tip.distanceTo(arrow.base) / unitsPerPixel; // seen from its side
+  if (looksLong < realLength * shortLook) {
+    // You're looking almost right along it, so it has no clear direction on the
+    // screen. Then dragging down brings the panel toward you, and up pushes it away.
+    const pointsAtYou = arrow.tip.distanceTo(camera.position) < distance;
+    alongX = 0;
+    alongY = pointsAtYou ? 1 : -1; // (y goes DOWN the screen in pixels)
+  } else {
+    alongX = alongX / looksLong; // the same direction, but 1 long
+    alongY = alongY / looksLong;
+  }
+  heldArrow = {
+    alongX: alongX, // the arrow's direction on the screen, 1 long
+    alongY: alongY,
+    unitsPerPixel: unitsPerPixel,
+    reach: Math.max(shortestReach, arrow.reach),
+    startAngle: findPanel(makerRoute.panelWall, pickedPanelId).angle,
+    startWall: copyWall(makerRoute.panelWall), // every step of the drag starts from this one
+    pairs: edgesTogether(makerRoute.panelWall), // the edges that were together
+    clickedEdge: "" // which edge it's clicked onto ("" = none)
+  };
+  disarmReset(); // doing something else cancels a half-done Reset climb
+  tools.controls.enabled = false; // or the camera would turn too
+  renderer.domElement.setPointerCapture(event.pointerId);
+}
+
+function dragFold(event) {
+  // How far did the mouse go along the arrow? (Sideways doesn't count.)
+  const pixels = (event.clientX - pressX) * heldArrow.alongX + (event.clientY - pressY) * heldArrow.alongY;
+  if (Math.abs(pixels) <= 5) {
+    return; // still just a click
+  }
+  // The panel's middle goes round a circle, and its reach is the circle's radius.
+  // Distance along a circle / radius = the angle, in radians.
+  const turn = pixels * heldArrow.unitsPerPixel / heldArrow.reach * 180 / Math.PI;
+  const panelWall = copyWall(heldArrow.startWall);
+  const panel = findPanel(panelWall, pickedPanelId);
+  const wanted = heldArrow.startAngle + turn;
+  panel.angle = keepAngleAllowed(panel, wanted);
+
+  // Try to click with the exact angle first. If nothing clicks, use steps of 5.
+  const click = event.shiftKey ? null : clickEdges(panelWall, pickedPanelId, heldArrow.pairs);
+  panel.angle = keepAngleAllowed(panel, Math.round(panel.angle / foldSnap) * foldSnap);
+  let newWall = click === null ? panelWall : click.panelWall;
+  if (event.shiftKey === false) {
+    const changedIds = click === null ? panelAndAttached(panelWall, pickedPanelId) : click.panelIds;
+    newWall = followEdges(newWall, changedIds, heldArrow.pairs);
+  }
+  showClick(click);
+
+  const angle = Math.round(findPanel(newWall, pickedPanelId).angle);
+  const cameApart = heldArrow.pairs.some(function (pair) {
+    return areStillTogether(newWall, pair) === false;
+  });
+  if (click !== null) {
+    messageText.textContent = "Click! Let go to keep the edges together.";
+  } else if (Math.abs(wanted) > biggestAngle(panel) + foldSnap) {
+    messageText.textContent = "It can't fold more than " + biggestAngle(panel) + "\u00b0.";
+  } else if (cameApart) {
+    messageText.textContent = "Folding: " + angle + "\u00b0. Edges came apart.";
+  } else {
+    messageText.textContent = "Folding: " + angle + "\u00b0.";
+  }
+
+  if (JSON.stringify(newWall) === JSON.stringify(makerRoute.panelWall)) {
+    return; // nothing to redraw
+  }
+  makerRoute.panelWall = newWall;
+  buildWall();
+  buildHolds();
+  showShapeTools(); // the angle box too
+}
+
+// Light up the edge the panel clicked onto, and play the click once.
+function showClick(click) {
+  if (click === null) {
+    heldArrow.clickedEdge = "";
+    markSide(null, false);
+    return;
+  }
+  const edgeName = click.edge.panelId + " " + click.edge.names.join(" ");
+  if (edgeName !== heldArrow.clickedEdge) {
+    playAddPanel();
+  }
+  heldArrow.clickedEdge = edgeName;
+  markSide({ start: click.edge.spots[0], end: click.edge.spots[1] }, false);
+}
+
+function endFoldDrag() {
+  if (heldArrow === null) {
+    return;
+  }
+  heldArrow = null;
+  markSide(null, false);
+  tools.controls.enabled = true;
+  moveHoldsBackOn();
+  rebuildWall(); // this also saves
+}
+
+// Fitting edges together can make a panel a bit smaller. Holds that are just off
+// its edge now move back onto it, so you don't lose them.
+const closeToWall = 1; // the most a hold moves
+
+function moveHoldsBackOn() {
+  for (const hold of makerRoute.holds) {
+    if (isOnPanels(hold.x, hold.y)) {
+      continue;
+    }
+    const spot = { x: hold.x, y: hold.y };
+    keepOnPanels(spot, gridSize); // moves the spot onto the closest panel
+    if (Math.hypot(spot.x - hold.x, spot.y - hold.y) <= closeToWall) {
+      hold.x = Number(spot.x.toFixed(2));
+      hold.y = Number(spot.y.toFixed(2));
+    }
+  }
+}
+
+// The closest angle to this one that the panel can really have.
+function keepAngleAllowed(panel, angle) {
+  const biggest = biggestAngle(panel);
+  return Math.max(-biggest, Math.min(biggest, angle));
 }
 
 // Moving a panel like a puzzle piece (see puzzle.js). Press on the picked panel
@@ -1190,8 +1376,11 @@ removeCornerButton.addEventListener("click", function () {
 
 panelAngleBox.addEventListener("change", function () {
   const panel = findPanel(makerRoute.panelWall, pickedPanelId);
-  const biggest = panel.attachedTo === undefined ? biggestFirstLean : biggestFold;
-  panel.angle = Math.max(-biggest, Math.min(biggest, Number(panelAngleBox.value) || 0));
+  const pairs = edgesTogether(makerRoute.panelWall);
+  panel.angle = keepAngleAllowed(panel, Number(panelAngleBox.value) || 0);
+  makerRoute.panelWall = followEdges(makerRoute.panelWall, panelAndAttached(makerRoute.panelWall, pickedPanelId), pairs);
+  buildWall(); // so moveHoldsBackOn asks about the new wall
+  moveHoldsBackOn();
   rebuildWall(); // this also shows the angle that was really used
 });
 
@@ -1220,6 +1409,59 @@ deletePanelButton.addEventListener("click", function () {
   deletePanel(makerRoute.panelWall, pickedPanelId);
   pickedPanelId = parentId;
   messageText.textContent = panelCount === 1 ? "Deleted the panel." : "Deleted " + panelCount + " panels.";
+  playRemovePanel();
+  rebuildWall();
+});
+
+// Fix crack: bend a panel and move corners so one crack closes (see fixCrack in
+// edges.js). If you don't like it, Undo fix puts everything back.
+const fixCrackButton = document.getElementById("maker-crack-fix");
+const undoFixButton = document.getElementById("maker-crack-undo");
+let lastFix = null; // the climb { before, after } the last fix, as text (null = none)
+
+// Everything a fix can change, as text, so it's easy to compare and to put back.
+function climbAsText() {
+  return JSON.stringify({
+    draftId: openDraftId,
+    panelWall: makerRoute.panelWall,
+    holds: makerRoute.holds,
+    startIds: startIds,
+    finishId: finishId
+  });
+}
+
+// Only while nothing has changed since the fix, so undoing can't lose newer work.
+function canUndoFix() {
+  return lastFix !== null && lastFix.after === climbAsText();
+}
+
+fixCrackButton.addEventListener("click", function () {
+  disarmReset();
+  const fixedWall = fixCrack(makerRoute.panelWall);
+  if (fixedWall === null) {
+    messageText.textContent = "Couldn't find a way to fix this crack. Try changing an angle or moving a corner yourself.";
+    return;
+  }
+  const before = climbAsText();
+  makerRoute.panelWall = fixedWall;
+  messageText.textContent = "Fixed a crack. Don't like the new shape? Click Undo fix.";
+  playAddPanel();
+  buildWall(); // so moveHoldsBackOn asks about the new wall
+  moveHoldsBackOn();
+  rebuildWall();
+  lastFix = { before: before, after: climbAsText() };
+  showShapeTools(); // now Undo fix shows
+});
+
+undoFixButton.addEventListener("click", function () {
+  disarmReset();
+  const old = JSON.parse(lastFix.before);
+  makerRoute.panelWall = old.panelWall;
+  makerRoute.holds = old.holds;
+  startIds = old.startIds;
+  finishId = old.finishId;
+  lastFix = null;
+  messageText.textContent = "Put the wall back how it was.";
   playRemovePanel();
   rebuildWall();
 });
