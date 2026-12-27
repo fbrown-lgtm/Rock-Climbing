@@ -1,4 +1,4 @@
-// Graded 5.12 on 2026-12-26 by the test climber (js/grader.js), so all climbs are graded the same way.
+// Graded 5.12 on 2026-12-27 by the test climber (js/grader.js), so all climbs are graded the same way.
 // Regraded to 5.11 on 2026-12-22 (Amy): difficulty = stamina + 20 x (10 - average position score) + 3 x average wall angle.
 // Route data for "Cave Roof", graded 5.10 (was 5.11; Amy regraded after the climbs got longer) (step 39), in World 2.
 // A straight start, a 45 degree steep overhang (+3 drain, -4 position),
@@ -9,7 +9,7 @@ export const caveRoof = {
   id: "cave-roof",
   name: "Cave Roof",
   grade: "5.12",
-  difficulty: 573, // the grading score, from the test climber in js/grader.js (2026-12-26)
+  difficulty: 563, // the grading score, from the test climber in js/grader.js (2026-12-27)
   holdColor: "gold",
 
   // The wall's panels, from the bottom up (see js/wall.js).

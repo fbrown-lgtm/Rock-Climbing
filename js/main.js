@@ -380,7 +380,7 @@ document.addEventListener("keydown", function (event) {
 
 // 13. Stamina. The climber starts with full stamina and loses some
 //     every second and with every move.
-const maxStamina = 375; // Amy: was 250, raised by half when every climb got 5 longer (10 -> 15 tall)
+const maxStamina = 500; // Amy: was 375, raised in step 51 because rests are limited now
 let stamina = maxStamina;
 const normalMoveCost = 4;    // stamina used by a normal move
 const longMoveCost = 6;      // stamina used by a long move
@@ -400,11 +400,11 @@ function updateStaminaBar() {
   staminaText.textContent = "Stamina: " + Math.ceil(stamina);
 
   // Change the bar's color when stamina gets low.
-  // Red is checked first, because 15 is also "150 or less".
-  // (These went up by half with maxStamina: they were 50 and 100.)
-  if (stamina <= 75) {
+  // Red is checked first, because 15 is also "200 or less".
+  // (These go up with maxStamina: red is the last 20% and orange the last 40%.)
+  if (stamina <= 100) {
     staminaFill.style.backgroundColor = "red";
-  } else if (stamina <= 150) {
+  } else if (stamina <= 200) {
     staminaFill.style.backgroundColor = "orange";
   } else {
     staminaFill.style.backgroundColor = "green";
@@ -1879,17 +1879,19 @@ function updateCostLabel() {
   costLabel.style.display = "block";
 }
 
-// 15. Resting. Press Rest anywhere. The game scores your position
-//     (see restScore below) and, over 3 seconds, gives back that much
-//     stamina, or takes it away if the score is below 0.
-//     Each position (the same 4 holds) can be rested on only twice per climb.
+// 15. Resting. The game scores your position (see restScore below). In a good
+//     enough position, a rest gives back that much stamina, over 3 seconds.
 //     Stamina doesn't drain while resting.
+//     You only get a few rests on each climb (step 51, Amy): one for every
+//     3 meters of the climb. And you can rest only once in the same position
+//     (the same 4 holds). So the best plan is to save your rests for a few
+//     really good spots.
 const restTime = 3000;      // a rest always takes 3000 milliseconds (3 seconds)
-const maxRestScore = 10;    // the best a rest can give
-const maxRestsPerPosition = 2;
+const lowestRestScore = 5;  // you can only rest with this score or better
+const metersPerRest = 3;    // you get one rest for every 3 meters of the climb
 let isResting = false;
 let restTimer = null;
-let restCounts = {};        // how many times each position has been rested on
+let restedPositions = [];   // the positions you already rested in on this climb
 
 const restButton = document.getElementById("rest-button");
 
@@ -1969,9 +1971,11 @@ function feetAreStemming() {
   return stemFootScore(climber, bodySpot) > 0;
 }
 
-// Score a position (four limb holds, like "climber") for resting. Can be
-// below 0. Never above 10. It's also the "position value": a score of
-// fallScore or lower makes the climber fall (see positionTooLow).
+// Score a position (four limb holds, like "climber"). Can be below 0, and
+// there's no maximum. It decides if you can rest here, and how much stamina
+// you get.
+// It's also the "position value": a score of fallScore or lower makes the
+// climber fall (see positionTooLow).
 // liftedLimbs (optional) is a list of limbs in the air right now, like
 // ["leftHand"]. They aren't holding anything, so they don't count.
 function restScore(limbHolds, liftedLimbs = []) {
@@ -2101,7 +2105,7 @@ function restScore(limbHolds, liftedLimbs = []) {
   // The wall's angle where the body is: slabs help, overhangs hurt (step 35).
   score = score + wallBandAt(bodySpot).position;
 
-  return Math.min(score, maxRestScore);
+  return score; // no maximum (Amy): the better the position, the higher the score
 }
 
 // Campusing (Amy): moving a hand with no feet on is -5, not the -8 that
@@ -2139,7 +2143,7 @@ function liftedPenalty(liftedLimbs) {
   return -2;   // one hand and one foot
 }
 
-// A name for the current position, like "h5 h6 h3 h4", so we can count rests there.
+// A name for the current position, like "h5 h6 h3 h4", so we can remember it.
 function positionName() {
   const names = [climber.leftHand, climber.rightHand, climber.leftFoot, climber.rightFoot].map(function (id) {
     return isFree(id) ? "free" : id; // wherever a hand that let go is, it's the same position
@@ -2147,66 +2151,85 @@ function positionName() {
   return names.join(" ");
 }
 
+// How long is this climb, in meters? It's the straight distance from the
+// middle of the 4 start holds to the finish, on the flat (unfolded) wall. So
+// a roof or a climb that goes sideways counts too, not only going up.
+function climbLength() {
+  const finish = game.route.holds.find(function (hold) {
+    return hold.kind === "finish";
+  });
+  let startX = 0;
+  let startY = 0;
+  for (const limb of limbNames) {
+    const hold = findHold(game.route.startPositions[limb]);
+    startX = startX + hold.x / 4; // adding a quarter of each one gives the average
+    startY = startY + hold.y / 4;
+  }
+  return Math.hypot(finish.x - startX, finish.y - startY);
+}
+
+// How many rests do you get on this climb? Math.ceil rounds up, so 13.4 m
+// gives 5 rests, and even a tiny climb gives 1.
+function maxRests() {
+  return Math.ceil(climbLength() / metersPerRest);
+}
+
+// Why can't you rest here? Gives back a message, or "" if you can.
+function whyCantRest(score) {
+  if (stamina === 0) {
+    return "Out of stamina!";
+  }
+  if (restedPositions.length >= maxRests()) {
+    return "No rests left on this climb (you used all " + maxRests() + ").";
+  }
+  if (stamina === maxStamina) {
+    return "You don't need a rest yet: your stamina is full.";
+  }
+  if (score < lowestRestScore) {
+    return "Not a good enough rest spot (position " + score + ", you need +" + lowestRestScore + ").";
+  }
+  if (restedPositions.includes(positionName())) {
+    return "You already rested in this position.";
+  }
+  return "";
+}
+
 function rest() {
   if (isResting || isFalling || isFinished || isInJump) {
     return; // already resting, falling, or finished
   }
-  if (stamina === 0) {
-    statusText.textContent = "Out of stamina!";
-    return;
-  }
 
   const score = restScore(climber);
-  if (score === 0) {
-    statusText.textContent = "This isn't a good rest spot (score 0).";
+  const problem = whyCantRest(score);
+  if (problem !== "") {
+    statusText.textContent = problem;
     return;
   }
-
-  const here = positionName();
-  if (restCounts[here] === undefined) {
-    restCounts[here] = 0;
-  }
-  if (restCounts[here] >= maxRestsPerPosition) {
-    statusText.textContent = "You've already rested here twice.";
-    return;
-  }
-  restCounts[here] = restCounts[here] + 1;
+  restedPositions.push(positionName());
 
   isResting = true;
   restButton.disabled = true;
-  if (score > 0) {
-    statusText.textContent = "Resting... (score +" + score + ")";
-  } else {
-    statusText.textContent = "Bad rest spot! (score " + score + ")";
-  }
-  playRest(score > 0); // step 40
+  const restNumber = "Rest " + restedPositions.length + " of " + maxRests(); // like "Rest 2 of 5"
+  statusText.textContent = restNumber + "... (+" + Math.round(score) + " stamina)";
+  playRest(true); // step 40
 
-  // Math.abs makes a number positive (-4 becomes 4): how many 1-point steps to take.
-  const steps = Math.abs(score);
+  // One step for each point of the score, spread over 3 seconds: a score of 6
+  // means a step every 500 milliseconds. (Big holds can make a score like 6.5,
+  // but there are no half steps, so we round it.)
+  const steps = Math.round(score);
   let stepsDone = 0;
-
-  // Spread the steps over 3 seconds: 4 steps means one every 750 milliseconds.
   restTimer = setInterval(function () {
-    if (score > 0) {
-      if (stamina < maxStamina) {
-        stamina = stamina + 1;
-        updateStaminaBar();
-      }
-    } else {
-      loseStamina(1); // this can make you fall if stamina reaches 0
-      if (isFalling) {
-        return; // the fall already stopped the rest
-      }
-    }
+    stamina = Math.min(stamina + 1, maxStamina); // never above full
+    updateStaminaBar();
     stepsDone = stepsDone + 1;
-    playRestTick(stepsDone, score > 0); // step 40: a blip for each point
+    playRestTick(stepsDone, true); // step 40: a blip for each step
 
     if (stepsDone === steps) {
       // The rest is finished.
       clearInterval(restTimer);
       isResting = false;
       restButton.disabled = false;
-      statusText.textContent = "Rest done. Stamina is now " + Math.ceil(stamina) + ".";
+      statusText.textContent = restNumber + " done. Stamina is now " + Math.ceil(stamina) + ".";
     }
   }, restTime / steps);
 }
@@ -2262,7 +2285,7 @@ function restartFrom(holds) {
   clearInterval(restTimer);
   isResting = false;
   restButton.disabled = false;
-  restCounts = {};
+  restedPositions = [];
 
   // No limb selected.
   selectedLimb = null;

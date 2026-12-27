@@ -1,4 +1,4 @@
-// Graded 5.10 on 2026-12-26 by the test climber (js/grader.js), so all climbs are graded the same way.
+// Graded 5.9 on 2026-12-27 by the test climber (js/grader.js), so all climbs are graded the same way.
 // Regraded to 5.9 on 2026-12-22 (Amy): difficulty = stamina + 20 x (10 - average position score) + 3 x average wall angle.
 // Route data for the second route: "Pocket Line", graded 5.9.
 // Same layout as route-5-6.js (see the notes at the top of that file).
@@ -11,8 +11,8 @@
 export const pocketLine = {
   id: "pocket-line",
   name: "Pocket Line",
-  grade: "5.10",
-  difficulty: 467, // the grading score, from the test climber in js/grader.js (2026-12-26)
+  grade: "5.9",
+  difficulty: 446, // the grading score, from the test climber in js/grader.js (2026-12-27)
   holdColor: "blue",
 
   // The wall: one straight panel, 15 tall (Amy made every climb 5 longer).
