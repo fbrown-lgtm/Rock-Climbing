@@ -14,12 +14,12 @@
 // (This is called Dijkstra's algorithm.)
 
 import { game } from "./state.js";
-import { findHold, holdExtraCost, isFree, freeSpotId } from "./holds.js";
+import { findHold, holdExtraCost, isFree, freeSpotId, wallSpotFor } from "./holds.js";
 import { reachBetween } from "./wall.js";
 import {
   climber, limbNames, limbMarkers, body, liveBodySpot, findBodySpot, freeLimbSpot,
   limbsNotOverstretched, limbJoinHeight, maxLimbStretch, stretchToward, keepFromCrossing,
-  keepBodySpotsIn
+  keepBodySpotsIn, stretchPairToward, updateClimber
 } from "./climber.js";
 
 const secondsPerMove = 3;       // the test climber takes this long for each move
@@ -27,7 +27,12 @@ const grabGap = 0.3;            // a cube this close to a hold grabs it (the sam
 const lowestLiftScore = -3;     // moving a limb, the position has to stay above this (you slip at -4)
 const farthestHold = 2.2;       // holds farther than this from the body are never in reach
 const longestSearch = 120000;   // milliseconds: after 2 minutes the test climber gives up
+const longestLongGrade = 600000; // but a long grade gets 10 minutes
+const wallSpotGap = 0.3;        // long grade: the bare wall spots for feet are this far apart
+const farthestFoot = 1.8;       // and never farther than this from the body
+const finishPull = 20;          // long grade: how much stamina 1 meter still to go counts for
 const sliceTime = 40;           // milliseconds of searching before the page gets a turn
+const showEvery = 500;          // live view: show a position after every so many milliseconds
 
 // Every grade, with the score where the NEXT grade starts. These are Amy's
 // numbers. She split 300 to 400 between 5.6, 5.7 and 5.8, and the grader uses
@@ -118,7 +123,7 @@ function hangFreeLimbs() {
 
 // Find the cheapest way up game.route. Gives back a promise of:
 //   { positions: [...], stamina: 218.5 }  the way up, or
-//   { positions: null, ranOutOfTime }     no way up found, or
+//   { positions: null, ranOutOfTime, stuck }  no way up found (see whereStuck), or
 //   null                                  isCancelled() said stop.
 // "known" is everything worked out so far, so a second search can use it again:
 //   facts       about each position (see factsAbout)
@@ -126,7 +131,13 @@ function hangFreeLimbs() {
 //   reachable   can the limbs reach all four holds of a position? true or false
 //   moves       the normal moves you can make from each position
 //   handPairs   every pair of holds your hands can get to without special moves
-async function findWayUp(known, useSpecialMoves, stopTime, isCancelled) {
+// "moveKind" says which moves it may use:
+//   "normal"   one limb to another hold
+//   "special"  also jumps and cutting both feet
+//   "every"    also everything in lookAtEveryMove (only for a long grade)
+// "clock" is an object like { timeLeft: 120000, timeUsed: 0, ... }, in
+// milliseconds (see workOutGrade).
+async function findWayUp(known, moveKind, clock, isCancelled) {
   const facts = known.facts;
   const costs = new Map();       // the cheapest cost to get to each position so far
   const cameFrom = new Map();    // the position before it on that way
@@ -136,8 +147,30 @@ async function findWayUp(known, useSpecialMoves, stopTime, isCancelled) {
   // The to-do list. Every cost is a multiple of 0.5, so there's one list for
   // each cost: toDo[0] costs 0, toDo[1] costs 0.5, toDo[2] costs 1...
   const toDo = [];
+  let placeNow = 0; // which list we're at
+
+  // With every move there are far too many positions to try them all. So then the
+  // ones closer to the finish go first: every meter still to go counts as extra
+  // stamina. The way up it finds is a good one, but maybe not the very cheapest.
+  function distanceCost(position) {
+    if (moveKind !== "every") {
+      return 0;
+    }
+    const [leftHand, rightHand] = position.split("|").map(findHold);
+    const metersToGo = Math.min(
+      Math.hypot(leftHand.x - finish.x, leftHand.y - finish.y),
+      Math.hypot(rightHand.x - finish.x, rightHand.y - finish.y)
+    );
+    return metersToGo * finishPull;
+  }
+  const finish = game.route.holds.find(function (hold) {
+    return hold.kind === "finish";
+  });
+  const wallSpots = moveKind === "every" ? wallSpotsForFeet() : [];
+
   function addToDo(position, cost) {
-    const place = Math.round(cost * 2);
+    // (Never before the list we're at now, or it would be missed.)
+    const place = Math.max(placeNow, Math.round((cost + distanceCost(position)) * 2));
     if (toDo[place] === undefined) {
       toDo[place] = [];
     }
@@ -194,9 +227,12 @@ async function findWayUp(known, useSpecialMoves, stopTime, isCancelled) {
     for (const move of known.moves.get(position)) {
       remember(move.nextPosition, move.cost);
     }
-    if (useSpecialMoves) {
-      lookAtCuttingFeet(here, remember);
-      lookAtJumps(here, known.handPairs, remember);
+    if (moveKind === "every") {
+      lookAtEveryMove(position, here, wallSpots, known.reachable, remember);
+    }
+    if (moveKind !== "normal") {
+      lookAtLettingGo(here, ["leftFoot", "rightFoot"], remember);
+      lookAtJumps(here, known.handPairs, wallSpots, remember);
     } else {
       known.handPairs.add(climber.leftHand + "|" + climber.rightHand);
     }
@@ -209,9 +245,9 @@ async function findWayUp(known, useSpecialMoves, stopTime, isCancelled) {
 
   let saved = saveClimber();
   keepBodySpotsIn(known.bodySpots);
-  let sliceEnd = performance.now() + sliceTime;
-  for (let place = 0; place < toDo.length; place = place + 1) {
-    const list = toDo[place] || [];
+  let sliceStart = performance.now();
+  while (placeNow < toDo.length) {
+    const list = toDo[placeNow] || [];
     // (The list can get longer while we go through it.)
     for (let i = 0; i < list.length; i = i + 1) {
       const position = list[i];
@@ -227,25 +263,48 @@ async function findWayUp(known, useSpecialMoves, stopTime, isCancelled) {
       lookAround(position);
 
       // Let the page draw and hear clicks now and then, or it would freeze.
-      if (performance.now() > sliceEnd) {
+      // Only the time spent searching counts, so if the browser puts the tab to
+      // sleep for a while, the clock stops too.
+      const timeSpent = performance.now() - sliceStart;
+      if (timeSpent > sliceTime) {
+        clock.timeLeft = clock.timeLeft - timeSpent;
+        clock.timeUsed = clock.timeUsed + timeSpent;
+        clock.showTime(Math.floor(clock.timeUsed / 1000));
         putClimberBack(saved);
-        await new Promise(function (resolve) {
-          setTimeout(resolve, 0);
-        });
+        if (performance.now() >= clock.nextShow) {
+          // The live view (Amy): the page draws the climber in this position.
+          clock.nextShow = performance.now() + showEvery;
+          putClimberIn(position);
+          updateClimber();
+          clock.whenShown();
+        }
+        await letThePageWork();
         if (isCancelled()) {
           return null;
         }
-        if (performance.now() > stopTime) {
-          return { positions: null, ranOutOfTime: true };
+        if (clock.timeLeft <= 0) {
+          return { positions: null, ranOutOfTime: true, stuck: whereStuck(costs, facts) };
         }
         saved = saveClimber();
         keepBodySpotsIn(known.bodySpots);
-        sliceEnd = performance.now() + sliceTime;
+        sliceStart = performance.now();
       }
     }
+    placeNow = placeNow + 1;
   }
   putClimberBack(saved);
-  return { positions: null, ranOutOfTime: false };
+  return { positions: null, ranOutOfTime: false, stuck: whereStuck(costs, facts) };
+}
+
+// Give the page a turn, and come back right after it. setTimeout would be the
+// simple way, but in a tab you aren't looking at, browsers only let it come back
+// about once a second. A message we send to ourselves isn't slowed down like that.
+const pageTurn = new MessageChannel();
+function letThePageWork() {
+  return new Promise(function (resolve) {
+    pageTurn.port1.onmessage = resolve;
+    pageTurn.port2.postMessage("");
+  });
 }
 
 // Follow cameFrom back from the finish to the start.
@@ -255,6 +314,112 @@ function wayTo(position, cameFrom) {
     positions.unshift(cameFrom.get(positions[0])); // unshift = add at the front
   }
   return positions;
+}
+
+// --- Where did it get stuck? (Amy's Show problem button) ---
+const mostStuckTries = 200; // look at no more than this many positions
+
+// No way up: which position got a hand closest to the finish, and which hold
+// should have come next? "costs" has every position the test climber got to.
+// Gives back { position: "h9|h8|h5|h5", holdId: "h10", reason: "..." }.
+function whereStuck(costs, facts) {
+  const finish = game.route.holds.find(function (hold) {
+    return hold.kind === "finish";
+  });
+  function distanceToFinish(hold) {
+    if (hold.kind === "wall" || hold.kind === "free") {
+      return Infinity; // a hand that isn't on a hold doesn't count
+    }
+    return Math.hypot(hold.x - finish.x, hold.y - finish.y);
+  }
+
+  // The closest a hand got, every position where a hand got that close, and
+  // every hold a hand was on.
+  let closest = Infinity;
+  let closestHand = null; // the hold that hand was on
+  let positions = [];
+  const heldIds = new Set();
+  for (const position of costs.keys()) {
+    if (facts.has(position) && facts.get(position).isAtFinish) {
+      continue; // (when time runs out, it can be one move away from the finish)
+    }
+    const hands = position.split("|").slice(0, 2).map(findHold);
+    for (const hand of hands) {
+      heldIds.add(hand.id.split(" ")[0]); // "h3 left" is a part of h3
+    }
+    const hand = distanceToFinish(hands[0]) < distanceToFinish(hands[1]) ? hands[0] : hands[1];
+    if (distanceToFinish(hand) < closest - 0.001) {
+      closest = distanceToFinish(hand);
+      closestHand = hand;
+      positions = [];
+    }
+    if (distanceToFinish(hand) < closest + 0.001) {
+      positions.push(position);
+    }
+  }
+
+  // The next hold: the one closest to that hand, out of the holds that are closer
+  // to the finish and were never held. (Not the ones a hand always slips off.)
+  let next = finish;
+  for (const hold of game.route.holds) {
+    if (heldIds.has(hold.id) || rules.canCatch(hold) === false || distanceToFinish(hold) >= closest) {
+      continue;
+    }
+    if (Math.hypot(hold.x - closestHand.x, hold.y - closestHand.y) < Math.hypot(next.x - closestHand.x, next.y - closestHand.y)) {
+      next = hold;
+    }
+  }
+
+  // Of those positions, take the one where a hand gets the furthest with that move
+  // (see whyNoHand). If it's the same, the one with the body closest to the hold.
+  function bodyDistance(position) {
+    const bodySpot = facts.get(position).bodySpot;
+    return Math.hypot(bodySpot.x - next.x, bodySpot.y - next.y);
+  }
+  const before = saveClimber();
+  const distances = new Map(positions.map(function (position) {
+    return [position, bodyDistance(position)];
+  }));
+  positions.sort(function (a, b) {
+    return distances.get(a) - distances.get(b);
+  });
+  let best = null;
+  for (const position of positions.slice(0, mostStuckTries)) {
+    for (const hand of ["leftHand", "rightHand"]) {
+      const problem = whyNoHand(position, hand, findHold(next.id));
+      if (best === null || problem.howFar > best.howFar) {
+        best = { position: position, holdId: next.id, reason: problem.reason, howFar: problem.howFar };
+      }
+    }
+  }
+  putClimberBack(before);
+  return { position: best.position, holdId: best.holdId, reason: best.reason };
+}
+
+// Why can't this hand go to that hold? The checks are in the same order as in
+// canMove, and howFar says how many of them went well.
+function whyNoHand(position, hand, hold) {
+  putClimberIn(position);
+  updateClimber(); // the other cubes and the body go where they belong
+  const cube = limbMarkers[hand].position;
+  cube.set(hold.x, hold.y, 0.35);
+  stretchToward(hand, cube, true);
+  if (Math.hypot(cube.x - hold.x, cube.y - hold.y) > grabGap) {
+    return { howFar: 0, reason: "That hold is out of reach." };
+  }
+  const problem = rules.whyMoveFails([{ limb: hand, hold: hold }]);
+  if (problem !== "") {
+    return { howFar: 1, reason: problem };
+  }
+  if (rules.restScore(climber, [hand]) <= lowestLiftScore) {
+    return { howFar: 2, reason: "The climber would slip off while reaching for it." };
+  }
+  climber[hand] = hold.id;
+  hangFreeLimbs();
+  if (rules.positionTooLow(climber) || rules.limbsOnRealHolds(climber) < 2) {
+    return { howFar: 3, reason: "A hand can touch it, but the climber couldn't hold on there." };
+  }
+  return { howFar: 2, reason: "The climber would slip off on the way to it." };
 }
 
 // --- Normal moves: one limb to another hold ---
@@ -307,7 +472,10 @@ function canMove(limb, oldHold, hold) {
   const cube = limbMarkers[limb].position;
   cube.set(hold.x, hold.y, 0.35);
   stretchToward(limb, cube, true); // pulls the cube back if it can't go that far
-  if (Math.hypot(cube.x - hold.x, cube.y - hold.y) > grabGap) {
+  // The bare wall can't be grabbed from a bit away, so there the cube has to get
+  // exactly to the spot.
+  const gap = hold.kind === "wall" ? 0.001 : grabGap;
+  if (Math.hypot(cube.x - hold.x, cube.y - hold.y) > gap) {
     return false;
   }
   if (rules.whyMoveFails([{ limb: limb, hold: hold }]) !== "") {
@@ -325,21 +493,21 @@ function canMove(limb, oldHold, hold) {
 
 // --- Special moves (Amy): only when there's no way up without them ---
 
-// Cutting feet, like the L key on an overhang: both feet come off the wall.
-function lookAtCuttingFeet(here, remember) {
-  if (isFree(climber.leftFoot) && isFree(climber.rightFoot)) {
+// Letting go with these limbs, like the L key: both feet on an overhang is
+// cutting feet.
+function lookAtLettingGo(here, limbs, remember) {
+  if (limbs.every(function (limb) { return isFree(climber[limb]); })) {
     return; // they're off already
   }
   // The rules for letting go look at where the body is right now.
   liveBodySpot.x = here.bodySpot.x;
   liveBodySpot.y = here.bodySpot.y;
-  const feet = ["leftFoot", "rightFoot"];
-  if (rules.whyCantLetGo(feet) !== "") {
+  if (rules.whyCantLetGo(limbs) !== "") {
     return;
   }
   const position = positionOf(climber);
-  for (const foot of feet) {
-    climber[foot] = freeSpotId(here.bodySpot.x, here.bodySpot.y);
+  for (const limb of limbs) {
+    climber[limb] = freeSpotId(here.bodySpot.x, here.bodySpot.y);
   }
   hangFreeLimbs();
   const nextPosition = positionOf(climber);
@@ -351,13 +519,15 @@ function lookAtCuttingFeet(here, remember) {
 // and the body swings in under it. The other hand catches a hold from there (or
 // the same one). The feet land where they hang: on a hold, or on the bare wall.
 // (Bad luck isn't counted: the test climber never slips off a catch.)
-// It only jumps when all four limbs are on real holds. If it could jump off the
-// bare wall too, there would be new places to land forever. And it only jumps to
-// places its hands can't get to normally (they aren't in handPairs).
-function lookAtJumps(here, handPairs, remember) {
+// It only jumps when all four limbs are on real holds (or, for a long grade, on
+// wallSpots). If it could jump off any bit of bare wall, there would be new places
+// to land forever. And it only jumps to places its hands can't get to normally
+// (they aren't in handPairs).
+function lookAtJumps(here, handPairs, wallSpots, remember) {
   const isOnHolds = limbNames.every(function (limb) {
-    const kind = findHold(climber[limb]).kind;
-    return kind !== "wall" && kind !== "free";
+    const hold = findHold(climber[limb]);
+    const isOnWallSpot = wallSpots.some(function (spot) { return spot.id === hold.id; });
+    return isOnWallSpot || (hold.kind !== "wall" && hold.kind !== "free");
   });
   if (isOnHolds === false) {
     return;
@@ -440,6 +610,128 @@ function landTheRest(caughtHands, bodySpot, offsets) {
   }
 }
 
+// --- Every other move the game allows: only for a long grade (Amy) ---
+
+function lookAtEveryMove(position, here, wallSpots, reachable, remember) {
+  // Letting go with just one foot, or with one or both hands (on a steep slab).
+  for (const limbs of [["leftFoot"], ["rightFoot"], ["leftHand"], ["rightHand"], ["leftHand", "rightHand"]]) {
+    lookAtLettingGo(here, limbs, remember);
+  }
+  lookAtWallSpots(position, here, wallSpots, reachable, remember);
+  lookAtPairs(position, here, reachable, remember);
+}
+
+// The bare wall has endless places for a foot, so we only try spots on a grid.
+// Makes the list of all of them, from the floor up to the highest hold.
+function wallSpotsForFeet() {
+  const xs = game.route.holds.map(function (hold) { return hold.x; });
+  const ys = game.route.holds.map(function (hold) { return hold.y; });
+  const firstColumn = Math.floor((Math.min(...xs) - 1) / wallSpotGap);
+  const lastColumn = Math.ceil((Math.max(...xs) + 1) / wallSpotGap);
+  const lastRow = Math.ceil(Math.max(...ys) / wallSpotGap);
+  const spots = [];
+  for (let column = firstColumn; column <= lastColumn; column = column + 1) {
+    for (let row = 1; row <= lastRow; row = row + 1) {
+      const spot = wallSpotFor(column * wallSpotGap, row * wallSpotGap);
+      // A foot dropped too close to a hold grabs the hold instead.
+      if (rules.isBareWall(spot.x, spot.y)) {
+        spots.push(spot);
+      }
+    }
+  }
+  return spots;
+}
+
+// One foot to the bare wall.
+function lookAtWallSpots(position, here, wallSpots, reachable, remember) {
+  for (const foot of ["leftFoot", "rightFoot"]) {
+    const oldHold = findHold(climber[foot]);
+    for (const spot of wallSpots) {
+      if (Math.hypot(spot.x - here.bodySpot.x, spot.y - here.bodySpot.y) > farthestFoot) {
+        continue;
+      }
+      if (Math.hypot(spot.x - oldHold.x, spot.y - oldHold.y) < wallSpotGap - 0.01) {
+        continue; // it would hardly move
+      }
+      climber[foot] = spot.id;
+      const nextPosition = canReachAll(reachable);
+      putClimberIn(position);
+      if (nextPosition !== null && canMove(foot, oldHold, spot)) {
+        remember(nextPosition, rules.moveCost(foot, spot));
+      }
+    }
+  }
+}
+
+// Two limbs at once, each to a hold (like Shift and a second limb's key).
+function lookAtPairs(position, here, reachable, remember) {
+  const holds = game.route.holds.map(function (hold) {
+    return findHold(hold.id);
+  }).filter(function (hold) {
+    return Math.abs(hold.x - here.bodySpot.x) <= farthestHold && Math.abs(hold.y - here.bodySpot.y) <= farthestHold;
+  });
+  for (let a = 0; a < limbNames.length; a = a + 1) {
+    for (let b = a + 1; b < limbNames.length; b = b + 1) {
+      const limbA = limbNames[a];
+      const limbB = limbNames[b];
+      if (isFree(climber[limbA]) || isFree(climber[limbB])) {
+        continue;
+      }
+      for (const holdA of holds) {
+        for (const holdB of holds) {
+          if (holdA.id === climber[limbA] || holdB.id === climber[limbB]) {
+            continue; // that's just one limb
+          }
+          climber[limbA] = holdA.id;
+          climber[limbB] = holdB.id;
+          const nextPosition = canReachAll(reachable);
+          putClimberIn(position);
+          const moves = [{ limb: limbA, hold: holdA }, { limb: limbB, hold: holdB }];
+          if (nextPosition !== null && canMovePair(moves)) {
+            remember(nextPosition, rules.costOf(moves));
+          }
+        }
+      }
+    }
+  }
+}
+
+// The quick checks: could the climber's limbs all be on these holds? Gives back
+// the position, or null if they can't.
+function canReachAll(reachable) {
+  if (rules.feetAreLowEnough(climber) === false || rules.feetTooFarApart(climber)) {
+    return null;
+  }
+  hangFreeLimbs();
+  const position = positionOf(climber);
+  if (reachable.has(position) === false) {
+    reachable.set(position, limbsNotOverstretched(climber));
+  }
+  return reachable.get(position) ? position : null;
+}
+
+// Would dragging these two limbs together work? Like canMove, but both cubes have
+// to get all the way to their holds. (You can pick the second limb up when the
+// first one is anywhere, so any gap between the two is possible.)
+function canMovePair(moves) {
+  const [first, second] = moves;
+  if (stretchPairToward(first.limb, first.hold, second.limb, second.hold, true) === false) {
+    return false;
+  }
+  for (const move of moves) {
+    limbMarkers[move.limb].position.set(move.hold.x, move.hold.y, 0.35);
+  }
+  const limbs = [first.limb, second.limb];
+  if (rules.restScore(climber, limbs) <= lowestLiftScore || rules.whyMoveFails(moves) !== "") {
+    return false;
+  }
+  // And when they're both just off their old holds?
+  const oldA = findHold(climber[first.limb]);
+  const oldB = findHold(climber[second.limb]);
+  return stretchPairToward(first.limb, oldA, second.limb, oldB, true) &&
+         rules.restScore(climber, limbs) > lowestLiftScore;
+}
+
 // --- The grade ---
 
 function average(numbers) {
@@ -452,31 +744,41 @@ function average(numbers) {
 
 // Grade game.route (its wall and holds must be the ones that are built).
 // isCancelled is a function: when it gives back true, the search stops.
+// isLong: a long grade, with 10 minutes and every move the game allows.
+// showTime is a function that gets the seconds used so far, again and again.
 // Gives back a promise of { grade, score, usedSpecialMoves, ranOutOfTime }, or
 // null if it was cancelled. With no way up, the grade is "?" and the score null.
-async function gradeClimb(isCancelled) {
+async function gradeClimb(isCancelled, isLong = false, showTime = function () {}, whenShown = function () {}) {
+  const before = saveClimber();
   try {
-    return await workOutGrade(isCancelled);
+    return await workOutGrade(isCancelled, isLong, showTime, whenShown);
   } finally {
-    keepBodySpotsIn(null); // even if something went wrong
+    putClimberBack(before); // even if something went wrong
   }
 }
 
-async function workOutGrade(isCancelled) {
-  const stopTime = performance.now() + longestSearch;
+async function workOutGrade(isCancelled, isLong, showTime, whenShown) {
+  // (The live view starts after 1 second, so quick climbs don't flash by.)
+  const clock = { timeLeft: longestSearch, timeUsed: 0, showTime: showTime, nextShow: performance.now() + 1000, whenShown: whenShown };
   const known = { facts: new Map(), bodySpots: new Map(), reachable: new Map(), moves: new Map(), handPairs: new Set() };
   let usedSpecialMoves = false;
-  let wayUp = await findWayUp(known, false, stopTime, isCancelled);
+  let wayUp = await findWayUp(known, "normal", clock, isCancelled);
   if (wayUp !== null && wayUp.positions === null && wayUp.ranOutOfTime === false) {
     // Impossible with normal moves, so try again with jumps and cutting feet (Amy).
     usedSpecialMoves = true;
-    wayUp = await findWayUp(known, true, stopTime, isCancelled);
+    wayUp = await findWayUp(known, "special", clock, isCancelled);
+  }
+  if (isLong && wayUp !== null && wayUp.positions === null) {
+    // Still nothing: use every move, for the rest of the 10 minutes.
+    usedSpecialMoves = true;
+    clock.timeLeft = clock.timeLeft + longestLongGrade - longestSearch;
+    wayUp = await findWayUp(known, "every", clock, isCancelled);
   }
   if (wayUp === null) {
     return null;
   }
   if (wayUp.positions === null) {
-    return { grade: "?", score: null, usedSpecialMoves: false, ranOutOfTime: wayUp.ranOutOfTime };
+    return { grade: "?", score: null, usedSpecialMoves: false, ranOutOfTime: wayUp.ranOutOfTime, stuck: wayUp.stuck };
   }
 
   // The average position counts after each move, so without the start.
@@ -487,7 +789,7 @@ async function workOutGrade(isCancelled) {
   const averagePosition = average(facts.slice(1).map(function (one) { return one.score; }));
   const averageAngle = average(facts.map(function (one) { return one.wallAngle; }));
   const score = Math.round(wayUp.stamina + 20 * (10 - averagePosition) + 3 * averageAngle);
-  return { grade: gradeForScore(score), score: score, usedSpecialMoves: usedSpecialMoves, ranOutOfTime: false };
+  return { grade: gradeForScore(score), score: score, usedSpecialMoves: usedSpecialMoves, ranOutOfTime: false, wayUp: wayUp.positions };
 }
 
-export { setUpGrader, gradeClimb };
+export { setUpGrader, gradeClimb, putClimberIn, saveClimber, putClimberBack };

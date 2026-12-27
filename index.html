@@ -133,6 +133,8 @@
       <!-- The game works out the grade (grader.js). -->
       <p id="maker-grade-line">Grade: <span id="maker-grade">not graded yet</span></p>
       <button id="maker-grade-button">Grade my climb</button>
+      <button id="maker-watch">Watch</button>
+      <button id="maker-problem">Show problem</button>
       <label>Hold color <input type="color" id="maker-color"></label>
 
       <h3>Wall panels</h3>
@@ -179,7 +181,7 @@
       <h3>Place starts and finish</h3>
       <div id="maker-set-modes"></div>
       <p id="maker-count"></p>
-      <p id="maker-hint">Fly: W/S forward and back, up/down arrows up and down, A/D or left/right sideways. Drag to turn, scroll to zoom.</p>
+      <p id="maker-hint">Fly: W/S forward and back, up/down arrows up and down, A/D or left/right sideways. Drag to turn, scroll to zoom. Drag a hold to move it.</p>
       <!-- How fast the fly keys move the camera. -->
       <label>Fly speed <input type="range" id="maker-speed" min="0.5" max="10" step="0.5" value="3"> <span id="maker-speed-text">3</span></label>
     </div>
@@ -194,12 +196,47 @@
       </div>
     </div>
 
+    <!-- Edit on a climb in My climbs, when your draft of it is different. It starts hidden. -->
+    <div id="edit-popup">
+      <div id="edit-box">
+        <h2>Which one do you want to edit?</h2>
+        <!-- maker.js fills this in. -->
+        <p id="edit-text"></p>
+        <button id="edit-draft">Open my draft</button>
+        <button id="edit-saved">Open the menu version</button>
+        <button id="edit-cancel">Cancel</button>
+      </div>
+    </div>
+
     <!-- Shows while the test climber works out the grade. It starts hidden. -->
     <div id="maker-measuring-popup">
       <div id="maker-measuring-box">
         <h2>Measuring...</h2>
-        <p>The test climber is looking for the easiest way up. Big walls with lots of holds can take up to 2 minutes.</p>
+        <!-- maker.js fills these in. -->
+        <p id="maker-measuring-text"></p>
+        <p id="maker-measuring-time"></p>
         <button id="maker-measuring-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <!-- Shows where the grader got stuck on a "?" climb (the Show problem button). It starts hidden. -->
+    <div id="problem-popup">
+      <div id="problem-box">
+        <h2>Stuck here</h2>
+        <!-- maker.js fills these in. -->
+        <p id="problem-text"></p>
+        <p id="problem-reason"></p>
+        <p id="problem-hint"></p>
+        <button id="problem-close">Close</button>
+      </div>
+    </div>
+
+    <!-- Shows while you watch the climber go up (the Watch button). It starts hidden. -->
+    <div id="watch-popup">
+      <div id="watch-box">
+        <h2>The way up</h2>
+        <p id="watch-text"></p>
+        <button id="watch-stop">Stop</button>
       </div>
     </div>
 

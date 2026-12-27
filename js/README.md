@@ -18,8 +18,9 @@ JavaScript game logic goes here. index.html loads main.js, and main.js loads the
 - `climber.js`: the climber's data and 3D parts, drawing limbs (lean and sag too), and the reach math.
 - `account.js`: saving the account in localStorage, recording climbs, likes, and the Account screen.
 - `menu.js`: the menu screen: route cards, search, grade buttons, and the Liked / Completed filters.
-- `maker.js`: the route maker: placing and deleting holds, picking starts and the finish, shaping the wall, keeping your drafts, Try it, and Save to menu.
-- `grader.js`: grading a climb with Amy's formula. A test climber finds the way up that uses the least stamina, with the game's own rules (and jumps or cuts feet if there's no other way).
+- `maker.js`: the route maker: placing, moving and deleting holds, picking starts and the finish, shaping the wall, keeping your drafts, Try it, Save to menu, and opening a saved climb again (the Edit button).
+- `grader.js`: grading a climb with Amy's formula. A test climber finds the way up that uses the least stamina, with the game's own rules (and jumps or cuts feet if there's no other way). A long grade tries every move the game allows, for up to 10 minutes. If there's no way up, it says where it got stuck (the Show problem button).
+- `replay.js`: the Watch button: the climber goes up a climb the way the grader found, one move a second.
 - `worlds.js`: the worlds (step 37): which routes are in each world, and how many finished climbs unlock the next one.
 - `settings.js`: the Settings screen and the list of every key (`keyBindings`).
 - `sounds.js`: sound effects made with Web Audio (grab, fall, landing, finish, checkpoint, rest, sliders, likes, menu scrolling and world switching, starting a climb) and the "Sound on" checkbox.

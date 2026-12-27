@@ -27,5 +27,7 @@ export const game = {
   // Is the menu showing? The page starts on the menu.
   isInMenu: true,
   // Is the route maker open? (Step 36, maker.js.)
-  isInMaker: false
+  isInMaker: false,
+  // Are you watching the grader's climber, live or in a replay? (maker.js)
+  isWatching: false
 };

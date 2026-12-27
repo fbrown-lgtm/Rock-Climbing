@@ -1017,6 +1017,32 @@ function keepInLane(spot) {
   return false;
 }
 
+// On a wall of connected panels, a cube can go out over the gaps (Amy), but not
+// into the floor. If it's too low, move it up the map until it's high enough.
+// Gives back true if the cube had to be moved.
+const lowestCube = 0.1;
+function keepAboveFloor(spot) {
+  let hasMoved = false;
+  for (let i = 0; i < 20; i = i + 1) {
+    const tooLow = lowestCube - wallPoint(spot.x, spot.y, 0.35).y;
+    if (tooLow < 0.001) {
+      break; // high enough
+    }
+    spot.y = spot.y + tooLow;
+    hasMoved = true;
+  }
+  return hasMoved;
+}
+
+// While you drag, does the cube have to go back to stay in your lane? (The
+// grader's test climber always stays on the wall, also on connected panels.)
+function keepDraggedCubeIn(spot, isOnlyATest) {
+  if (panelWallIsOn() && isOnlyATest === false) {
+    return keepAboveFloor(spot);
+  }
+  return keepInLane(spot);
+}
+
 // If a cube is farther than the limb's full length from its shoulder or hip,
 // pull it back to full length. On a flat wall one pull is exactly right.
 // Across a fold a pull can be a bit too small, so we pull a few more times.
@@ -1047,12 +1073,13 @@ function pullIntoReach(limb, spot, bodySpot) {
 // It also can't cross its partner limb too far (keepFromCrossing).
 // If the cube or another limb is inside the torso box, the body leans out.
 // Gives back true if the cube had to be pulled back, false if not.
-// (isOnlyATest: the grader's test climber doesn't need the sagging drawing.)
+// (isOnlyATest: the grader's test climber doesn't need the sagging drawing, and
+// it always stays on the wall. The same for two limbs in stretchPairToward.)
 function stretchToward(limb, spot, isOnlyATest = false) {
   // First, don't let the cube cross its partner too far (step 26).
   let pulledBack = keepFromCrossing(limb, spot);
   // And not out of your lane (step 38).
-  if (keepInLane(spot)) {
+  if (keepDraggedCubeIn(spot, isOnlyATest)) {
     pulledBack = true;
   }
 
@@ -1129,7 +1156,7 @@ function areCrossPartners(limbA, limbB) {
 // go to spotA and spotB? If yes, the body stretches toward them and this gives
 // back true. If no (a cube would be out of reach, crossed too far, or a foot
 // above the head), nothing moves and it gives back false, so the pair stops.
-function stretchPairToward(limbA, spotA, limbB, spotB) {
+function stretchPairToward(limbA, spotA, limbB, spotB, isOnlyATest = false) {
   // The other two limbs, on their holds.
   const otherSpots = [];
   for (const name of limbNames) {
@@ -1165,7 +1192,7 @@ function stretchPairToward(limbA, spotA, limbB, spotB) {
     const spot = new THREE.Vector3(cube.x, cube.y, 0.35);
 
     // Out of your lane (step 38)?
-    if (keepInLane(spot.clone())) {
+    if (keepDraggedCubeIn(spot.clone(), isOnlyATest)) {
       return false;
     }
 
@@ -1254,5 +1281,6 @@ export {
   areCrossPartners,
   headTopHeight,
   setClimberVisible,
-  keepInLane
+  keepInLane,
+  keepAboveFloor
 };

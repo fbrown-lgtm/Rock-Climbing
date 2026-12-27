@@ -434,5 +434,42 @@ const holdExtraCost = {
   wall: 0 // bare wall: just the normal move cost
 };
 
+// Make one of your holds red, with a red ring around it, so you can't miss it
+// (the Show problem button). buildHolds puts the normal holds back.
+function markHold(id) {
+  const holdMesh = holdMeshes.find(function (mesh) {
+    return mesh.userData.holdId === id;
+  });
+  if (holdMesh === undefined) {
+    return;
+  }
+  holdMesh.material.color.set("red");
+  holdMesh.userData.normalColor.set("red");
+  const hold = game.route.holds.find(function (routeHold) {
+    return routeHold.id === id;
+  });
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(0.35 * (hold.scale || 1), 0.03, 8, 32),
+    new THREE.MeshBasicMaterial({ color: "red" })
+  );
+  ring.position.copy(wallPoint(hold.x, hold.y, 0.2));
+  ring.quaternion.copy(wallFacing(hold.x, hold.y, 0.2));
+  scene.add(ring);
+  holdMeshes.push(ring); // so buildHolds takes it away too
+}
+
+// Which of your holds is the laser pointing at? Gives back { id, distance } for
+// the closest one, or null if it misses them all.
+function holdUnderLaser(raycaster) {
+  const yourMeshes = holdMeshes.filter(function (mesh) {
+    return mesh.userData.holdId !== undefined;
+  });
+  const hits = raycaster.intersectObjects(yourMeshes, false); // the closest is first
+  if (hits.length === 0) {
+    return null;
+  }
+  return { id: hits[0].object.userData.holdId, distance: hits[0].distance };
+}
+
 // Share these with the other files.
-export { buildHolds, findHold, holdExtraCost, wallSpotFor, freeSpotId, isFree, goodSizeOf, sizeRestBonus, scaledHoldFrontAt, grabSpotsOf, isOnBigHold, isSameHold };
+export { buildHolds, markHold, holdUnderLaser, findHold, holdExtraCost, wallSpotFor, freeSpotId, isFree, goodSizeOf, sizeRestBonus, scaledHoldFrontAt, grabSpotsOf, isOnBigHold, isSameHold };

@@ -7,10 +7,11 @@ import * as THREE from "three";
 import { camera, renderer } from "./scene.js";
 import { game, allRoutes } from "./state.js";
 import { wallDistanceOnRay, buildWall, wallPoint, flatSpotFromRay } from "./wall.js";
-import { buildHolds } from "./holds.js";
-import { setClimberVisible, limbsNotOverstretched } from "./climber.js";
+import { buildHolds, markHold, holdUnderLaser } from "./holds.js";
+import { setClimberVisible, limbsNotOverstretched, updateClimber } from "./climber.js";
 import { isTyping } from "./menu.js";
-import { gradeClimb } from "./grader.js";
+import { gradeClimb, putClimberIn, saveClimber, putClimberBack } from "./grader.js";
+import { startReplay, stopReplay } from "./replay.js";
 import { isOnPanels, panelIdAt, keepOnPanels } from "./panels.js";
 import {
   onePanelWall, findPanel, attachPanel, panelAndAttached, deletePanel, findBadPanels, findCracks, leanText,
@@ -73,6 +74,8 @@ function currentWork() {
     name: makerRoute.name,
     grade: makerRoute.grade,
     difficulty: makerRoute.difficulty,
+    wayUp: makerRoute.wayUp, // the way the grader found (for the Watch button)
+    stuck: makerRoute.stuck, // or where it got stuck (for the Show problem button)
     partsWhenGraded: partsWhenGraded,
     holdColor: makerRoute.holdColor,
     panelWall: makerRoute.panelWall,
@@ -106,6 +109,8 @@ function useWork(work) {
   makerRoute.name = work.name;
   makerRoute.grade = work.grade;
   makerRoute.difficulty = work.difficulty;
+  makerRoute.wayUp = work.wayUp;
+  makerRoute.stuck = work.stuck;
   // (Drafts from when you typed the grade yourself don't have this, so they
   // count as not graded yet.)
   partsWhenGraded = work.partsWhenGraded || null;
@@ -383,6 +388,8 @@ const makerPanel = document.getElementById("maker-panel");
 const makerPanelRight = document.getElementById("maker-panel-right"); // Amy: the hold tools, on the right
 const nameBox = document.getElementById("maker-name");
 const gradeText = document.getElementById("maker-grade");
+const watchButton = document.getElementById("maker-watch");
+const problemButton = document.getElementById("maker-problem");
 const colorBox = document.getElementById("maker-color");
 const typeArea = document.getElementById("maker-types");
 const shapeModeArea = document.getElementById("maker-shape-mode");
@@ -406,10 +413,14 @@ function snap(number) {
 }
 
 // The closest hold to a flat spot, if it's within "gap" (or null).
-function holdNear(x, y, gap) {
+// It skips skippedHold (a hold you're moving can't be in its own way).
+function holdNear(x, y, gap, skippedHold = null) {
   let closest = null;
   let closestDistance = gap;
   for (const hold of makerRoute.holds) {
+    if (hold === skippedHold) {
+      continue;
+    }
     const distance = Math.sqrt((hold.x - x) * (hold.x - x) + (hold.y - y) * (hold.y - y));
     if (distance < closestDistance) {
       closest = hold;
@@ -466,6 +477,9 @@ renderer.domElement.addEventListener("pointerdown", function (event) {
     if (heldRing === null && isHoldingCorner() === false) {
       startPanelDrag(event); // only if the picked panel was pressed
     }
+  } else if (game.isInMaker && chosenMode !== "delete") {
+    aimLaser(event);
+    startHoldDrag(event); // only if a hold was pressed
   }
 });
 
@@ -479,6 +493,9 @@ renderer.domElement.addEventListener("pointermove", function (event) {
   } else if (heldPanel !== null) {
     aimLaser(event);
     dragPanel(event);
+  } else if (heldHold !== null) {
+    aimLaser(event);
+    dragHold(event);
   }
 });
 
@@ -487,6 +504,7 @@ renderer.domElement.addEventListener("pointercancel", function () {
   endCornerDrag();
   endRingDrag();
   endPanelDrag(false); // the piece goes back where it was
+  endHoldDrag();
 });
 
 renderer.domElement.addEventListener("pointerup", function (event) {
@@ -506,6 +524,9 @@ renderer.domElement.addEventListener("pointerup", function (event) {
   }
   if (heldPanel !== null && endPanelDrag(true)) {
     return; // that was a panel being moved
+  }
+  if (heldHold !== null && endHoldDrag()) {
+    return; // that was a hold being moved
   }
   const moved = Math.abs(event.clientX - pressX) + Math.abs(event.clientY - pressY);
   if (moved > 5) {
@@ -531,15 +552,24 @@ function isOnWall(x, y) {
   return isOnPanels(x, y) && y >= gridSize; // (not right down on the floor)
 }
 
+// Why can't a hold go at this spot? "" means it can. When you're moving a hold,
+// movingHold is that hold.
+function whyNotHere(x, y, movingHold = null) {
+  if (isOnWall(x, y) === false) {
+    return "That's off the wall.";
+  }
+  if (holdNear(x, y, tooCloseGap, movingHold) !== null) {
+    return "There's already a hold there.";
+  }
+  return "";
+}
+
 // Put a new hold of the chosen type at this spot. Gives back the new hold,
 // or null if it can't go there (the message says why).
 function placeHoldAt(x, y) {
-  if (isOnWall(x, y) === false) {
-    messageText.textContent = "That's off the wall.";
-    return null;
-  }
-  if (holdNear(x, y, tooCloseGap) !== null) {
-    messageText.textContent = "There's already a hold there.";
+  const problem = whyNotHere(x, y);
+  if (problem !== "") {
+    messageText.textContent = problem;
     return null;
   }
   const id = "m" + nextHoldNumber;
@@ -564,6 +594,101 @@ function placeHoldAt(x, y) {
   messageText.textContent = "Placed " + id + " (" + chosenType + ").";
   playPlaceHold(); // step 40
   return hold;
+}
+
+// --- Moving a hold (Amy) ---
+
+// Press on a hold and drag it. Only its x and y change, so it keeps its type,
+// size, rotation and side, and it stays a start or the finish.
+let heldHold = null; // null = none, otherwise see startHoldDrag
+const holdPressGap = 0.15; // a press this close to a hold's middle counts too (for tiny holds, and a pocket's hole)
+
+// The hold the mouse is on, or null. (The laser is already aimed.)
+function holdUnderMouse(wallSpot) {
+  const hit = holdUnderLaser(raycaster);
+  // (The back of a hold is inside the wall, so only count what's in front of it.)
+  if (hit !== null && hit.distance < wallDistanceOnRay(raycaster)) {
+    return makerRoute.holds.find(function (hold) { return hold.id === hit.id; });
+  }
+  return holdNear(wallSpot.x, wallSpot.y, holdPressGap);
+}
+
+// The mouse went down. Was it on a hold?
+function startHoldDrag(event) {
+  const wallSpot = flatSpotFromRay(raycaster.ray, 0.15, new THREE.Vector3());
+  if (wallSpot === null || pieceInFront() !== null) {
+    return;
+  }
+  const hold = holdUnderMouse(wallSpot);
+  if (hold === null) {
+    return; // bare wall, so the drag turns the camera
+  }
+  heldHold = {
+    hold: hold,
+    startX: hold.x,
+    startY: hold.y,
+    // How far the hold's middle is from the mouse, so it doesn't jump when you
+    // grab it by its side.
+    fromMouseX: hold.x - wallSpot.x,
+    fromMouseY: hold.y - wallSpot.y,
+    hasMoved: false
+  };
+  tools.controls.enabled = false; // or the camera would turn too
+  // Keep hearing the mouse even if it goes over the side panels.
+  renderer.domElement.setPointerCapture(event.pointerId);
+}
+
+function dragHold(event) {
+  const moved = Math.abs(event.clientX - pressX) + Math.abs(event.clientY - pressY);
+  if (heldHold.hasMoved === false && moved <= 5) {
+    return; // still just a click
+  }
+  if (heldHold.hasMoved === false) {
+    heldHold.hasMoved = true;
+    disarmReset(); // doing something else cancels a half-done Reset climb
+  }
+  const wallSpot = flatSpotFromRay(raycaster.ray, 0.15, new THREE.Vector3());
+  if (wallSpot === null) {
+    return; // the mouse isn't over the wall
+  }
+  const hold = heldHold.hold;
+  // Number(...toFixed(1)) turns 1.2000000001 into 1.2.
+  const x = Number(snap(wallSpot.x + heldHold.fromMouseX).toFixed(1));
+  const y = Number(snap(wallSpot.y + heldHold.fromMouseY).toFixed(1));
+  const problem = whyNotHere(x, y, hold);
+  if (problem !== "") {
+    messageText.textContent = problem; // the hold waits at the last good spot
+    return;
+  }
+  messageText.textContent = "Moving " + hold.id + ".";
+  if (x === hold.x && y === hold.y) {
+    return; // it didn't move, so there's nothing to redraw
+  }
+  hold.x = x;
+  hold.y = y;
+  buildHolds(); // (it's saved when you let go)
+}
+
+// Let go of the hold. Gives back true if it was a drag, and false if it was
+// just a click.
+function endHoldDrag() {
+  if (heldHold === null) {
+    return false;
+  }
+  const held = heldHold;
+  heldHold = null;
+  tools.controls.enabled = true;
+  if (held.hasMoved === false) {
+    return false;
+  }
+  if (held.hold.x === held.startX && held.hold.y === held.startY) {
+    messageText.textContent = held.hold.id + " is back where it was.";
+  } else {
+    messageText.textContent = "Moved " + held.hold.id + ".";
+    playPlaceHold();
+  }
+  refreshHolds(); // saves the draft, and forgets the grade if the hold moved
+  return true;
 }
 
 // Do whatever the chosen mode does, at this spot on the (flat) wall.
@@ -1652,7 +1777,7 @@ function fly(time) {
   // Seconds since the last frame (never more than 0.1).
   const seconds = lastFlyTime === null ? 0 : Math.min((time - lastFlyTime) / 1000, 0.1);
   lastFlyTime = time;
-  if (game.isInMaker === false) {
+  if (game.isInMaker === false || game.isWatching) {
     setFlyWind(false); // step 40: no wind outside the maker
     return;
   }
@@ -1874,10 +1999,20 @@ document.getElementById("maker-try").addEventListener("click", function () {
 // same as last time, the grade is still right. (The name and the color don't
 // matter, and a hold's rotation is only for looks.)
 function gradedParts() {
-  const holds = makerRoute.holds.map(function (hold) {
+  return partsOfGrade(currentWork());
+}
+
+// The same, for any draft.
+function partsOfGrade(work) {
+  const holds = work.holds.map(function (hold) {
     return [hold.id, hold.type, hold.x, hold.y, hold.side, hold.scale];
   });
-  return JSON.stringify([makerRoute.panelWall, holds, startIds, finishId]);
+  return JSON.stringify([work.panelWall, holds, work.startIds, work.finishId]);
+}
+
+// Was the climb graded, but the test climber found no way up?
+function needsLongGrade() {
+  return partsWhenGraded !== null && makerRoute.difficulty === undefined;
 }
 
 // If the climb changed after it was graded, forget the grade. Then show it.
@@ -1886,7 +2021,13 @@ function forgetOldGrade() {
     partsWhenGraded = null;
     makerRoute.grade = "?";
     makerRoute.difficulty = undefined;
+    makerRoute.wayUp = undefined;
+    makerRoute.stuck = undefined;
   }
+  // Only a climb with a grade has a way up to watch.
+  watchButton.style.display = makerRoute.difficulty === undefined ? "none" : "";
+  problemButton.style.display = needsLongGrade() ? "" : "none";
+  document.getElementById("maker-grade-button").textContent = needsLongGrade() ? "Long grade" : "Grade my climb";
   if (partsWhenGraded === null) {
     gradeText.textContent = "not graded yet";
   } else if (makerRoute.difficulty === undefined) {
@@ -1897,40 +2038,67 @@ function forgetOldGrade() {
 }
 
 const measuringPopup = document.getElementById("maker-measuring-popup");
+const measuringText = document.getElementById("maker-measuring-text");
+const measuringTime = document.getElementById("maker-measuring-time");
 let stopMeasuring = false; // the Cancel button sets this to true
+
+// 75 seconds -> "Time: 1:15"
+function showMeasuringTime(seconds) {
+  const minutes = Math.floor(seconds / 60);
+  const rest = String(seconds % 60).padStart(2, "0"); // 5 -> "05"
+  measuringTime.textContent = "Time: " + minutes + ":" + rest;
+}
 
 document.getElementById("maker-measuring-cancel").addEventListener("click", function () {
   stopMeasuring = true;
 });
 
-// Grade the climb, if it isn't graded already. The test climber needs time, so
-// this is an "async" function: "await" waits for the answer while the page keeps
-// working. The pop-up covers the page, so nothing can change meanwhile.
+// Grade this route and put the grade and score in it. It has to be game.route,
+// with its wall and holds built. The test climber needs time, so this is an
+// "async" function: "await" waits for the answer while the page keeps working.
+// The pop-up covers the page, so nothing can change meanwhile.
 // Gives back (a promise of) a message about the grade, or null if you cancelled.
-async function measureGrade() {
-  if (partsWhenGraded !== null) {
-    return "This climb is " + gradeText.textContent + ".";
-  }
+// isLong: a long grade (Amy), for climbs that got a "?". It tries every move the
+// game allows, for up to 10 minutes.
+async function gradeWithPopup(route, isLong) {
   stopMeasuring = false;
+  measuringText.textContent = isLong
+    ? "The test climber is trying every move it can to get up. This can take up to 10 minutes. You can use other tabs, but don't close or refresh this one."
+    : "The test climber is looking for the easiest way up. Big walls with lots of holds can take up to 2 minutes.";
+  showMeasuringTime(0);
   measuringPopup.style.display = "block";
+  // Move the keyboard to Cancel, so Enter can't press the grade button again.
+  document.getElementById("maker-measuring-cancel").focus();
   let result = null;
   try {
     result = await gradeClimb(function () {
       return stopMeasuring;
+    }, isLong, showMeasuringTime, function () {
+      // The live view (Amy): the climber shows a position the grader is checking.
+      if (game.isWatching === false) {
+        tools.startWatching(liveFollowSpeed);
+      }
     });
   } finally {
     measuringPopup.style.display = "none"; // even if something went wrong
+    if (game.isWatching) {
+      tools.stopWatching();
+    }
   }
   if (result === null) {
     return null;
   }
-  makerRoute.grade = result.grade;
-  makerRoute.difficulty = undefined;
+  route.grade = result.grade;
+  route.difficulty = undefined;
+  route.wayUp = undefined;
   if (result.score !== null) {
-    makerRoute.difficulty = result.score;
+    route.difficulty = result.score;
+    route.wayUp = result.wayUp; // so the Watch button can show it
   }
-  partsWhenGraded = gradedParts();
-  saveMakerWork();
+  route.stuck = result.stuck; // for the Show problem button (undefined if it got a grade)
+  if (route.stuck !== undefined) {
+    route.stuck.ranOutOfTime = result.ranOutOfTime;
+  }
 
   if (result.ranOutOfTime) {
     return "The test climber ran out of time, so the grade is \"?\".";
@@ -1940,7 +2108,21 @@ async function measureGrade() {
   }
   let message = "This climb is " + result.grade + ", with a score of " + result.score + ".";
   if (result.usedSpecialMoves) {
-    message = message + " It needs a jump or cutting feet.";
+    message = message + (isLong ? " It needs special moves." : " It needs a jump or cutting feet.");
+  }
+  return message;
+}
+
+// Grade the climb you're making, if it isn't graded already. (A long grade is for
+// a climb that got a "?", so that one always runs.)
+async function measureGrade(isLong) {
+  if (partsWhenGraded !== null && isLong === false) {
+    return "This climb is " + gradeText.textContent + ".";
+  }
+  const message = await gradeWithPopup(makerRoute, isLong);
+  if (message !== null) {
+    partsWhenGraded = gradedParts();
+    saveMakerWork();
   }
   return message;
 }
@@ -1949,8 +2131,133 @@ document.getElementById("maker-grade-button").addEventListener("click", async fu
   if (routeIsReady() === false) {
     return;
   }
-  const message = await measureGrade();
+  // The button says "Long grade" when the last grade was "?" (see forgetOldGrade).
+  const message = await measureGrade(needsLongGrade());
   messageText.textContent = message === null ? "Grading was cancelled." : message;
+});
+
+// --- The Watch button (Amy): see the climber go up the way the grader found. ---
+const watchPopup = document.getElementById("watch-popup");
+const watchText = document.getElementById("watch-text");
+const liveFollowSpeed = 1;   // the live view jumps around, so the camera follows it slowly
+const replayFollowSpeed = 3;
+
+document.getElementById("watch-stop").addEventListener("click", stopReplay);
+
+// Show the replay. The promise is done when the replay is over (or you pressed Stop).
+function replayWithPopup(route) {
+  watchPopup.style.display = "block";
+  document.getElementById("watch-stop").focus(); // so Enter can't press Watch again
+  return new Promise(function (resolve) {
+    startReplay(route.wayUp, function (moveNumber) {
+      watchText.textContent = "Move " + moveNumber + " of " + (route.wayUp.length - 1);
+    }, function () {
+      watchPopup.style.display = "none";
+      tools.stopWatching();
+      resolve();
+    });
+    tools.startWatching(replayFollowSpeed);
+  });
+}
+
+// Watch this route (it has to be game.route, with its wall and holds built).
+// Climbs graded before there was a Watch button have no way up saved, so those
+// get graded again first. Gives back (a promise of) a message.
+async function watchRoute(route) {
+  if (route.wayUp === undefined) {
+    const oldGrade = route.grade;
+    const oldScore = route.difficulty;
+    // (A long grade, because maybe this climb only got its grade from one. It
+    // still tries the normal moves first, so other climbs are just as quick.)
+    const message = await gradeWithPopup(route, true);
+    if (message === null) {
+      return "Grading was cancelled.";
+    }
+    if (route.wayUp === undefined) {
+      route.grade = oldGrade; // keep the grade it had
+      route.difficulty = oldScore;
+      return "The test climber found no way up this time, so there's nothing to watch.";
+    }
+  }
+  await replayWithPopup(route);
+  return "This climb is " + route.grade + " (score " + route.difficulty + ").";
+}
+
+watchButton.addEventListener("click", async function () {
+  if (routeIsReady() === false) {
+    return;
+  }
+  const message = await watchRoute(makerRoute);
+  saveMakerWork(); // maybe it got its way up just now
+  messageText.textContent = message;
+});
+
+// --- The Show problem button (Amy): where did the grader get stuck on a "?" climb? ---
+const problemPopup = document.getElementById("problem-popup");
+const problemText = document.getElementById("problem-text");
+const problemReason = document.getElementById("problem-reason");
+const problemHint = document.getElementById("problem-hint");
+let closeProblem = null; // what the Close button does (see problemWithPopup)
+
+document.getElementById("problem-close").addEventListener("click", function () {
+  closeProblem();
+});
+
+// Show the climber where it got stuck, and the next hold in red. The promise is
+// done when you press Close.
+function problemWithPopup(route) {
+  const stuck = route.stuck;
+  problemText.textContent = "This is the closest the test climber got to the finish. " + (stuck.ranOutOfTime
+    ? "It didn't get a hand on the red hold yet."
+    : "It couldn't get a hand on the red hold next.");
+  problemReason.textContent = "From here: " + stuck.reason;
+  problemHint.textContent = stuck.ranOutOfTime
+    ? "It ran out of time, so there might still be a way up."
+    : "Look lower down too. Sometimes the real problem is a missing foothold.";
+  const before = saveClimber();
+  putClimberIn(stuck.position);
+  updateClimber();
+  markHold(stuck.holdId);
+  tools.startWatching(0, route.holds.find(function (hold) {
+    return hold.id === stuck.holdId;
+  }));
+  problemPopup.style.display = "block";
+  document.getElementById("problem-close").focus();
+  return new Promise(function (resolve) {
+    closeProblem = function () {
+      problemPopup.style.display = "none";
+      putClimberBack(before);
+      buildHolds(); // the red hold gets its own color back
+      tools.stopWatching();
+      resolve();
+    };
+  });
+}
+
+// Show the problem of this route (it has to be game.route, with its wall and holds
+// built). Climbs that got their "?" before there was a Show problem button get
+// graded again first. Gives back (a promise of) a message.
+async function showProblem(route) {
+  if (route.stuck === undefined) {
+    const message = await gradeWithPopup(route, false);
+    if (message === null) {
+      return "Grading was cancelled.";
+    }
+    if (route.stuck === undefined) {
+      return message; // no problem after all: it got a grade
+    }
+  }
+  await problemWithPopup(route);
+  return "Try moving or adding a hold there, or press Long grade to try every move.";
+}
+
+problemButton.addEventListener("click", async function () {
+  if (routeIsReady() === false) {
+    return;
+  }
+  const message = await showProblem(makerRoute);
+  saveMakerWork(); // maybe it was graded again just now
+  messageText.textContent = message;
 });
 
 // --- Save to menu (Amy): the route goes into the game's own menu, saved in
@@ -1985,6 +2292,32 @@ for (const savedRoute of loadMyRoutes()) {
   allRoutes.push(savedRoute);
 }
 
+// A way up with the holds' new ids: "m7|m4 left|wall 0.30 1.20|m2" -> "h5|h3 left|...".
+// (Only the first word of each limb's spot can be a hold's id.)
+function wayUpWithNewIds(wayUp, newIds) {
+  if (wayUp === undefined) {
+    return undefined;
+  }
+  return wayUp.map(function (position) {
+    return position.split("|").map(function (spot) {
+      const words = spot.split(" ");
+      words[0] = newIds[words[0]] || words[0]; // "wall" and "free" stay the same
+      return words.join(" ");
+    }).join("|");
+  });
+}
+
+// The same for where the grader got stuck.
+function stuckWithNewIds(stuck, newIds) {
+  if (stuck === undefined) {
+    return undefined;
+  }
+  const newStuck = Object.assign({}, stuck); // a copy
+  newStuck.position = wayUpWithNewIds([stuck.position], newIds)[0];
+  newStuck.holdId = newIds[stuck.holdId];
+  return newStuck;
+}
+
 // A finished copy of makerRoute: holds sorted bottom to top (then left to
 // right) and renamed h1, h2..., with the starts and finish renamed to match.
 function finishedRoute() {
@@ -2004,6 +2337,8 @@ function finishedRoute() {
     name: makerRoute.name,
     grade: makerRoute.grade,
     difficulty: makerRoute.difficulty, // the score, for the tag on the wall
+    wayUp: wayUpWithNewIds(makerRoute.wayUp, newIds),
+    stuck: stuckWithNewIds(makerRoute.stuck, newIds),
     holdColor: makerRoute.holdColor,
     madeByYou: true, // the menu card says "Made by you"
     // A full copy, so changing the draft later can't change the saved climb.
@@ -2022,7 +2357,7 @@ document.getElementById("maker-save").addEventListener("click", async function (
   if (routeIsReady() === false) {
     return;
   }
-  const gradeMessage = await measureGrade();
+  const gradeMessage = await measureGrade(false); // (never a long grade: saving would take too long)
   if (gradeMessage === null) {
     messageText.textContent = "Grading was cancelled, so the climb wasn't saved.";
     return;
@@ -2049,6 +2384,44 @@ document.getElementById("maker-save").addEventListener("click", async function (
   }
 });
 
+// The Grade climb or Long grade button on a saved route's menu card: grade it, and save the
+// grade. Gives back the same message as gradeWithPopup (null = cancelled).
+async function gradeMyRoute(route, isLong) {
+  const message = await gradeWithPopup(route, isLong);
+  if (message !== null) {
+    saveMyRouteGrade(route);
+  }
+  return message;
+}
+
+// The Watch button on a saved route's menu card. Gives back a message.
+async function watchMyRoute(route) {
+  const message = await watchRoute(route);
+  saveMyRouteGrade(route); // maybe it got its way up just now
+  return message;
+}
+
+// The Show problem button on a saved route's menu card. Gives back a message.
+async function showMyProblem(route) {
+  const message = await showProblem(route);
+  saveMyRouteGrade(route); // maybe it was graded again just now
+  return message;
+}
+
+// Put a saved route's grade, score and way up (or where it got stuck) in localStorage.
+function saveMyRouteGrade(route) {
+  const myRoutes = loadMyRoutes();
+  for (const saved of myRoutes) {
+    if (saved.id === route.id) {
+      saved.grade = route.grade;
+      saved.difficulty = route.difficulty;
+      saved.wayUp = route.wayUp;
+      saved.stuck = route.stuck;
+    }
+  }
+  localStorage.setItem(myRoutesKey, JSON.stringify(myRoutes));
+}
+
 // The X on a saved route's menu card: take that one route out of the menu
 // and out of localStorage.
 function deleteMyRoute(routeId) {
@@ -2064,6 +2437,145 @@ function deleteMyRoute(routeId) {
   }
 }
 
+// --- The Edit button on a saved route's menu card (Amy): open the climb in the
+// route maker. A draft belongs to a saved climb if saving it would replace that
+// climb, so if it makes the same id. The saved climb only changes when you press
+// Save to menu.
+
+const editPopup = document.getElementById("edit-popup");
+const editText = document.getElementById("edit-text");
+let routeToEdit = null;  // the climb the pop-up is asking about
+let draftOfRoute = null; // and your draft of it
+
+function editMyRoute(route) {
+  const sameName = drafts.filter(function (draft) {
+    return "my-" + dashName(draft.name) === route.id;
+  });
+  if (sameName.length === 0) {
+    openSavedVersion(route);
+    return;
+  }
+  const savedParts = climbParts(workFromRoute(route, null));
+  const sameClimb = sameName.find(function (draft) {
+    return climbParts(draft) === savedParts;
+  });
+  if (sameClimb !== undefined) {
+    takeSavedGrade(route, sameClimb);
+    openDraftOf(route, sameClimb);
+    return;
+  }
+  // The draft is different, so ask. (With more than one, the newest: it's last.)
+  routeToEdit = route;
+  draftOfRoute = sameName[sameName.length - 1];
+  editText.textContent = "Your draft of " + route.name + " is different from the climb in the menu. " +
+    "If you open the menu version, your draft is kept too.";
+  editPopup.style.display = "block";
+}
+
+document.getElementById("edit-draft").addEventListener("click", function () {
+  editPopup.style.display = "none";
+  openDraftOf(routeToEdit, draftOfRoute);
+});
+document.getElementById("edit-saved").addEventListener("click", function () {
+  editPopup.style.display = "none";
+  draftOfRoute.name = oldDraftName(draftOfRoute.name); // so the two drafts don't get mixed up
+  openSavedVersion(routeToEdit);
+});
+document.getElementById("edit-cancel").addEventListener("click", function () {
+  editPopup.style.display = "none";
+});
+
+// "My Route" -> "My Route (old draft)", or "My Route (old draft 2)"...
+function oldDraftName(name) {
+  let newName = name + " (old draft)";
+  let number = 2;
+  while (nameIsUsed(newName)) {
+    newName = name + " (old draft " + number + ")";
+    number = number + 1;
+  }
+  return newName;
+}
+
+// Open the draft you already have of this climb.
+function openDraftOf(route, draft) {
+  useWork(draft);
+  showMaker();
+  showEditMessage(route);
+}
+
+// The Grade climb and Long grade buttons on the menu card only grade the saved
+// climb. The draft is the same climb, so give it that grade too, or saving it
+// would lose a long grade. Its holds get the saved climb's ids, because the way up
+// uses those.
+function takeSavedGrade(route, draft) {
+  if (route.difficulty === undefined || route.panelWall === undefined) {
+    return;
+  }
+  const work = workFromRoute(route, draft.draftId);
+  work.partsWhenGraded = partsOfGrade(work);
+  Object.assign(draft, work); // copies every value of work into the draft
+}
+
+// Make a new draft from the saved climb, and open it.
+function openSavedVersion(route) {
+  const work = workFromRoute(route, "d" + Date.now());
+  takeSavedGrade(route, work);
+  drafts.push(work);
+  useWork(work);
+  showMaker(); // (this saves the new draft too)
+  showEditMessage(route);
+}
+
+function showEditMessage(route) {
+  let message = "Editing " + route.name + ". Press Save to menu when you're done. With a new name, it's saved as a new climb.";
+  if (route.panelWall === undefined && keepsItsShape(route) === false) {
+    message = message + " Its old wall had corners, so check the shape.";
+  }
+  messageText.textContent = message;
+  playOpenDraft();
+}
+
+// The opposite of finishedRoute: a draft ("work" object) made from a saved climb.
+function workFromRoute(route, draftId) {
+  // A full copy, so changing the draft can't change the saved climb.
+  const copy = JSON.parse(JSON.stringify(route));
+  const finish = copy.holds.find(function (hold) {
+    return hold.kind === "finish";
+  });
+  return {
+    draftId: draftId,
+    name: copy.name,
+    grade: copy.grade,
+    difficulty: copy.difficulty,
+    wayUp: copy.wayUp,
+    holdColor: copy.holdColor,
+    // Climbs saved before connected panels have rows, like the old drafts.
+    panelWall: copy.panelWall || panelWallFromRows(copy),
+    // Two limbs can start on the same hold in old climbs. A Set keeps each id once.
+    startIds: Array.from(new Set(Object.values(copy.startPositions))),
+    holds: copy.holds,
+    nextHoldNumber: 1, // new holds are m1, m2... and these are h1, h2..., so no mix-ups
+    finishId: finish === undefined ? null : finish.id
+  };
+}
+
+// Everything you can change in a climb except its name, as one piece of text, to
+// see if a draft and a saved climb are the same. The same hold has a different id
+// in each, so this lists the holds from bottom to top, without their ids.
+function climbParts(work) {
+  const starts = work.startIds || Object.values(work.startPositions || {}); // (old drafts)
+  const sorted = work.holds.slice().sort(function (a, b) {
+    return a.y - b.y || a.x - b.x;
+  });
+  const holds = sorted.map(function (hold) {
+    return [
+      hold.type, hold.x, hold.y, hold.rotation || 0, hold.side, hold.scale || 1,
+      starts.includes(hold.id), hold.id === work.finishId
+    ];
+  });
+  return JSON.stringify([work.holdColor, work.panelWall, holds]);
+}
+
 // Reset account: take every saved route out of the menu and localStorage.
 function deleteMyRoutes() {
   localStorage.removeItem(myRoutesKey);
@@ -2074,4 +2586,4 @@ function deleteMyRoutes() {
   }
 }
 
-export { setUpMaker, resetMakerRoute, deleteMyRoute };
+export { setUpMaker, resetMakerRoute, deleteMyRoute, gradeMyRoute, watchMyRoute, showMyProblem, editMyRoute };

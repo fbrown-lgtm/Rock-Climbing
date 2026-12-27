@@ -366,8 +366,9 @@ body {
   cursor: pointer;
 }
 
-/* The Like button sits next to Start Climb */
-.like-button {
+/* The Like and Edit buttons sit next to Start Climb */
+.like-button,
+.edit-climb {
   margin-left: 8px;
 }
 
@@ -624,7 +625,10 @@ body {
 
 /* The route maker's check screen, like the "Are you sure?" pop-up. */
 #maker-check-popup,
-#maker-measuring-popup {
+#maker-measuring-popup,
+#edit-popup,
+#watch-popup,
+#problem-popup {
   display: none;
   position: fixed;
   top: 0;
@@ -636,7 +640,10 @@ body {
 }
 
 #maker-check-box,
-#maker-measuring-box {
+#edit-box,
+#maker-measuring-box,
+#watch-box,
+#problem-box {
   width: 420px;
   margin: 120px auto 0 auto;
   padding: 20px;
@@ -644,6 +651,22 @@ body {
   color: black;
   border-radius: 8px;
   text-align: left;
+}
+
+/* While the grader works or you watch a climb, you want to see the wall: a small
+   box in the top right corner, and nothing dark over the rest. (The see-through
+   pop-up still covers the page, so you can't click anything else.) */
+#maker-measuring-popup,
+#watch-popup,
+#problem-popup {
+  background-color: transparent;
+}
+
+#maker-measuring-box,
+#watch-box,
+#problem-box {
+  width: 240px;
+  margin: 20px 20px 0 auto;
 }
 
 #maker-check-list {
@@ -665,10 +688,21 @@ body {
 }
 
 #maker-check-ok,
-#maker-measuring-cancel {
+#edit-box button,
+#maker-measuring-cancel,
+#watch-stop,
+#problem-close {
   padding: 8px 20px;
   font-size: 16px;
   cursor: pointer;
+}
+
+/* On routes you made: Grade climb (no score yet), Watch (it has a score) or Show problem ("?"). */
+.grade-climb,
+.watch-climb,
+.show-problem {
+  display: block;
+  margin: 8px auto 0 auto;
 }
 
 /* The X button on routes you made: in the card's top right corner. */

@@ -53,6 +53,7 @@ import {
   limbJoinHeight,
   maxLimbStretch,
   keepInLane,
+  keepAboveFloor,
   setClimberVisible,
   stretchToward,
   stretchPairToward,
@@ -66,6 +67,7 @@ import {
   isCampusing,
   hangingHeight
 } from "./climber.js";
+import { moveReplay } from "./replay.js"; // the Watch button
 import { isFallingForReal, startRealFall, moveRealFall, stopRealFall } from "./fall.js";
 
 // The F key turns true fullscreen on or off (hides the browser's tabs too).
@@ -1330,6 +1332,9 @@ renderer.domElement.addEventListener("pointermove", function (event) {
   if (flatSpotFromRay(raycaster.ray, dragSheetDepth, dragPoint) === null) {
     return; // the laser missed the sheet (camera looking away from the wall)
   }
+  if (isOffTheWall(dragPoint)) {
+    aimOverGap(limbMarkers[draggingLimb].position, dragPoint);
+  }
 
   // In the middle of a jump? The cube stays in reach of the flying body (step 31).
   if (isInJump) {
@@ -1371,6 +1376,51 @@ renderer.domElement.addEventListener("pointermove", function (event) {
     drawGameCursor();
   }
 });
+
+// Over a gap between panels there's no wall for the laser to hit (Amy). So we
+// look for the map spot that LOOKS like it's right under the mouse: start where
+// the cube is now, see how far that is from the mouse on the screen, step closer,
+// and look again. Starting at the cube is what makes it glide instead of hop.
+// Puts the answer in target. If it can't find one, target is the cube's own spot.
+const mostGapSteps = 25;
+const longestGapStep = 0.3;  // a big step could go right past the spot
+const closeEnough = 0.0005;  // on the screen, which is 2 wide
+const testMove = 0.001;      // a tiny move, to see which way the screen spot goes
+
+function aimOverGap(cubeSpot, target) {
+  const spot = cubeSpot.clone();
+  for (let i = 0; i < mostGapSteps; i = i + 1) {
+    const seen = screenSpotOf(spot);
+    const missX = mousePoint.x - seen.x;
+    const missY = mousePoint.y - seen.y;
+    if (Math.hypot(missX, missY) < closeEnough) {
+      target.copy(spot);
+      return;
+    }
+    // How does the screen spot move when we go sideways (a) or up (b) on the map?
+    const sideways = screenSpotOf({ x: spot.x + testMove, y: spot.y, z: spot.z });
+    const upward = screenSpotOf({ x: spot.x, y: spot.y + testMove, z: spot.z });
+    const aX = (sideways.x - seen.x) / testMove;
+    const aY = (sideways.y - seen.y) / testMove;
+    const bX = (upward.x - seen.x) / testMove;
+    const bY = (upward.y - seen.y) / testMove;
+    // How much of each do we need? (Two equations with two unknowns.)
+    const bottom = aX * bY - bX * aY;
+    if (Math.abs(bottom) < 0.000001) {
+      break; // we're looking along the sheet, so there's no answer
+    }
+    let stepX = (missX * bY - bX * missY) / bottom;
+    let stepY = (aX * missY - missX * aY) / bottom;
+    const stepLength = Math.hypot(stepX, stepY);
+    if (stepLength > longestGapStep) {
+      stepX = stepX / stepLength * longestGapStep;
+      stepY = stepY / stepLength * longestGapStep;
+    }
+    spot.x = spot.x + stepX;
+    spot.y = spot.y + stepY;
+  }
+  target.copy(cubeSpot);
+}
 
 // Step 30: move both picked cubes toward the mouse, keeping the gap between them.
 // If they can't go all the way (a cube out of reach, crossed too far, or a
@@ -1451,6 +1501,12 @@ function dropLimb() {
     catchHold(); // in the middle of a jump: try to catch a hold (step 31)
     return;
   }
+  // Let go over a gap: the limb hangs free, if the L key could do that too (Amy).
+  const overGap = isDroppedOverGap();
+  if (overGap && whyCantLetGo(liftedLimbs()) === "") {
+    letGo();
+    return;
+  }
   const moves = movesForDrop();
   let slippedMove = null; // a hand that slipped off by bad luck (Amy)
   let underclingMove = false; // does this move grab or let go of an undercling?
@@ -1461,6 +1517,9 @@ function dropLimb() {
     const problem = whyMoveFails(moves);
     if (problem !== "") {
       statusText.textContent = problem; // the move doesn't work: say why
+      if (overGap) {
+        statusText.textContent = problem + " " + whyCantLetGo(liftedLimbs()); // why it can't hang there
+      }
     } else {
       underclingMove = movesTouchUndercling(moves) || onUndercling(climber);
       slippedMove = makeMove(moves);
@@ -1492,6 +1551,15 @@ function dropLimb() {
   }
 }
 
+// Is every limb you're moving over a gap, with no hold close enough to grab?
+// (A limb that already hangs free just keeps hanging, so then it's false.)
+function isDroppedOverGap() {
+  return liftedLimbs().every(function (limb) {
+    const spot = limbMarkers[limb].position;
+    return isFree(climber[limb]) === false && isOffTheWall(spot) && findClosestHold(spot.x, spot.y) === null;
+  });
+}
+
 // The holds the dragged cube (or cubes) would snap onto, as a list like
 // [{ limb: "leftHand", hold: someHold }]. A cube on its own hold isn't a move,
 // so it's left out. With no hold near a cube, it goes on the bare wall.
@@ -1502,8 +1570,11 @@ function movesForDrop() {
   }
   const moves = [];
   for (const limb of limbs) {
-    const marker = limbMarkers[limb];
-    const hold = findSpotFor(limb, marker.position.x, marker.position.y);
+    const spot = limbMarkers[limb].position.clone();
+    if (isOffTheWall(spot) === false) {
+      keepInLane(spot); // on the wall, but not right on its edge
+    }
+    const hold = findSpotFor(limb, spot.x, spot.y);
     if (isFree(climber[limb]) && hold.kind === "wall") {
       continue; // a limb that let go, dropped where there's no hold: it stays off the wall
     }
@@ -2646,7 +2717,10 @@ function placeAirCubes() {
 // shoulder or hip. Gives back true if it had to be pulled back.
 function keepInReachInAir(limb, spot) {
   let pulledBack = pullIntoReach(limb, spot, body.position);
-  // And not out of your lane (step 38).
+  // And not out of your lane (step 38). Connected panels: it can go over a gap.
+  if (panelWallIsOn()) {
+    return keepAboveFloor(spot) || pulledBack;
+  }
   if (keepInLane(spot)) {
     pulledBack = true;
   }
@@ -3165,17 +3239,17 @@ climbAgainButton.addEventListener("click", function () {
 // Glide the camera a little closer to the climber's body every frame.
 // The camera and its target move by the same amount, so the angle and zoom stay the same.
 function followClimber(seconds) {
-  if (game.isInMaker) {
+  if (game.isInMaker && game.isWatching === false) {
     return; // no climber in the route maker: the camera stays where you put it
   }
-  if (game.isInMenu) {
+  if (game.isInMenu && game.isWatching === false) {
     return; // the menu shows the whole world strip (see showWorldBehindMenu)
   }
   if (draggingLimb !== null) {
     return; // hold the camera still while a limb is dragged (the body is stretching)
   }
   // What fraction of the way to go this frame (never more than all of it).
-  let amount = followSpeed * seconds;
+  let amount = (game.isWatching ? watchSpeed : followSpeed) * seconds;
   if (amount > 1) {
     amount = 1;
   }
@@ -3189,6 +3263,39 @@ function followClimber(seconds) {
   camera.position.add(step);
   swingCameraGently(seconds); // turn to face a new wall, if it's really different
   keepCameraAboveFloor();
+  controls.update();
+}
+
+// Watching the grader's climber (Amy), live or in a replay: the camera goes to the
+// climber and follows it, also in the menu and the route maker. Afterwards it
+// goes back to where it was. "speed" is how quickly it follows (like followSpeed).
+// With a holdToSee, the camera stands still, far enough back to see that hold and
+// the climber.
+let watchSpeed = followSpeed;
+let cameraBefore = null; // where the camera was before you started watching
+
+function startWatching(speed, holdToSee = null) {
+  watchSpeed = speed;
+  cameraBefore = { spot: camera.position.clone(), target: controls.target.clone() };
+  game.isWatching = true;
+  setClimberVisible(true); // the menu and the maker hide the climber
+  freeCamera(); // the menu limits the camera's turning
+  placeCameraInFront();
+  if (holdToSee !== null) {
+    watchSpeed = 0;
+    const holdSpot = wallPoint(holdToSee.x, holdToSee.y, 0.35);
+    const gap = shownBody.position.distanceTo(holdSpot);
+    controls.target.lerpVectors(shownBody.position, holdSpot, 0.5); // halfway between them
+    camera.position.copy(openCameraSpot(Math.max(cameraDistance, gap * 1.5)));
+    controls.update();
+  }
+}
+
+function stopWatching() {
+  game.isWatching = false;
+  setClimberVisible(false);
+  camera.position.copy(cameraBefore.spot);
+  controls.target.copy(cameraBefore.target);
   controls.update();
 }
 
@@ -3436,6 +3543,10 @@ setUpGrader({
   limbsOnRealHolds: limbsOnRealHolds,
   feetAreLowEnough: feetAreLowEnough,
   feetTooFarApart: feetTooFarApart,
+  costOf: costOf,
+  isBareWall: function (x, y) {
+    return findClosestHold(x, y) === null && isOffTheWall({ x: x, y: y }) === false;
+  },
   drainSpeedUpSeconds: drainSpeedUpTime,
   // For cutting feet and jumping:
   whyCantLetGo: whyCantLetGo,
@@ -3447,7 +3558,10 @@ setUpGrader({
     return handSlipChance[hold.type] < 1; // a hand always slips off a volume
   }
 });
-setUpMaker({ startClimb: startClimb, showMenu: showMenu, resetClimb: resetClimb, controls: controls });
+setUpMaker({
+  startClimb: startClimb, showMenu: showMenu, resetClimb: resetClimb, controls: controls,
+  startWatching: startWatching, stopWatching: stopWatching
+});
 whenWorldShown(showWorldBehindMenu); // the menu's switcher shows a world behind it
 showMenuScreen();
 
@@ -3482,6 +3596,7 @@ function animate(time) {
   if (zoomRoute !== null) {
     updateZoom(seconds); // zooming in from the menu to a climb
   }
+  moveReplay(seconds); // the Watch button's climber (replay.js)
   followClimber(seconds);
   updateCostLabel(); // the move cost on a dragged cube (part 14)
   if (game.isInMaker === false) {

@@ -7,7 +7,7 @@
 import { game, allRoutes } from "./state.js";
 import { account, isCompleted, isLiked, toggleLike, resetAccount, showAccount } from "./account.js";
 import { resetKeys } from "./settings.js";
-import { resetMakerRoute, deleteMyRoute } from "./maker.js";
+import { resetMakerRoute, deleteMyRoute, gradeMyRoute, watchMyRoute, showMyProblem, editMyRoute } from "./maker.js";
 import { worlds, finishedClimbsIn, worldBefore, worldIsUnlocked } from "./worlds.js";
 import {
   playLike, playSwitchWorld, playResetAccount, playSearchType, playHoverClimb, playGradeButton, playCheckbox
@@ -315,6 +315,72 @@ function makeRouteCard(oneRoute) {
   card.appendChild(results);
   card.appendChild(startButton);
   card.appendChild(likeButton);
+
+  // Routes you made have an Edit button (Amy): it opens the climb in the route maker.
+  if (oneRoute.madeByYou) {
+    const editButton = document.createElement("button");
+    editButton.className = "edit-climb";
+    editButton.textContent = "Edit";
+    editButton.addEventListener("click", function (event) {
+      event.stopPropagation(); // don't start the climb
+      menuMessage.textContent = "";
+      editMyRoute(oneRoute); // maker.js
+    });
+    card.appendChild(editButton);
+  }
+
+  // Routes you made that have no score yet (you typed the grade yourself, or
+  // it's "?") have a button to grade them. After a "?", it's a long grade (Amy).
+  if (oneRoute.madeByYou && oneRoute.difficulty === undefined) {
+    const gradeClimbButton = document.createElement("button");
+    gradeClimbButton.className = "grade-climb";
+    const isLong = oneRoute.grade === "?";
+    gradeClimbButton.textContent = isLong ? "Long grade" : "Grade climb";
+    gradeClimbButton.addEventListener("click", async function (event) {
+      event.stopPropagation(); // don't start the climb
+      showWorldFunction(oneRoute); // the test climber needs this climb's wall and holds
+      const message = await gradeMyRoute(oneRoute, isLong); // maker.js
+      if (message === null) {
+        menuMessage.textContent = "Grading was cancelled.";
+      } else {
+        menuMessage.textContent = oneRoute.name + ": " + message;
+      }
+      showMenuScreen(); // the new grade on the card and on the wall tag
+    });
+    card.appendChild(gradeClimbButton);
+  }
+
+  // Routes you made that got a "?" have a Show problem button (Amy): it shows where
+  // the grader got stuck.
+  if (oneRoute.madeByYou && oneRoute.difficulty === undefined && oneRoute.grade === "?") {
+    const problemButton = document.createElement("button");
+    problemButton.className = "show-problem";
+    problemButton.textContent = "Show problem";
+    problemButton.addEventListener("click", async function (event) {
+      event.stopPropagation(); // don't start the climb
+      showWorldFunction(oneRoute); // the climber needs this climb's wall and holds
+      const message = await showMyProblem(oneRoute); // maker.js
+      menuMessage.textContent = oneRoute.name + ": " + message;
+      showMenuScreen(); // back to the whole row of climbs
+    });
+    card.appendChild(problemButton);
+  }
+
+  // Routes you made that have a score have a Watch button (Amy): the climber goes
+  // up the way the grader found.
+  if (oneRoute.madeByYou && oneRoute.difficulty !== undefined) {
+    const watchButton = document.createElement("button");
+    watchButton.className = "watch-climb";
+    watchButton.textContent = "Watch";
+    watchButton.addEventListener("click", async function (event) {
+      event.stopPropagation(); // don't start the climb
+      showWorldFunction(oneRoute); // the climber needs this climb's wall and holds
+      const message = await watchMyRoute(oneRoute); // maker.js
+      menuMessage.textContent = oneRoute.name + ": " + message;
+      showMenuScreen(); // back to the whole row of climbs
+    });
+    card.appendChild(watchButton);
+  }
 
   // Routes you made have an X button in the corner to delete them.
   // It needs two clicks: the first one asks "Delete?".
