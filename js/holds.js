@@ -84,7 +84,10 @@ function makeHoldShape(type, size, side) {
     // any side. rotateX turns the cone's point to face out from the wall,
     // tipped a little upward (0.5 less than a quarter turn) so it looks
     // like a horn from the front too.
-    const hornShape = new THREE.ConeGeometry(size * 0.7, size * 2, 12);
+    // Amy: horns were too small, so these are 1.5 times the first numbers
+    // (0.7 wide and 2 long). Only the look grew: your hand still goes to the
+    // same spot. (The horn's numbers in isOnBigHold and scaledHoldFrontAt match this.)
+    const hornShape = new THREE.ConeGeometry(size * 1.05, size * 3, 12);
     hornShape.rotateX(Math.PI / 2 - 0.5);
     return hornShape;
   } else if (type === "footchip") {
@@ -326,7 +329,7 @@ function isOnBigHold(hold, x, y) {
   const shapes = {
     jug: [1.2, 1.2, 0, 1.2], undercling: [1.2, 1.2, 1.2, 0], edge: [1.3, 1.3, 0, 1.3],
     sloper: [1.5, 1.5, 1.2, 1.2], pocket: [1.45, 1.45, 1.45, 1.45], footchip: [0.5, 0.5, 0.5, 0.5],
-    sidepull: [1.3, 0, 1.3, 1.3], gaston: [0.91, 0, 1.95, 1.95], horn: [0.7, 0.7, 0.5, 1.1],
+    sidepull: [1.3, 0, 1.3, 1.3], gaston: [0.91, 0, 1.95, 1.95], horn: [1.05, 1.05, 0.75, 1.65],
     crimp: [1.2, 1.2, 0.2, 0.2], pinch: [0.3, 0.3, 1.1, 1.1], rail: [1.75, 1.75, 0.25, 0.25],
     volume: [3, 3, 3, 3]
   };
@@ -385,7 +388,7 @@ function scaledHoldFrontAt(x, y) {
     pocket: [1.45, 1.45, 0.45], pinch: [0.3, 1.1, 0.5], undercling: [1.2, 1.2, 1.2],
     volume: [3, 3, 1.25], edge: [1.3, 1.3, 0.6], sidepull: [1.3, 1.3, 0.6],
     gaston: [0.9, 1.95, 0.6], footchip: [0.5, 0.5, 0.5], rail: [1.75, 0.25, 0.4],
-    horn: [0.7, 1.2, 1.0]
+    horn: [1.05, 1.8, 1.5]
   };
   let front = 0;
   if (game.route === null || game.route === undefined) {
