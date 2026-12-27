@@ -65,3 +65,39 @@ All 15 of these plans were also climbed in a copy of the real game at 2.5 second
 - Real players don't climb the cheapest way. On Bend in the Wall, Amy made 43 moves. The test climber needed 25 at the same pace.
 - That climb cost Amy between about 256 and 288 stamina, against 187 for the test climber, so about 40 to 50% more. (It's a range because we don't know how much the 2 rests gave back.)
 - That is one climb by one player, so it's a clue and not a rule.
+
+## New climbs from step 58
+
+World 1's five new climbs, World 2's three (Lean Back, Halfway Roof, Underdog) and World 3's four (Long Stroll, Stair Master, Switchback, Skyline), measured the same way on 2026-12-27. They were also climbed in a copy of the real game at 2.5 seconds per move, and all twelve finished.
+
+| Climb | Grade | Wall height | Moves | Cost at 1.2 s | **Cost at 2.5 s** | Cost at 3 s |
+|---|---|---|---|---|---|---|
+| Edge Walk | 5.8 | 15 m | 26 | 180 | **219** | 234 |
+| First Steps | 5.7 | 15 m | 29 | 206 | **254** | 282 |
+| Horn Section | 5.8 | 15 m | 29 | 221 | **269** | 297 |
+| Side Street | 5.11 | 15 m | 33 | 277 | **339** | 377 |
+| Tight Squeeze | 5.12 | 15 m | 34 | 282 | **346** | 385 |
+| Lean Back | 5.8 | 15 m | 26 | 198 | **236** | 252 |
+| Halfway Roof | 5.10 | 15 m | 32 | 255 | **327** | 369 |
+| Underdog | 5.11 | 15 m | 30 | 253 | **327** | 369 |
+| Long Stroll | 5.8 | about 21 m | 40 | 286 | **371** | 415 |
+| Stair Master | 5.10 | about 26 m | 39 | 308 | **391** | 435 |
+| Switchback | 5.11 | about 27.5 m | 43 | 356 | **462** | 513 |
+| Skyline | 5.12 | about 30 m | 54 | 436 | **584** | 654 |
+
+With the best rests, at 2.5 seconds per move:
+
+| Climb | Can it be finished? | Rests used | Rests allowed | Stamina left | Slowest pace |
+|---|---|---|---|---|---|
+| Edge Walk | Yes | 5 | 5 | 337 | 7.6 s |
+| First Steps | Yes | 5 | 5 | 313 | 6.6 s |
+| Horn Section | Yes | 5 | 5 | 289 | 6.4 s |
+| Side Street | Yes | 5 | 5 | 196 | 4.9 s |
+| Tight Squeeze | Yes | 5 | 5 | 194 | 4.7 s |
+| Lean Back | Yes | 5 | 5 | 319 | 7.5 s |
+| Halfway Roof | Yes | 5 | 5 | 229 | 5.0 s |
+| Underdog | Yes | 5 | 5 | 220 | 5.0 s |
+| Long Stroll | Yes | 7 | 7 | 234 | 4.6 s |
+| Stair Master | Yes | 8 | 8 | 168 | 4.0 s |
+| Switchback | Yes | 9 | 9 | 137 | 3.5 s |
+| Skyline | Yes | 10 | 10 | 65 | 2.9 s |

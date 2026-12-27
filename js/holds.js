@@ -6,7 +6,7 @@
 import * as THREE from "three";
 import { scene } from "./scene.js";
 import { game } from "./state.js";
-import { wallPoint, lanes, wallFacing, laneHalfWidth } from "./wall.js";
+import { wallPoint, lanes, wallFacing, laneLeft, laneRight } from "./wall.js";
 import { panelWallIsOn, isOnPanels } from "./panels.js";
 
 // 7. The holds: one small ball for each hold in the route's list.
@@ -131,6 +131,20 @@ function buildHolds() {
     }
     for (const hold of lane.route.holds) {
       addHoldMesh(hold, lane.route.holdColor, lane.centerX, lane.panels, false);
+    }
+  }
+}
+
+// Step 58 (Amy): once you click a climb, the holds of all the OTHER climbs fade,
+// so yours stand out. (Only your holds have a holdId: see addHoldMesh.) The
+// menu calls buildHolds, which makes every hold new, so there they're solid again.
+const fadedOpacity = 0.2; // 0 is invisible, 1 is solid
+
+function fadeOtherHolds() {
+  for (const mesh of holdMeshes) {
+    if (mesh.userData.holdId === undefined) {
+      mesh.material.transparent = true; // opacity only works on a transparent material
+      mesh.material.opacity = fadedOpacity;
     }
   }
 }
@@ -262,7 +276,7 @@ function grabSpotsOf(hold) {
   if (hasThreeSpots(hold)) {
     for (const side of ["left", "right"]) {
       const spot = sideGrabOf(hold, side);
-      const isOnWall = panelWallIsOn() ? isOnPanels(spot.x, spot.y) : Math.abs(spot.x) <= laneHalfWidth;
+      const isOnWall = panelWallIsOn() ? isOnPanels(spot.x, spot.y) : (spot.x >= laneLeft && spot.x <= laneRight);
       if (isOnWall) {
         spots.push(spot);
       }
@@ -472,4 +486,4 @@ function holdUnderLaser(raycaster) {
 }
 
 // Share these with the other files.
-export { buildHolds, markHold, holdUnderLaser, findHold, holdExtraCost, wallSpotFor, freeSpotId, isFree, goodSizeOf, sizeRestBonus, scaledHoldFrontAt, grabSpotsOf, isOnBigHold, isSameHold };
+export { buildHolds, fadeOtherHolds, markHold, holdUnderLaser, findHold, holdExtraCost, wallSpotFor, freeSpotId, isFree, goodSizeOf, sizeRestBonus, scaledHoldFrontAt, grabSpotsOf, isOnBigHold, isSameHold };

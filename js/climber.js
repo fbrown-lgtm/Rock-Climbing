@@ -9,7 +9,7 @@ import { scene } from "./scene.js";
 import { game } from "./state.js";
 import { findHold, freeSpotId, isFree } from "./holds.js";
 import { addBentCopy, standing } from "./bend.js";
-import { laneHalfWidth, reachBetween, wallPoint } from "./wall.js";
+import { laneLeft, laneRight, reachBetween, wallPoint } from "./wall.js";
 import { panelWallIsOn, keepOnPanels } from "./panels.js";
 
 // 8. The climber's data: which hold each limb is on, by hold id.
@@ -1005,13 +1005,14 @@ function keepInLane(spot) {
   if (panelWallIsOn()) {
     return keepOnPanels(spot, laneEdgeGap);
   }
-  const edge = laneHalfWidth - laneEdgeGap;
-  if (spot.x > edge) {
-    spot.x = edge;
+  const mostRight = laneRight - laneEdgeGap;
+  const mostLeft = laneLeft + laneEdgeGap;
+  if (spot.x > mostRight) {
+    spot.x = mostRight;
     return true;
   }
-  if (spot.x < -edge) {
-    spot.x = -edge;
+  if (spot.x < mostLeft) {
+    spot.x = mostLeft;
     return true;
   }
   return false;

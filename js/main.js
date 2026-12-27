@@ -9,7 +9,7 @@ import { gameArea, scene, camera, renderer } from "./scene.js";
 // Load the shared values (game.route) and the list of every route (state.js).
 import { game, allRoutes } from "./state.js";
 // Load the holds: building them, finding one by id, and their extra costs (holds.js).
-import { buildHolds, findHold, holdExtraCost, wallSpotFor, freeSpotId, isFree, goodSizeOf, sizeRestBonus, grabSpotsOf, isOnBigHold, isSameHold } from "./holds.js";
+import { buildHolds, fadeOtherHolds, findHold, holdExtraCost, wallSpotFor, freeSpotId, isFree, goodSizeOf, sizeRestBonus, grabSpotsOf, isOnBigHold, isSameHold } from "./holds.js";
 import { buildWall, wallPoint, flatSpotFromRay, wallAngleAt, lanes, lightUpLane, panels, panelDirections, sheetAmounts, cornersAt, cornerWallLength, cornerAngleBetween, sideGap, reachBetween, cameraFacingAt, pushFromWall } from "./wall.js";
 import { panelWallIsOn, isOnPanels } from "./panels.js";
 import { addBentCopy, bendEverything } from "./bend.js";
@@ -3377,6 +3377,7 @@ function startClimb(chosenRoute) {
   game.route = chosenRoute;
   buildWall();
   buildHolds();
+  fadeOtherHolds(); // step 58: only this climb's holds stay bright
   resetClimb();
   placeCameraInFront();
   menuScreen.style.display = "none";
@@ -3535,6 +3536,7 @@ function zoomIntoClimb(route) {
   playStartClimb(); // step 40: a whoosh while the camera zooms in
   setClimberVisible(true);
   lightUpLane(null);
+  fadeOtherHolds(); // step 58: the other climbs fade as soon as you click
   menuScreen.style.display = "none"; // the panel and the bottom bar go away
   freeCamera(); // so the zoom isn't stopped by the menu's turning limits
 
