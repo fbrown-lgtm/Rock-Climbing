@@ -47,7 +47,7 @@ export const worlds = [
       "tall-wall-20", "long-stroll", "sidewinder", "stair-master", "tall-wall-30",
       "switchback", "tall-wall-25", "skyline", "long-haul"
     ],
-    climbsToUnlock: 0 // always open for now, for testing. Step 58 decides how it unlocks.
+    climbsToUnlock: 4 // Amy (2026-12-27): was 0 while testing
   }
 ];
 
@@ -72,7 +72,7 @@ export function worldBefore(world) {
 }
 
 // Is this world open? The first one always is. The others need enough
-// finished climbs in the world before them (World 3 needs 0 for now).
+// finished climbs in the world before them (climbsToUnlock).
 export function worldIsUnlocked(world) {
   const previous = worldBefore(world);
   if (previous === null) {
