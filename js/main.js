@@ -116,11 +116,13 @@ controls.maxPolarAngle = Math.PI * 0.85;
 const cameraFloorHeight = 0.3; // the lowest the camera can go
 const cameraWallGap = 0.4;     // the closest the camera can get to the front of a panel
 controls.minDistance = 3;              // closest zoom
-controls.maxDistance = 20;             // farthest zoom
+const farthestZoom = 20;
+controls.maxDistance = farthestZoom;   // (the menu goes farther back for tall walls)
 controls.enablePan = false;            // no sliding sideways, because the camera stays on the climber
 
 const cameraDistance = 6;  // how far in front of the climber the camera starts
 const followSpeed = 5;     // how quickly the camera glides after the climber (bigger = faster)
+const farthestBehindFall = 1.5; // in a fall, the camera is never more than this many meters behind the climber
 
 // Put the camera straight in front of the climber, looking at them.
 // (It uses the body you SEE on the bent wall, step 34.) Step 35: "in front"
@@ -2434,6 +2436,9 @@ function landOnMat() {
   playLanding(); // step 40: thump on the mat
   fallTimer = setTimeout(function () {
     restartFrom(fallRestartHolds);
+    if (fallRestartHolds === checkpoint) {
+      jumpCameraToClimber(); // a checkpoint can be far above the mat (step 53)
+    }
     statusText.textContent = fallEndMessage;
   }, landedWaitTime);
 }
@@ -3277,6 +3282,16 @@ function followClimber(seconds) {
     amount = 1;
   }
 
+  // A long fall gets faster than the glide (step 53). So if this step would leave
+  // the camera too far behind, take a bigger one that leaves exactly
+  // farthestBehindFall. After the landing, it glides the rest of the way.
+  if (isDropping) {
+    const gap = shownBody.position.distanceTo(controls.target);
+    if (gap * (1 - amount) > farthestBehindFall) {
+      amount = 1 - farthestBehindFall / gap;
+    }
+  }
+
   // step = (body position - target position) x amount
   const step = new THREE.Vector3();
   step.subVectors(shownBody.position, controls.target); // the body you see (step 34)
@@ -3285,6 +3300,19 @@ function followClimber(seconds) {
   controls.target.add(step);
   camera.position.add(step);
   swingCameraGently(seconds); // turn to face a new wall, if it's really different
+  keepCameraAboveFloor();
+  controls.update();
+}
+
+// Move the camera to the climber all at once, with no glide (step 53). Like in
+// followClimber, the camera and its target move by the same amount, so your angle
+// and zoom stay the same.
+function jumpCameraToClimber() {
+  bendEverything(); // first put the body you see where the climber is now
+  const step = new THREE.Vector3();
+  step.subVectors(shownBody.position, controls.target);
+  controls.target.add(step);
+  camera.position.add(step);
   keepCameraAboveFloor();
   controls.update();
 }
@@ -3332,6 +3360,7 @@ const backToMenuButton = document.getElementById("back-to-menu");
 // with no checkpoint and no finish screen.
 function resetClimb() {
   freeCamera(); // the menu limits the camera's turning (limitMenuTurning)
+  controls.maxDistance = farthestZoom; // the menu may have made this bigger (showWorldBehindMenu)
   finishScreen.style.display = "none";
   isFinished = false;
   checkpoint = null;
@@ -3403,13 +3432,19 @@ function showWorldBehindMenu(route) {
   for (const lane of lanes) {
     wallTop = Math.max(wallTop, lane.room.top);
   }
-  const backForHeight = (wallTop / 2 + 1.5) / halfView;
+  // Leave some room above and below: more for a tall wall, so its bottom doesn't
+  // end up behind the menu's bottom bar (step 53).
+  const roomAround = Math.max(1.5, wallTop / 10);
+  const backForHeight = (wallTop / 2 + roomAround) / halfView;
   // Overhangs stick out toward you, so back up that much more (step 39).
   let mostOut = 0;
   for (const lane of lanes) {
     mostOut = Math.max(mostOut, lane.room.out);
   }
-  const distance = Math.min(Math.max(backForWidth, backForHeight) + mostOut, controls.maxDistance);
+  // A wide strip never puts the camera farther back than farthestZoom, or a long
+  // row of your climbs would look tiny. But a tall wall may (step 53), so you
+  // can always see its top.
+  const distance = Math.max(Math.min(backForWidth + mostOut, farthestZoom), backForHeight + mostOut);
 
   // The panel covers the left part of the screen, so slide the camera left:
   // the strip then sits in the middle of the part you can see.
@@ -3423,6 +3458,8 @@ function showWorldBehindMenu(route) {
   const lookHeight = wallTop / 2 - 0.5;
   controls.target.set(stripMiddle - slide, lookHeight, 0);
   camera.position.set(stripMiddle - slide, lookHeight + 1, distance);
+  // The controls pull the camera back in if it's past maxDistance, so allow this distance.
+  controls.maxDistance = Math.max(farthestZoom, camera.position.distanceTo(controls.target));
   controls.update();
   limitMenuTurning();
 }
@@ -3571,6 +3608,7 @@ setUpGrader({
     return findClosestHold(x, y) === null && isOffTheWall({ x: x, y: y }) === false;
   },
   drainSpeedUpSeconds: drainSpeedUpTime,
+  climbLength: climbLength, // long climbs count their stamina less
   // For cutting feet and jumping:
   whyCantLetGo: whyCantLetGo,
   jumpCost: jumpCost,

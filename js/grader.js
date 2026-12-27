@@ -2,6 +2,8 @@
 //
 //   score = stamina used + 20 x (10 - average position) + 3 x average wall angle
 //
+// On a climb longer than 14 m, the stamina counts less (see staminaForGrade).
+//
 // To know the stamina and the positions, someone has to climb it. So a "test
 // climber" looks for the way to the finish that uses the least stamina. It uses
 // the game's own rules (main.js hands them over with setUpGrader), so if you
@@ -23,6 +25,8 @@ import {
 } from "./climber.js";
 
 const secondsPerMove = 3;       // the test climber takes this long for each move
+const fullLength = 14;          // meters of a climb that count fully for the grade
+const extraLengthCounts = 1 / 2; // each meter after that counts as half (Amy)
 const grabGap = 0.3;            // a cube this close to a hold grabs it (the same as in the game)
 const lowestLiftScore = -3;     // moving a limb, the position has to stay above this (you slip at -4)
 const farthestHold = 2.2;       // holds farther than this from the body are never in reach
@@ -742,6 +746,19 @@ function average(numbers) {
   return total / numbers.length;
 }
 
+// The stamina part of the score. A long climb uses more stamina even when every
+// move is easy, so without this, long easy climbs would get very hard grades.
+// Example: a 20 m climb has 6 m extra. They count as 3 m, so the climb counts
+// as 17 m, and we use 17/20 of the stamina.
+function staminaForGrade(stamina, length) {
+  if (length <= fullLength) {
+    return stamina; // not a long climb, so all of it counts
+  }
+  const extraLength = length - fullLength;
+  const countedLength = fullLength + extraLength * extraLengthCounts;
+  return stamina * countedLength / length;
+}
+
 // Grade game.route (its wall and holds must be the ones that are built).
 // isCancelled is a function: when it gives back true, the search stops.
 // isLong: a long grade, with 10 minutes and every move the game allows.
@@ -788,7 +805,8 @@ async function workOutGrade(isCancelled, isLong, showTime, whenShown) {
   });
   const averagePosition = average(facts.slice(1).map(function (one) { return one.score; }));
   const averageAngle = average(facts.map(function (one) { return one.wallAngle; }));
-  const score = Math.round(wayUp.stamina + 20 * (10 - averagePosition) + 3 * averageAngle);
+  const staminaPart = staminaForGrade(wayUp.stamina, rules.climbLength());
+  const score = Math.round(staminaPart + 20 * (10 - averagePosition) + 3 * averageAngle);
   return { grade: gradeForScore(score), score: score, usedSpecialMoves: usedSpecialMoves, ranOutOfTime: false, wayUp: wayUp.positions };
 }
 

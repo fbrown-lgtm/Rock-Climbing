@@ -40,7 +40,7 @@ import { game, allRoutes } from "./state.js";
 import { worlds } from "./worlds.js";
 import {
   makePanelMeshes, usePanelWall, panelWallIsOn, panelPointAt, panelReachBetween, panelCornerAngle, panelLeanAt,
-  panelFacingAt, panelSpotFromRay, pushFromPanels, pushOutOfBoards, foldedPanelsOf, panelUnder, pushOntoPanel,
+  panelFacingAt, panelSpotFromRay, pushFromPanels, pushOutOfBoards, foldedPanelsOf, howFarOutside, panelUnder, pushOntoPanel,
   movePanelWall, panelMaterial
 } from "./panels.js";
 
@@ -638,7 +638,9 @@ function buildWall() {
         addJoin(lane, lanes[i + 1], panelWidth);
       }
     }
-    if (isStrip) {
+    // Every lane gets a tag, also a climb you made that stands alone. (Not while
+    // you're editing in the route maker: it would be in the way.)
+    if (game.isInMaker === false) {
       addSign(lane);
     }
   }
@@ -957,6 +959,81 @@ const tagHeightUp = 1.0; // how high up the wall the tag's middle is
 // so it looks painted on. The canvas is big (1024 wide) so the words are sharp.
 const tagScale = 3.2; // the canvas and its words are this many times bigger than before
 
+// Climbs you made can have any shape, so their tag has to look for a good spot.
+const tagEdgeGap = 0.05;           // how far the tag stays from a panel's sides
+const tagHoldGap = 0.03;           // and from the holds
+const tagSearchFar = 2;            // how far from its usual spot the tag may go
+const tagSizes = [1, 0.8, 0.6, 0.4]; // 1 is full size. It only shrinks if it has to.
+
+// The flat pieces of a lane's wall, for finding room for the tag. Each piece is
+// a function that says how far outside of it a flat spot is (below 0: on it).
+function flatPiecesOf(lane) {
+  if (lane.panelWall !== undefined) {
+    return lane.panels.map(function (panel) {
+      return function (x, y) { return howFarOutside(panel, x, y); };
+    });
+  }
+  // Older walls: each panel is cut into boxes at its folds (and its twist isn't flat).
+  const pieces = [];
+  for (const panel of lane.panels) {
+    const bottom = panel.startY + (panel.twistFrom === undefined ? 0 : panel.twistHeight);
+    const top = panel.startY + panel.height;
+    for (const [left, right] of piecesBetweenFolds(panel.corners, lane.centerX - laneHalfWidth, lane.centerX + laneHalfWidth)) {
+      pieces.push(function (x, y) { return Math.max(left - x, x - right, bottom - y, y - top); });
+    }
+  }
+  return pieces;
+}
+
+// Does a tag this big fit here: all 4 corners on the same flat piece, and no hold in the way?
+function tagFits(lane, pieces, spot, size) {
+  const halfWidth = tagWidth * size / 2;
+  const halfHeight = tagHeight * size / 2;
+  const isOnOnePiece = pieces.some(function (howFarOut) {
+    return [-halfWidth, halfWidth].every(function (right) {
+      return [-halfHeight, halfHeight].every(function (up) {
+        return howFarOut(spot.x + right, spot.y + up) <= 0.001 - tagEdgeGap; // (0.001: tiny rounding errors)
+      });
+    });
+  });
+  if (isOnOnePiece === false) {
+    return false;
+  }
+  return lane.route.holds.every(function (hold) {
+    // How far the hold is from the closest part of the tag (0: its middle is on the tag).
+    const sideways = Math.max(0, Math.abs(lane.centerX + hold.x - spot.x) - halfWidth);
+    const upDown = Math.max(0, Math.abs(hold.y - spot.y) - halfHeight);
+    // About how far the hold's shape reaches from its middle (see makeHoldShape in holds.js).
+    const holdSize = (hold.kind === "finish" ? 0.22 : 0.15) * (hold.scale || 1);
+    const holdReach = holdSize * (hold.type === "volume" ? 3 : 1.8);
+    return Math.hypot(sideways, upDown) >= holdReach + tagHoldGap;
+  });
+}
+
+// The clear spot closest to where the tag usually goes, as { x, y, size }. It tries
+// a full size tag everywhere first, then smaller ones. null if nothing fits.
+function findTagSpot(lane, usualSpot) {
+  const pieces = flatPiecesOf(lane);
+  for (const size of tagSizes) {
+    let best = null;
+    let bestDistance = tagSearchFar;
+    for (let across = -tagSearchFar; across <= tagSearchFar; across = across + 0.1) {
+      for (let up = -tagSearchFar; up <= tagSearchFar; up = up + 0.1) {
+        const distance = Math.hypot(across, up);
+        const spot = { x: usualSpot.x + across, y: usualSpot.y + up, size: size };
+        if (distance < bestDistance && tagFits(lane, pieces, spot, size)) {
+          best = spot;
+          bestDistance = distance;
+        }
+      }
+    }
+    if (best !== null) {
+      return best;
+    }
+  }
+  return null;
+}
+
 function addSign(lane) {
   const canvas = document.createElement("canvas");
   canvas.width = 320 * tagScale;
@@ -979,7 +1056,7 @@ function addSign(lane) {
   }
   pen.fillText(lane.route.name, canvas.width / 2, 50 * tagScale);
   pen.font = "bold " + 56 * tagScale + "px sans-serif";
-  pen.fillText(lane.route.grade, canvas.width / 2, 115 * tagScale);
+  pen.fillText(lane.route.grade || "?", canvas.width / 2, 115 * tagScale);
   if (lane.route.difficulty !== undefined) {
     pen.font = 30 * tagScale + "px sans-serif";
     pen.fillText("Score " + lane.route.difficulty, canvas.width / 2, 168 * tagScale);
@@ -1003,11 +1080,18 @@ function addSign(lane) {
     }
   }
   let tagSpot = { x: lane.centerX + leftMostX - 0.25 - tagWidth / 2, y: tagHeightUp };
-  // (But never hanging off the wall's edge.)
-  if (lane.panelWall !== undefined) {
-    // Connected panels: move it onto the closest panel, away from all its sides.
-    tagSpot = pushOntoPanel(panelUnder(tagSpot.x, tagSpot.y, lane.panels), tagSpot, tagWidth / 2, tagWidth / 2);
+  // Your own climbs: the closest clear spot to that.
+  const clearSpot = lane.route.madeByYou || lane.route.isMakerTest ? findTagSpot(lane, tagSpot) : null;
+  if (clearSpot !== null) {
+    tagSpot = clearSpot;
+    sign.scale.setScalar(clearSpot.size);
+  } else if (lane.panelWall !== undefined) {
+    const smallest = tagSizes[tagSizes.length - 1];
+    // No clear spot on connected panels: make it small, and move it onto the closest panel, away from all its sides.
+    tagSpot = pushOntoPanel(panelUnder(tagSpot.x, tagSpot.y, lane.panels), tagSpot, smallest * tagWidth / 2, smallest * tagWidth / 2);
+    sign.scale.setScalar(smallest);
   } else {
+    // Never hanging off the wall's edge.
     tagSpot.x = Math.max(tagSpot.x, lane.centerX - laneHalfWidth + tagWidth / 2 + 0.05);
   }
   sign.position.copy(wallPoint(tagSpot.x, tagSpot.y, 0.16, lane.panels));

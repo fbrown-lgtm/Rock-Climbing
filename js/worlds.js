@@ -5,7 +5,7 @@ import { isCompleted } from "./account.js";
 
 // Every world, in order. routeIds are the route ids from the routes/ files.
 // climbsToUnlock: how many routes of the world BEFORE this one you must
-// finish (in normal mode) to open this one. The first world is always open.
+// finish (in normal mode) to open this one. 0 means it's always open.
 export const worlds = [
   {
     id: "world-1",
@@ -19,6 +19,13 @@ export const worlds = [
     name: "World 2",
     routeIds: ["angle-test", "slab-dance", "the-prow", "cave-roof"],
     climbsToUnlock: 2 // Amy (2026-12-22): was 3
+  },
+  {
+    id: "world-3",
+    name: "World 3",
+    // Taller walls, each a different height (steps 53 and 56).
+    routeIds: ["tall-wall-20", "sidewinder", "tall-wall-25", "tall-wall-30", "long-haul"],
+    climbsToUnlock: 0 // always open for now, for testing. Step 58 decides how it unlocks.
   }
 ];
 
@@ -43,7 +50,7 @@ export function worldBefore(world) {
 }
 
 // Is this world open? The first one always is. The others need enough
-// finished climbs in the world before them.
+// finished climbs in the world before them (World 3 needs 0 for now).
 export function worldIsUnlocked(world) {
   const previous = worldBefore(world);
   if (previous === null) {
