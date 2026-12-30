@@ -530,6 +530,9 @@ function lookAtLettingGo(here, limbs, remember) {
 // to land forever. And it only jumps to places its hands can't get to normally
 // (they aren't in handPairs).
 function lookAtJumps(here, handPairs, wallSpots, remember) {
+  if (here.score < rules.lowestJumpScore) {
+    return; // the position is too low to jump from (Amy)
+  }
   const isOnHolds = limbNames.every(function (limb) {
     const hold = findHold(climber[limb]);
     const isOnWallSpot = wallSpots.some(function (spot) { return spot.id === hold.id; });
@@ -540,6 +543,7 @@ function lookAtJumps(here, handPairs, wallSpots, remember) {
   }
   const position = positionOf(climber);
   const start = here.bodySpot;
+  const jumpHeight = rules.jumpHeightFor(here.score); // a better position jumps higher (step 63)
   // Where each limb hangs, compared to the body.
   const offsets = {};
   for (const limb of limbNames) {
@@ -551,7 +555,7 @@ function lookAtJumps(here, handPairs, wallSpots, remember) {
     const otherHand = hand === "leftHand" ? "rightHand" : "leftHand";
     for (const routeHold of game.route.holds) {
       const hold = findHold(routeHold.id);
-      if (hold.id === climber[hand] || rules.canCatch(hold) === false || reachesInFlight(hand, hold, start) === false) {
+      if (hold.id === climber[hand] || rules.canCatch(hold) === false || reachesInFlight(hand, hold, start, jumpHeight) === false) {
         continue;
       }
       const catchCost = rules.jumpCost + holdExtraCost[hold.type];
@@ -597,10 +601,10 @@ function reaches(limb, hold, bodySpot) {
 
 // Can this hand reach the hold at some moment of the jump? Tries 9 heights,
 // from where the body starts up to the top of the jump.
-function reachesInFlight(hand, hold, start) {
+function reachesInFlight(hand, hold, start, jumpHeight) {
   const tries = 8;
   for (let i = 0; i <= tries; i = i + 1) {
-    if (reaches(hand, hold, { x: start.x, y: start.y + rules.jumpHeight * i / tries })) {
+    if (reaches(hand, hold, { x: start.x, y: start.y + jumpHeight * i / tries })) {
       return true;
     }
   }

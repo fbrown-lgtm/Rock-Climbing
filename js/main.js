@@ -2455,9 +2455,14 @@ function landOnMat() {
 // The body flies smoothly, like a real jump: it pushes off fast, slows down,
 // floats near the top, then falls faster and faster. Gravity is weaker near
 // the top (when the body is moving slowly), which gives you time to grab.
-// With these numbers the body flies about 1.1 high, floats at the top at
-// about 0.7 s, and is back down where it started at about 1.4 s.
-const jumpLaunchSpeed = 4.4;      // how fast the body pushes off (meters per second, up). 4.4 jumps about 1.1 high
+// Step 63 (Amy): the better your position score, the harder you push off, so the
+// higher you fly. Score +3 jumps about 1.0 high, +5 about 1.1, +10 about 1.3, and
+// +13 or more about 1.5. (From +5 you're at the top after about 0.7 s, and back
+// down where you started after about 1.4 s.)
+const baseLaunchSpeed = 3.9;      // how fast the body pushes off from position score 0 (meters per second, up)
+const launchSpeedPerPoint = 0.1;  // every point of position score adds this much speed
+const fastestLaunchSpeed = 5.2;   // never faster than this
+const lowestJumpScore = 3;        // with a lower position score than this you can't jump at all (Amy)
 const topGravity = 1.5;           // the weakest gravity, when the body is almost still
 const slowSpeed = 2;              // moving slower than this, gravity gets weaker
 const jumpCost = 8;               // stamina to jump
@@ -2628,6 +2633,11 @@ function letGo() {
   }
 }
 
+// How fast do you push off from a position with this score? (step 63)
+function launchSpeedFor(score) {
+  return Math.min(baseLaunchSpeed + launchSpeedPerPoint * score, fastestLaunchSpeed);
+}
+
 function startJump() {
   if (isInJump || isFalling || isFinished || isResting) {
     return;
@@ -2642,6 +2652,12 @@ function startJump() {
   }
   if (isFree(climber.leftFoot) || isFree(climber.rightFoot)) {
     statusText.textContent = "Put both feet on holds first, then jump.";
+    return;
+  }
+  // Look at the position now, while all four limbs still hold on.
+  const score = restScore(climber);
+  if (score < lowestJumpScore) {
+    statusText.textContent = "Your position is too low to jump (" + score + ", you need " + lowestJumpScore + " or more).";
     return;
   }
   if (stamina < jumpCost) {
@@ -2667,10 +2683,10 @@ function startJump() {
   }
   isInJump = true;
   isFlying = true;
-  jumpSpeed = jumpLaunchSpeed; // push off!
+  jumpSpeed = launchSpeedFor(score); // push off!
   firstCatchTime = null;
   practiceCheckbox.disabled = true; // no switching modes mid-jump
-  statusText.textContent = "Jump! Grab a hold fast (1-4)!";
+  statusText.textContent = "Jump! " + jumpHeightFor(score).toFixed(1) + " m high. Grab a hold fast (1-4)!";
 }
 
 // Gravity during a jump: normal when the body moves fast, weaker as it slows
@@ -2680,12 +2696,12 @@ function jumpGravityAt(speed) {
   return topGravity + (gravity - topGravity) * speedPart;
 }
 
-// How high does a jump go? The same tiny steps as updateJump, until the body
-// stops going up. (The grader's test climber needs to know.)
-function highestJump() {
+// How high does a jump go from a position with this score? The same tiny steps as
+// updateJump, until the body stops going up. (The grader's test climber uses it too.)
+function jumpHeightFor(score) {
   const step = 0.005;
   let height = 0;
-  let speed = jumpLaunchSpeed;
+  let speed = launchSpeedFor(score);
   while (speed > 0) {
     speed = speed - jumpGravityAt(speed) * step;
     height = height + speed * step;
@@ -3620,7 +3636,8 @@ setUpGrader({
   // For cutting feet and jumping:
   whyCantLetGo: whyCantLetGo,
   jumpCost: jumpCost,
-  jumpHeight: highestJump(),
+  lowestJumpScore: lowestJumpScore,
+  jumpHeightFor: jumpHeightFor, // depends on the position score (step 63)
   hangSpotFor: hangSpotFor,
   landingSpotFor: landingSpotFor,
   canCatch: function (hold) {
