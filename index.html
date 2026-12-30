@@ -56,9 +56,28 @@
       <!-- The bar across the bottom of the screen. -->
       <div id="menu-bar">
         <button id="account-button">Account</button>
+        <button id="completions-button">Completions</button>
         <button id="settings-button">Settings</button>
         <button id="maker-button">Route maker</button>
       </div>
+    </div>
+
+    <!-- The Completions screen (step 61): which climbs you've finished.
+         js/tracker.js fills in the total, the hardest climb and the columns. -->
+    <div id="completions-screen">
+      <div id="completions-top">
+        <h1>Completions</h1>
+        <div>
+          <p>Total progress</p>
+          <div id="total-progress"></div>
+        </div>
+        <div>
+          <p>Hardest climb</p>
+          <div id="hardest-climb"></div>
+        </div>
+      </div>
+      <div id="world-columns"></div>
+      <button id="completions-back">Back to menu</button>
     </div>
 
     <!-- The Account screen: your saved statistics. JavaScript fills account-stats. -->

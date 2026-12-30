@@ -203,9 +203,10 @@ body {
   color: #999999;
 }
 
-/* The Account and Settings screens look like the menu, but start hidden and sit above it. */
+/* The Account, Settings and Completions screens look like the menu, but start hidden and sit above it. */
 #account-screen,
-#settings-screen {
+#settings-screen,
+#completions-screen {
   display: none;
   position: absolute;
   top: 0;
@@ -238,6 +239,8 @@ body {
 
 #account-button,
 #account-back,
+#completions-button,
+#completions-back,
 #settings-button,
 #maker-button,
 #settings-back,
@@ -828,4 +831,94 @@ body {
 
 #maker-draft-list {
   max-width: 160px;
+}
+
+/* The Completions screen (step 61). The top row: title, total progress, hardest climb. */
+#completions-top {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  padding: 0 40px;
+}
+
+#completions-top h1 {
+  flex: 1; /* take all the leftover room, so the rest moves to the right */
+  margin: 0;
+  text-align: left;
+}
+
+#completions-top p {
+  margin: 0 0 6px 0;
+}
+
+#total-progress {
+  width: 240px;
+}
+
+#hardest-climb {
+  padding: 0 18px;
+  line-height: 30px;
+  border-radius: 15px;
+  background-color: #2a2a2a;
+  font-weight: bold;
+}
+
+/* One column for each world, side by side. If they don't all fit, this part scrolls sideways. */
+#world-columns {
+  display: flex;
+  gap: 20px;
+  padding: 20px 40px;
+  overflow-x: auto;
+}
+
+.world-column {
+  flex: 1;
+  min-width: 240px;
+  padding: 12px;
+  border: 2px solid #777777;
+  border-radius: 8px;
+  background-color: #222222;
+}
+
+.world-column h2 {
+  margin: 0 0 10px 0;
+}
+
+/* A progress bar: a dark bar, a green part, and the text on top of both. */
+.progress-bar {
+  position: relative;
+  height: 30px;
+  border-radius: 15px;
+  background-color: #0a0a0a;
+  overflow: hidden; /* cut the green part off at the round ends */
+}
+
+.progress-fill {
+  height: 100%;
+  background-color: #1f8f2f;
+}
+
+.progress-bar span {
+  position: absolute;
+  inset: 0; /* cover the whole bar */
+  line-height: 30px;
+  font-weight: bold;
+}
+
+/* One climb in a column. A finished climb has a green background. */
+.climb-row {
+  margin: 6px 0 0 0;
+  padding: 7px 12px;
+  border-radius: 5px;
+  background-color: #181818;
+  font-weight: bold;
+  text-align: left;
+}
+
+.climb-row.finished {
+  background-color: #1d4a22;
+}
+
+#completions-back {
+  margin-bottom: 40px;
 }

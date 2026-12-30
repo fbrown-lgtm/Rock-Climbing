@@ -22,6 +22,7 @@ JavaScript game logic goes here. index.html loads main.js, and main.js loads the
 - `holds.js`: building the holds, finding a hold by id, where you grab each hold (big wide holds have a left, middle and right spot), and each hold type's extra stamina cost.
 - `climber.js`: the climber's data and 3D parts, drawing limbs (lean and sag too), and the reach math.
 - `account.js`: saving the account in localStorage, recording climbs, likes, and the Account screen.
+- `tracker.js`: the Completions screen (step 61): a column of climbs for each world with a progress bar, your total progress, and the hardest climb you've finished.
 - `menu.js`: the menu screen: route cards, search, grade buttons, and the Liked / Completed filters.
 - `maker.js`: the route maker: placing, moving and deleting holds, picking starts and the finish, shaping the wall, keeping your drafts, Try it, Save to menu, and opening a saved climb again (the Edit button).
 - `grader.js`: grading a climb with Amy's formula. A test climber finds the way up that uses the least stamina, with the game's own rules (and jumps or cuts feet if there's no other way). On a climb longer than 14 m, each extra meter counts as half. A long grade tries every move the game allows, for up to 10 minutes. If there's no way up, it says where it got stuck (the Show problem button).

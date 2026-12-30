@@ -20,6 +20,8 @@ import { setUpMaker } from "./maker.js";
 import { setUpGrader } from "./grader.js";
 // Load the account: saving, recording climbs, and the Account screen (account.js).
 import { account, recordAscent, recordHighPoint, recordFall, addClimbSecond } from "./account.js";
+// Load the Completions screen (tracker.js). It sets up its own buttons.
+import "./tracker.js";
 // Load the menu's helpers (menu.js).
 import { isTyping, gameKeysAreOff, showMenuScreen, whenStartClimbPressed, whenWorldShown, whenClimbHovered } from "./menu.js";
 // Load the keys (settings.js): pressedKeyIs checks if a keydown was the key

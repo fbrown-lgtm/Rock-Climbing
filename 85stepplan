@@ -59,3 +59,28 @@
 58. More climbs part 2: put the climbs in order (by difficulty and unlocking), maybe adding a World 3.
 59. Graphics part 1: better lighting and shadows, and a wall texture.
 60. Graphics part 2: nicer climber and hold shapes.
+61. Completion tracker part 1: a column for each world with a progress bar, finished climbs highlighted, total progress, and the hardest climb done.
+62. Completion tracker part 2: a Sort button (world or difficulty), and the grade shows when you point at a climb.
+63. Jump height depends on your position. Then re-check the grades of climbs that need a jump.
+64. Volumes part 1: different shapes of volumes.
+65. Volumes part 2: put holds on volumes.
+66. World 4 part 1: build the one long wall first.
+67. World 4 part 2: easy climbs, and in-between climbs that go somewhat sideways.
+68. World 4 part 3: hard slabs (about 5.12) and very overhanging climbs (about 5.13).
+69. Toprope: a belayer and a rope that catches you. After a fall you hang on the rope and can keep going, but it doesn't count as a clean finish.
+70. Lead part 1: clips on the climbs, and clipping the rope.
+71. Lead part 2: skipping clips and longer falls. If you hit the ground the climb ends, and your next try starts with less stamina.
+72. World 5 part 1: a round wall like an island, with a camera that goes around it.
+73. World 5 part 2: climbs for World 5.
+74. Full run: all the climbs in a world in a row.
+75. Secret levels.
+76. Achievements.
+77. Dark/night mode.
+78. More sound effects.
+79. Real rock: an outdoor cliff look for walls.
+80. More graphics improvements.
+81. "?" boxes on everything.
+82. Tutorial: short for the menu, long for how to climb, medium for the editor.
+83. Mobile: touch controls and small-screen menus.
+84. Competition on one computer: take turns, or race a ghost of a saved climb.
+85. Online multiplayer: see other players as a light outline (needs an online server).
