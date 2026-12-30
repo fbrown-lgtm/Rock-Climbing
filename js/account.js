@@ -204,8 +204,8 @@ function showAccount() {
   accountStats.innerHTML = ""; // clear the old numbers
 
   addStatLine("Total ascents: " + account.totalAscents);
-  // Every grade from 5.5 to 5.13, with 0 for a grade you haven't climbed.
-  const gradeList = ["5.5", "5.6", "5.7", "5.8", "5.9", "5.10", "5.11", "5.12", "5.13"];
+  // Every grade from 5.5 to 5.15, with 0 for a grade you haven't climbed.
+  const gradeList = ["5.5", "5.6", "5.7", "5.8", "5.9", "5.10", "5.11", "5.12", "5.13", "5.14", "5.15"];
   const gradeCounts = gradeList.map(function (grade) {
     return grade + ": " + (account.ascentsByDifficulty[grade] || 0);
   });

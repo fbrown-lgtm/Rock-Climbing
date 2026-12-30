@@ -68,6 +68,39 @@ function routeMatches(oneRoute) {
   return nameMatches && gradeMatches && likedMatches && completedMatches;
 }
 
+// Is this route in the place the switcher is on (a world, or My climbs)?
+function isInChosenWorld(oneRoute) {
+  if (chosenWorld === "mine") {
+    return oneRoute.madeByYou === true;
+  }
+  return chosenWorld.routeIds.includes(oneRoute.id);
+}
+
+// Pick a grade ("all" for every grade), and highlight its button.
+function chooseGrade(grade) {
+  chosenGrade = grade;
+  for (const button of gradeButtons) {
+    // toggle() adds the class if the second part is true, and removes it if not.
+    button.classList.toggle("selected", button.dataset.grade === grade);
+  }
+}
+
+// Show only the buttons of grades that this world has (Amy). "All" always shows.
+function showGradeButtons() {
+  const gradesHere = allRoutes.filter(isInChosenWorld).map(function (oneRoute) {
+    return oneRoute.grade;
+  });
+  for (const button of gradeButtons) {
+    const grade = button.dataset.grade;
+    const isUseful = grade === "all" || gradesHere.includes(grade);
+    button.style.display = isUseful ? "" : "none";
+  }
+  // The picked grade isn't in this world? Go back to "All", or the list would be empty.
+  if (chosenGrade !== "all" && gradesHere.includes(chosenGrade) === false) {
+    chooseGrade("all");
+  }
+}
+
 // Redraw the menu panel for the world the switcher is on: its name, how
 // many climbs you've finished (or what unlocks it), and its route cards.
 function showRouteCards() {
@@ -77,6 +110,7 @@ function showRouteCards() {
     worldName.textContent = "My climbs";
     worldInfo.textContent = countMyRoutes() + " routes you made";
     filters.style.display = "block";
+    showGradeButtons();
     showMyClimbs();
     return;
   }
@@ -85,6 +119,7 @@ function showRouteCards() {
     worldName.textContent = chosenWorld.name;
     worldInfo.textContent = "Finished " + finishedClimbsIn(chosenWorld) + " of " + chosenWorld.routeIds.length + " climbs";
     filters.style.display = "block";
+    showGradeButtons();
     showWorldRoutes();
   } else {
     // Locked: say what you still need, and show no routes.
@@ -181,7 +216,7 @@ function showWorldRoutes() {
 
   for (const oneRoute of allRoutes) {
     // Skip routes from other worlds, and routes that don't pass the filters.
-    if (chosenWorld.routeIds.includes(oneRoute.id) === false) {
+    if (isInChosenWorld(oneRoute) === false) {
       continue;
     }
     if (routeMatches(oneRoute) === false) {
@@ -434,11 +469,7 @@ completedCheckbox.addEventListener("change", function () {
 // Grade buttons: remember the grade, highlight that button, redraw the cards.
 for (const button of gradeButtons) {
   button.addEventListener("click", function () {
-    chosenGrade = button.dataset.grade; // reads the button's data-grade
-    for (const other of gradeButtons) {
-      other.classList.remove("selected");
-    }
-    button.classList.add("selected");
+    chooseGrade(button.dataset.grade); // reads the button's data-grade
     playGradeButton(Array.from(gradeButtons).indexOf(button)); // step 40: its place in the row
     showRouteCards();
   });

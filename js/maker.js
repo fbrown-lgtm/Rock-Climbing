@@ -10,7 +10,7 @@ import { wallDistanceOnRay, buildWall, wallPoint, flatSpotFromRay } from "./wall
 import { buildHolds, markHold, holdUnderLaser } from "./holds.js";
 import { setClimberVisible, limbsNotOverstretched, updateClimber } from "./climber.js";
 import { isTyping } from "./menu.js";
-import { gradeClimb, putClimberIn, saveClimber, putClimberBack } from "./grader.js";
+import { gradeClimb, gradeForScore, putClimberIn, saveClimber, putClimberBack } from "./grader.js";
 import { startReplay, stopReplay } from "./replay.js";
 import { isOnPanels, panelIdAt, keepOnPanels } from "./panels.js";
 import {
@@ -103,6 +103,14 @@ function saveMakerWork() {
   showDraftList(); // the name might have changed
 }
 
+// Work out a saved climb's grade from its score again. The score stays the same,
+// but the grades can change: a score of 750 was 5.13 before there was a 5.14.
+function updateGrade(route) {
+  if (route.difficulty !== undefined) {
+    route.grade = gradeForScore(route.difficulty); // grader.js
+  }
+}
+
 // Put a saved draft into the route maker.
 function useWork(work) {
   openDraftId = work.draftId;
@@ -111,6 +119,7 @@ function useWork(work) {
   makerRoute.difficulty = work.difficulty;
   makerRoute.wayUp = work.wayUp;
   makerRoute.stuck = work.stuck;
+  updateGrade(makerRoute);
   // (Drafts from when you typed the grade yourself don't have this, so they
   // count as not graded yet.)
   partsWhenGraded = work.partsWhenGraded || null;
@@ -2289,6 +2298,7 @@ function loadMyRoutes() {
 
 // When the page opens, add your saved routes to the menu's list.
 for (const savedRoute of loadMyRoutes()) {
+  updateGrade(savedRoute);
   allRoutes.push(savedRoute);
 }
 

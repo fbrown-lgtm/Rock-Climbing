@@ -50,7 +50,9 @@ const gradeBands = [
   { grade: "5.10", below: 500 },
   { grade: "5.11", below: 550 },
   { grade: "5.12", below: 600 },
-  { grade: "5.13", below: Infinity }
+  { grade: "5.13", below: 700 },
+  { grade: "5.14", below: 800 },
+  { grade: "5.15", below: Infinity } // 800 and up
 ];
 
 function gradeForScore(score) {
@@ -810,4 +812,4 @@ async function workOutGrade(isCancelled, isLong, showTime, whenShown) {
   return { grade: gradeForScore(score), score: score, usedSpecialMoves: usedSpecialMoves, ranOutOfTime: false, wayUp: wayUp.positions };
 }
 
-export { setUpGrader, gradeClimb, putClimberIn, saveClimber, putClimberBack };
+export { setUpGrader, gradeClimb, gradeForScore, putClimberIn, saveClimber, putClimberBack };

@@ -21,7 +21,7 @@ const gradeBox = document.getElementById("grade-box");
 let sortBy = "World";
 
 // Every grade, from easiest to hardest.
-const grades = ["5.5", "5.6", "5.7", "5.8", "5.9", "5.10", "5.11", "5.12", "5.13"];
+const grades = ["5.5", "5.6", "5.7", "5.8", "5.9", "5.10", "5.11", "5.12", "5.13", "5.14", "5.15"];
 
 // --- The color of a climb's name (step 62) ---
 // Each of these scores has its own color, written as [red, green, blue], from
@@ -32,7 +32,9 @@ const colorStops = [
   { score: 475, color: [255, 154, 46] },  // orange
   { score: 525, color: [255, 90, 77] },   // red
   { score: 575, color: [213, 139, 255] }, // purple
-  { score: 650, color: [109, 179, 255] }  // blue
+  { score: 650, color: [109, 179, 255] }, // blue
+  { score: 750, color: [70, 230, 215] },  // teal
+  { score: 850, color: [255, 255, 255] }  // white
 ];
 
 // The color for a grading score, as text the browser understands, like "rgb(255, 190, 50)".
@@ -181,7 +183,7 @@ function showColumns() {
       const climbsOfGrade = climbs.filter(function (climb) {
         return climb.grade === grade;
       });
-      // Skip a grade that has no climbs yet (5.5 right now).
+      // Skip a grade that has no climbs yet (5.5, 5.14 and 5.15 right now).
       if (climbsOfGrade.length > 0) {
         addColumn(grade, climbsOfGrade);
       }

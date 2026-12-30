@@ -26,7 +26,8 @@
         <!-- Filters: type part of a name, or pick a grade. -->
         <div id="filters">
           <input type="text" id="route-search" placeholder="Search routes...">
-          <!-- data-grade is our own label on each button, so the code knows which grade it means. -->
+          <!-- data-grade is our own label on each button, so the code knows which grade it means.
+               menu.js hides the grades that the world you're looking at doesn't have. -->
           <button class="grade-button selected" data-grade="all">All</button>
           <button class="grade-button" data-grade="5.5">5.5</button>
           <button class="grade-button" data-grade="5.6">5.6</button>
@@ -37,6 +38,8 @@
           <button class="grade-button" data-grade="5.11">5.11</button>
           <button class="grade-button" data-grade="5.12">5.12</button>
           <button class="grade-button" data-grade="5.13">5.13</button>
+          <button class="grade-button" data-grade="5.14">5.14</button>
+          <button class="grade-button" data-grade="5.15">5.15</button>
           <label class="filter-check"><input type="checkbox" id="filter-liked"> Liked</label>
           <label class="filter-check"><input type="checkbox" id="filter-completed"> Completed</label>
         </div>
