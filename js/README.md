@@ -4,8 +4,13 @@ JavaScript game logic goes here. index.html loads main.js, and main.js loads the
 
 - `main.js`: the game itself: choosing limbs, dragging, stamina, resting, falling, practice mode, finishing, starting a climb, and the animation loop.
 - `scene.js`: the 3D world: scene, camera, renderer, lights, and floor.
+- `holdshapes.js`: the 3D shape of every type of hold (rounded in step 60). Looks only.
+- `outfit.js`: the shapes and colors of the climber's shirt, shorts, hands and climbing shoes (step 60). Looks only.
+- `limbs.js`: the solid arms and legs you see (step 60), drawn on the climber's lines every frame. Looks only.
+- `shadows.js`: the shadows (step 59): the lamp makes shadows near the climber while you climb. Looks only.
 - `state.js`: values more than one file changes (`game.route`, `game.practiceMode`, `game.isInMenu`) and the list of every route.
 - `wall.js`: building the wall's panels (straight, slab, or overhang) for the route, and the world strip (step 38: every climb of a world in its own lane, side by side, joined by smooth bent strips, with name signs; your own climbs on connected panels stand in the My climbs row the same way), and `wallPoint`, which turns a spot on the flat (unfolded) wall into its real 3D spot.
+- `walltexture.js`: the picture on the wall (step 59): speckled tan paint and bolt holes, repeated like tiles. Looks only.
 - `panels.js`: walls made of connected panels, where a panel can be attached to any side of another one. It folds them from a flat map into 3D, and works out which panel a spot is on, where the wall's edges are, and where a click lands. Every climb you make in the route maker uses these.
 - `shaper.js`: changing a wall of connected panels in the route maker: attaching and deleting panels, moving, adding and removing their corners, finding problems, and drawing the yellow picked panel, the + buttons, the corner dots, the purple and blue rings and the red.
 - `puzzle.js`: pulling a connected panel off the wall in the route maker, and clicking it onto another side. Also the loose pieces that float beside the wall.

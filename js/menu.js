@@ -8,7 +8,7 @@ import { game, allRoutes } from "./state.js";
 import { account, isCompleted, isLiked, toggleLike, resetAccount, showAccount } from "./account.js";
 import { resetKeys } from "./settings.js";
 import { resetMakerRoute, deleteMyRoute, gradeMyRoute, watchMyRoute, showMyProblem, editMyRoute } from "./maker.js";
-import { worlds, finishedClimbsIn, worldBefore, worldIsUnlocked } from "./worlds.js";
+import { worlds, finishedClimbsIn, climbsTowardUnlocking, worldBefore, worldIsUnlocked } from "./worlds.js";
 import {
   playLike, playSwitchWorld, playResetAccount, playSearchType, playHoverClimb, playGradeButton, playCheckbox
 } from "./sounds.js";
@@ -88,11 +88,14 @@ function showRouteCards() {
     showWorldRoutes();
   } else {
     // Locked: say what you still need, and show no routes.
-    const previous = worldBefore(chosenWorld);
+    let place = worldBefore(chosenWorld).name;
+    if (chosenWorld.countsAnyWorld) {
+      place = "any world";
+    }
     worldName.textContent = "\u{1F512} " + chosenWorld.name; // \u{1F512} is a lock
     worldName.classList.add("locked");
-    worldInfo.textContent = "Finish " + chosenWorld.climbsToUnlock + " climbs in " + previous.name +
-      " to unlock (" + finishedClimbsIn(previous) + "/" + chosenWorld.climbsToUnlock + ")";
+    worldInfo.textContent = "Finish " + chosenWorld.climbsToUnlock + " climbs in " + place +
+      " to unlock (" + climbsTowardUnlocking(chosenWorld) + "/" + chosenWorld.climbsToUnlock + ")";
     filters.style.display = "none";
     routeList.innerHTML = "";
     myRouteList.innerHTML = "";

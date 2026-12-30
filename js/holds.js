@@ -8,6 +8,7 @@ import { scene } from "./scene.js";
 import { game } from "./state.js";
 import { wallPoint, lanes, wallFacing, laneLeft, laneRight } from "./wall.js";
 import { panelWallIsOn, isOnPanels } from "./panels.js";
+import { makeHoldShape } from "./holdshapes.js";
 
 // 7. The holds: one small ball for each hold in the route's list.
 //    Start holds are green, the finish hold is red and a bit bigger,
@@ -19,97 +20,28 @@ import { panelWallIsOn, isOnPanels } from "./panels.js";
 // We save every hold's ball in this list, so other code can find them later.
 const holdMeshes = [];
 
-// A half circle, as thick as a hold, for edges and side pulls (Amy).
-// It's half a short cylinder (a "can"): thetaStart and thetaLength draw
-// only half of it. rotateX turns the can so its round face looks out from
-// the wall; turn then spins it (0 = flat side down, Math.PI = flat side up).
-function halfCircleShape(size, turn) {
-  const shape = new THREE.CylinderGeometry(size * 1.3, size * 1.3, size * 1.2, 16, 1, false, Math.PI / 2, Math.PI);
-  shape.rotateX(Math.PI / 2);
-  shape.rotateZ(turn);
-  return shape;
-}
+// Every hold with the same type, size and side has the same shape, so we make
+// each shape only once and use it again (step 60). The rounded shapes take
+// longer to work out, and there can be hundreds of holds on a wall.
+const savedShapes = {};
 
-// Make the 3D shape for one type of hold. "size" is about how big it is.
-// (side is only for side pulls and gastons: which way the flat side faces.)
-function makeHoldShape(type, size, side) {
-  if (type === "jug") {
-    // A bowl: the bottom half of a ball, open at the top so you can grab into it.
-    // The numbers after "8" say which part of the ball to draw:
-    // all the way around (0 to 2 PI), but only from the middle (PI / 2) down.
-    return new THREE.SphereGeometry(size * 1.2, 16, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
-  } else if (type === "crimp") {
-    // A thin little ledge: wide, very short, and not deep.
-    return new THREE.BoxGeometry(size * 2.4, size * 0.4, size * 1.2);
-  } else if (type === "sloper") {
-    // A big ball, squashed flat against the wall.
-    const sloperShape = new THREE.SphereGeometry(size * 1.5);
-    sloperShape.scale(1, 0.8, 0.5);
-    return sloperShape;
-  } else if (type === "pocket") {
-    // A donut ("torus") facing out from the wall, so it has a hole in the middle.
-    return new THREE.TorusGeometry(size, size * 0.45, 8, 16);
-  } else if (type === "pinch") {
-    // A tall, thin block standing up: you squeeze it from both sides (step 32).
-    return new THREE.BoxGeometry(size * 0.6, size * 2.2, size * 1.0);
-  } else if (type === "undercling") {
-    // A jug turned upside down: the TOP half of a ball, open underneath,
-    // so you grab it from below (step 32).
-    return new THREE.SphereGeometry(size * 1.2, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2);
-  } else if (type === "edge") {
-    // Step 45 (Amy): a half circle sticking out of the wall, flat side UP,
-    // so you can stand or pull on the flat top.
-    return halfCircleShape(size, Math.PI);
-  } else if (type === "sidepull") {
-    // The same half circle turned on its side: the flat side faces sideways,
-    // so you pull on it from the side. Step 47: it faces right unless the
-    // hold says side: "left".
-    if (side === "left") {
-      return halfCircleShape(size, -Math.PI / 2);
-    }
-    return halfCircleShape(size, Math.PI / 2);
-  } else if (type === "gaston") {
-    // Step 48: like a side pull, but taller and thinner, and you push it
-    // away from you. Its flat side faces the way the hold says (right
-    // unless side: "left"), and your body goes on that same side.
-    const turn = side === "left" ? -Math.PI / 2 : Math.PI / 2;
-    const gastonShape = halfCircleShape(size, turn);
-    gastonShape.scale(0.7, 1.5, 1);
-    return gastonShape;
-  } else if (type === "rail") {
-    // Step 48: a long, thin bar lying sideways, wide enough for two hands.
-    return new THREE.BoxGeometry(size * 3.5, size * 0.5, size * 0.8);
-  } else if (type === "horn") {
-    // Step 48: a spike pointing out from the wall, so you can grab it from
-    // any side. rotateX turns the cone's point to face out from the wall,
-    // tipped a little upward (0.5 less than a quarter turn) so it looks
-    // like a horn from the front too.
-    // Amy: horns were too small, so these are 1.5 times the first numbers
-    // (0.7 wide and 2 long). Only the look grew: your hand still goes to the
-    // same spot. (The horn's numbers in isOnBigHold and scaledHoldFrontAt match this.)
-    const hornShape = new THREE.ConeGeometry(size * 1.05, size * 3, 12);
-    hornShape.rotateX(Math.PI / 2 - 0.5);
-    return hornShape;
-  } else if (type === "footchip") {
-    // Step 45: a tiny bump, only big enough for a toe.
-    return new THREE.SphereGeometry(size * 0.5, 10, 6);
-  } else if (type === "volume") {
-    // A big pyramid sticking out of the wall (step 32). A cone with only 4
-    // sides is a pyramid; rotateX turns its point to face out from the wall.
-    const volumeShape = new THREE.ConeGeometry(size * 3, size * 2.5, 4);
-    volumeShape.rotateX(Math.PI / 2);
-    return volumeShape;
-  } else {
-    return new THREE.SphereGeometry(size); // no type: a plain ball
+function holdShapeFor(type, size, side) {
+  const name = type + " " + size + " " + side; // like "sidepull 0.15 left"
+  if (savedShapes[name] === undefined) {
+    savedShapes[name] = makeHoldShape(type, size, side);
   }
+  return savedShapes[name];
 }
 
 // Take away the old route's balls and make new ones for game.route.
 function buildHolds() {
-  // Remove the old balls. dispose() frees the memory their shape and color used.
+  // Remove the old balls. dispose() frees the memory their color used. (The
+  // holds' shapes are kept, to use again. Only the red ring has its own shape.)
   for (const oldMesh of holdMeshes) {
     scene.remove(oldMesh);
-    oldMesh.geometry.dispose();
+    if (oldMesh.userData.hasOwnShape) {
+      oldMesh.geometry.dispose();
+    }
     oldMesh.material.dispose();
   }
   holdMeshes.length = 0; // empty the list
@@ -168,7 +100,7 @@ function addHoldMesh(hold, routeColor, shiftX, panelList, isYours) {
     color = "gray"; // volumes are big gray shapes (step 32)
   }
 
-  const holdShape = makeHoldShape(hold.type, size, hold.side);
+  const holdShape = holdShapeFor(hold.type, size, hold.side);
   // DoubleSide colors both sides of each surface, so we can see inside the jug's bowl.
   const holdMaterial = new THREE.MeshStandardMaterial({ color: color, side: THREE.DoubleSide });
   const holdMesh = new THREE.Mesh(holdShape, holdMaterial);
@@ -189,6 +121,8 @@ function addHoldMesh(hold, routeColor, shiftX, panelList, isYours) {
   if (isYours) {
     holdMesh.userData.holdId = hold.id; // remember which hold this ball is
   }
+  holdMesh.castShadow = isYours; // only your climb's holds make shadows (step 59): the others fade
+  holdMesh.receiveShadow = true;
   holdMesh.userData.normalColor = holdMaterial.color.clone(); // its color when not highlighted
   scene.add(holdMesh);
   holdMeshes.push(holdMesh);
@@ -324,7 +258,7 @@ function isOnBigHold(hold, x, y) {
   if ((hold.scale || 1) <= 1) {
     return false;
   }
-  // How far each shape goes from its middle, in hold sizes (see makeHoldShape):
+  // How far each shape goes from its middle, in hold sizes (see holdshapes.js):
   // left, right, up and down. A jug is the bottom half of a ball: nothing up.
   const shapes = {
     jug: [1.2, 1.2, 0, 1.2], undercling: [1.2, 1.2, 1.2, 0], edge: [1.3, 1.3, 0, 1.3],
@@ -471,6 +405,7 @@ function markHold(id) {
   );
   ring.position.copy(wallPoint(hold.x, hold.y, 0.2));
   ring.quaternion.copy(wallFacing(hold.x, hold.y, 0.2));
+  ring.userData.hasOwnShape = true;
   scene.add(ring);
   holdMeshes.push(ring); // so buildHolds takes it away too
 }

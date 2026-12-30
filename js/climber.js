@@ -9,6 +9,9 @@ import { scene } from "./scene.js";
 import { game } from "./state.js";
 import { findHold, freeSpotId, isFree } from "./holds.js";
 import { addBentCopy, standing } from "./bend.js";
+import { makesShadows } from "./shadows.js";
+import { addSolidLimb } from "./limbs.js";
+import { shirtColor, shortsColor, makeShirtShape, makeShortsShape, makeLimbEndShape } from "./outfit.js";
 import { laneLeft, laneRight, reachBetween, wallPoint } from "./wall.js";
 import { panelWallIsOn, keepOnPanels } from "./panels.js";
 
@@ -41,10 +44,13 @@ const climberSize = 0.8;
 const torsoRadius = 0.15 * climberSize;
 const torsoMiddle = 0.7 * climberSize;
 const torsoHalfHeight = torsoMiddle / 2 + torsoRadius;
-const bodyShape = new THREE.CapsuleGeometry(torsoRadius, torsoMiddle);
-const bodyMaterial = new THREE.MeshStandardMaterial({ color: "gray" });
-const body = new THREE.Mesh(bodyShape, bodyMaterial);
+// Step 60: what you see is a shirt, with shorts as a part of it (see outfit.js).
+const bodyMaterial = new THREE.MeshStandardMaterial({ color: "gray" }); // the head, arms and legs
+const shirtMaterial = new THREE.MeshStandardMaterial({ color: shirtColor });
+const shortsMaterial = new THREE.MeshStandardMaterial({ color: shortsColor });
+const body = new THREE.Mesh(makeShirtShape(climberSize), shirtMaterial);
 scene.add(body);
+body.add(new THREE.Mesh(makeShortsShape(climberSize), shortsMaterial));
 
 // The head: a ball sitting on top of the torso. body.add() makes it part of
 // the body, so it moves whenever the body moves (we never move it ourselves).
@@ -114,8 +120,11 @@ const maxLimbStretch = {
 
 for (const limb of limbNames) {
   const markerShape = new THREE.BoxGeometry(0.2 * climberSize, 0.2 * climberSize, 0.2 * climberSize);
+  // Step 60: the cube itself is invisible now, but it's still what the mouse
+  // grabs and what the rules move. The hand or shoe you see is a part of it.
+  const marker = new THREE.Mesh(markerShape, new THREE.MeshBasicMaterial({ visible: false }));
   const markerMaterial = new THREE.MeshStandardMaterial({ color: limbColors[limb] });
-  const marker = new THREE.Mesh(markerShape, markerMaterial);
+  marker.add(new THREE.Mesh(makeLimbEndShape(limb, climberSize), markerMaterial));
   marker.userData.limb = limb; // remember which limb this cube is
   scene.add(marker);
   limbMarkers[limb] = marker;
@@ -138,7 +147,20 @@ for (const limb of limbNames) {
   line.userData.shownJoint = addBentCopy(joint);
   line.userData.lineLimb = limb; // which limb this line draws
   line.userData.partLength = maxLimbStretch[limb] / 2;
+
+  // The solid arm or leg you see is drawn on the line (step 60, see limbs.js).
+  // Arms get a sleeve of the shirt, and legs get a leg of the shorts.
+  const clothMaterial = limb === "leftHand" || limb === "rightHand" ? shirtMaterial : shortsMaterial;
+  const pieces = addSolidLimb(line.userData.shownLine, markerList[markerList.length - 1], limb, bodyMaterial, clothMaterial);
+
+  // The limb you see makes shadows (step 59).
+  for (const piece of pieces) {
+    makesShadows(piece);
+  }
+  makesShadows(markerList[markerList.length - 1]);
+  makesShadows(line.userData.shownJoint);
 }
+makesShadows(shownBody); // and so does the body, with its head
 
 // The body leans (flat on the wall) so its top points at the middle of the
 // two hands and its bottom at the middle of the two feet. It never leans

@@ -38,6 +38,7 @@ import * as THREE from "three";
 import { scene } from "./scene.js";
 import { game, allRoutes } from "./state.js";
 import { worlds } from "./worlds.js";
+import { wallPicture, wallPictureForLane } from "./walltexture.js";
 import {
   makePanelMeshes, usePanelWall, panelWallIsOn, panelPointAt, panelReachBetween, panelCornerAngle, panelLeanAt,
   panelFacingAt, panelSpotFromRay, pushFromPanels, pushOutOfBoards, foldedPanelsOf, howFarOutside, panelUnder, pushOntoPanel,
@@ -52,7 +53,8 @@ const wallThickness = 0.3;
 const frontDepth = wallThickness / 2; // on the flat wall, the front face is at z = 0.15
 const plainWall = [{ height: 10, angle: 0 }];
 
-const wallMaterial = new THREE.MeshStandardMaterial({ color: "tan" });
+// The tan paint and the bolt holes are a picture (step 59, see walltexture.js).
+const wallMaterial = new THREE.MeshStandardMaterial({ map: wallPicture });
 // The joining strip between two lanes: a bit darker, so you can still see
 // where one climb ends. DoubleSide: it's a thin sheet, seen from both sides.
 const joinMaterial = new THREE.MeshStandardMaterial({ color: "#a8875a", side: THREE.DoubleSide });
@@ -685,6 +687,13 @@ function buildWall() {
       addSign(lane);
     }
   }
+
+  // Step 59: the wall makes shadows (an overhang on the wall below it), and
+  // shadows fall on it. A tag is flat on the wall, so it makes none itself.
+  for (const part of panelMeshes) {
+    part.castShadow = part.isMesh === true && part.userData.isSign !== true;
+    part.receiveShadow = true;
+  }
 }
 
 // Work out where each lane goes: your lane at 0, and the others side by side
@@ -726,6 +735,12 @@ function layOutLanes(stripRoutes, width, panelWidth) {
       lane.panels = panelsOfLane(lane.route, lane.centerX);
       lane.material = wallMaterial.clone();
     }
+    // Slide the lane's picture so the bolt holes line up with the other lanes
+    // (step 59): the grid starts at the first lane. Stacked panels measure x
+    // from the middle of their own lane, and connected panels from yours.
+    const gridStart = laidOut[0].centerX;
+    const pictureStart = lane.panelWall === undefined ? lane.centerX : 0;
+    lane.material.map = wallPictureForLane(laidOut.indexOf(lane), pictureStart - gridStart);
   }
   return laidOut;
 }
@@ -1056,7 +1071,7 @@ function tagFits(lane, pieces, spot, size) {
     // How far the hold is from the closest part of the tag (0: its middle is on the tag).
     const sideways = Math.max(0, Math.abs(lane.centerX + hold.x - spot.x) - halfWidth);
     const upDown = Math.max(0, Math.abs(hold.y - spot.y) - halfHeight);
-    // About how far the hold's shape reaches from its middle (see makeHoldShape in holds.js).
+    // About how far the hold's shape reaches from its middle (see holdshapes.js).
     const holdSize = (hold.kind === "finish" ? 0.22 : 0.15) * (hold.scale || 1);
     const holdReach = holdSize * (hold.type === "volume" ? 3 : 1.8);
     return Math.hypot(sideways, upDown) >= holdReach + tagHoldGap;

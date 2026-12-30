@@ -43,14 +43,22 @@ function resizeGame() {
 const sizeWatcher = new ResizeObserver(resizeGame);
 sizeWatcher.observe(gameArea);
 
-// 4. Lights. Without light, 3D objects look black.
-//    Ambient light: soft light that hits everything evenly.
-const ambientLight = new THREE.AmbientLight("white", 0.6);
-scene.add(ambientLight);
+// 4. Lights (step 59, part 2). Without light, 3D objects look black.
+//    How bright a spot gets depends on which way it faces: a slab tips up
+//    toward the lights, and an overhang tips away from them. So slabs look
+//    brighter and overhangs look darker, and you can see each wall's angle.
 
-//    Directional light: shines from one direction, like a big ceiling lamp.
-const lamp = new THREE.DirectionalLight("white", 1.5);
-lamp.position.set(5, 12, 8);
+//    The soft light: light that has bounced around the whole gym, so it comes
+//    from everywhere. Things facing up get the first color (the bright
+//    ceiling), things facing down get the second one (light bouncing off the
+//    floor), and a straight wall gets a mix. The number is how strong it is.
+const softLight = new THREE.HemisphereLight("white", "#b0a090", 1.4);
+scene.add(softLight);
+
+//    The main lamp: a slightly warm (yellowish) light that shines from one
+//    direction: from the right (4), from above (8) and from in front (10).
+const lamp = new THREE.DirectionalLight("#fff1dc", 2.2);
+lamp.position.set(4, 8, 10);
 scene.add(lamp);
 
 // 5. The climbing wall is built for each route in wall.js (step 33).
@@ -63,8 +71,9 @@ const floorShape = new THREE.PlaneGeometry(40, 12);
 const floorMaterial = new THREE.MeshStandardMaterial({ color: "dimgray" });
 const floor = new THREE.Mesh(floorShape, floorMaterial);
 floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true; // shadows can fall on it (see shadows.js)
 scene.add(floor);
 
-// Share these with the other files. (The lights and floor are already
-// in the scene, so no other file needs them.)
-export { gameArea, scene, camera, renderer };
+// Share these with the other files. (The soft light and floor are already
+// in the scene, so no other file needs them. shadows.js needs the lamp.)
+export { gameArea, scene, camera, renderer, lamp };

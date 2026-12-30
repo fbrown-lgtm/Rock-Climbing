@@ -1,5 +1,5 @@
 // worlds.js: the worlds (step 37). Each world is a group of routes.
-// A world unlocks once you have finished enough climbs in the world before it.
+// A world unlocks once you have finished enough climbs (see climbsToUnlock below).
 
 import { isCompleted } from "./account.js";
 
@@ -10,6 +10,8 @@ import { isCompleted } from "./account.js";
 // with no filler strips between them (see laneEdgesFor in wall.js).
 // climbsToUnlock: how many routes of the world BEFORE this one you must
 // finish (in normal mode) to open this one. 0 means it's always open.
+// countsAnyWorld: true means finished climbs from every world count, not only
+// from the world before.
 export const worlds = [
   {
     id: "world-1",
@@ -47,7 +49,8 @@ export const worlds = [
       "tall-wall-20", "long-stroll", "sidewinder", "stair-master", "tall-wall-30",
       "switchback", "tall-wall-25", "skyline", "long-haul"
     ],
-    climbsToUnlock: 4 // Amy (2026-12-27): was 0 while testing
+    climbsToUnlock: 4, // Amy (2026-12-27): was 0 while testing
+    countsAnyWorld: true // Amy (2026-12-27): 4 climbs from any world
   }
 ];
 
@@ -71,12 +74,24 @@ export function worldBefore(world) {
   return worlds[place - 1];
 }
 
+// How many finished climbs count toward unlocking this world?
+// (Climbs you made yourself are not in any world, so they never count.)
+export function climbsTowardUnlocking(world) {
+  if (world.countsAnyWorld) {
+    let count = 0;
+    for (const oneWorld of worlds) {
+      count = count + finishedClimbsIn(oneWorld);
+    }
+    return count;
+  }
+  return finishedClimbsIn(worldBefore(world));
+}
+
 // Is this world open? The first one always is. The others need enough
-// finished climbs in the world before them (climbsToUnlock).
+// finished climbs (climbsToUnlock).
 export function worldIsUnlocked(world) {
-  const previous = worldBefore(world);
-  if (previous === null) {
+  if (worldBefore(world) === null) {
     return true;
   }
-  return finishedClimbsIn(previous) >= world.climbsToUnlock;
+  return climbsTowardUnlocking(world) >= world.climbsToUnlock;
 }

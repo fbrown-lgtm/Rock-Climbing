@@ -1,0 +1,71 @@
+// walltexture.js: the picture on the climbing wall (step 59, part 1): speckled
+// tan paint with bolt holes, like in a real climbing gym.
+//
+// We draw ONE small square picture, 1 m by 1 m, and Three.js repeats it across
+// the whole wall like bathroom tiles. So the holes are only paint: there are
+// no extra 3D shapes to draw, and the game rules don't know about them.
+// Every spot on the wall already remembers its flat x and y in meters (its
+// "uv"), and that tells Three.js which part of the picture goes there.
+
+import * as THREE from "three";
+
+const pictureSize = 1024;   // how many pixels wide and tall the picture is (1 m of wall)
+const holesPerMeter = 5;    // 5 holes in a row, so they are 0.2 m apart
+const holeSize = 0.012;     // from a hole's middle to its edge, in meters
+const speckleCount = 6000;  // how many little dots of paint
+
+const canvas = document.createElement("canvas");
+canvas.width = pictureSize;
+canvas.height = pictureSize;
+const pen = canvas.getContext("2d");
+
+function drawDot(x, y, radius, color) {
+  pen.fillStyle = color;
+  pen.beginPath();
+  pen.arc(x, y, radius, 0, 2 * Math.PI);
+  pen.fill();
+}
+
+// 1. The paint: plain tan, with see-through light and dark speckles on it.
+pen.fillStyle = "tan";
+pen.fillRect(0, 0, pictureSize, pictureSize);
+for (let i = 0; i < speckleCount; i = i + 1) {
+  const radius = 1 + Math.random() * 4;
+  // Stay a dot's size away from the edges, so no speckle is cut in half
+  // where one tile meets the next.
+  const x = radius + Math.random() * (pictureSize - 2 * radius);
+  const y = radius + Math.random() * (pictureSize - 2 * radius);
+  const color = i % 2 === 0 ? "rgba(255, 255, 255, 0.28)" : "rgba(70, 40, 10, 0.28)";
+  drawDot(x, y, radius, color);
+}
+
+// 2. The bolt holes. The first one is half a gap in from the edge, so the gap
+//    is also right between the last hole of one tile and the first of the next.
+const gap = pictureSize / holesPerMeter;
+for (let row = 0; row < holesPerMeter; row = row + 1) {
+  for (let column = 0; column < holesPerMeter; column = column + 1) {
+    const x = (column + 0.5) * gap;
+    const y = (row + 0.5) * gap;
+    const radius = holeSize * pictureSize;
+    drawDot(x, y, radius * 1.35, "#a08562"); // a worn ring round the hole
+    drawDot(x, y, radius, "#2b2118");        // the dark hole
+  }
+}
+
+// 3. Turn the drawing into a picture Three.js can put on the wall.
+const wallPicture = new THREE.CanvasTexture(canvas);
+wallPicture.wrapS = THREE.RepeatWrapping; // repeat it sideways...
+wallPicture.wrapT = THREE.RepeatWrapping; // ...and upward
+wallPicture.colorSpace = THREE.SRGBColorSpace; // so "tan" comes out as the right tan
+wallPicture.anisotropy = 8;                    // stays sharp when seen at an angle
+
+// A copy of the picture, slid sideways by shiftX meters. On a strip each climb
+// has its own copy, slid so the rows of holes line up along the whole wall.
+// (The copies share the one drawing.)
+function wallPictureSlidBy(shiftX) {
+  const copy = wallPicture.clone();
+  copy.offset.x = shiftX;
+  return copy;
+}
+
+export { wallPicture, wallPictureSlidBy };

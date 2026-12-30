@@ -24,11 +24,12 @@
 // A panel must come later in the list than the panel it's attached to.
 
 import * as THREE from "three";
+import { wallPicture } from "./walltexture.js";
 
 // (polygonOffset draws the panels as if they were a tiny bit further away, so
 // the lines on their edges always show instead of flickering.)
 const panelMaterial = new THREE.MeshStandardMaterial({
-  color: "tan", polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1
+  map: wallPicture, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1
 });
 // Dark lines round each panel, so you can see where one ends and the next starts.
 const outlineMaterial = new THREE.LineBasicMaterial({ color: "#3b2a14" });
@@ -518,6 +519,12 @@ function makePanelMeshes(panelWall, frontZ, thickness, material = panelMaterial)
     // ...give it a thickness, so it's a solid board with its front at frontZ...
     const board = new THREE.ExtrudeGeometry(outline, { depth: thickness, bevelEnabled: false });
     board.translate(0, 0, frontZ - thickness);
+    // ...with no bolt holes on its thin sides (step 59): every spot there uses
+    // the same plain bit of the wall's picture. (groups[1] is the sides.)
+    const sides = board.groups[1];
+    for (let i = sides.start; i < sides.start + sides.count; i = i + 1) {
+      board.attributes.uv.setXY(i, 0, 0);
+    }
     // ...then fold it into place.
     board.applyMatrix4(matrices[panel.id]);
 

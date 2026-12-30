@@ -13,6 +13,9 @@ import { buildHolds, fadeOtherHolds, findHold, holdExtraCost, wallSpotFor, freeS
 import { buildWall, wallPoint, flatSpotFromRay, wallAngleAt, lanes, lightUpLane, panels, panelDirections, sheetAmounts, cornersAt, cornerWallLength, cornerAngleBetween, sideGap, reachBetween, cameraFacingAt, pushFromWall } from "./wall.js";
 import { panelWallIsOn, isOnPanels } from "./panels.js";
 import { addBentCopy, bendEverything } from "./bend.js";
+import { updateShadows } from "./shadows.js";
+import { addSolidLimb, updateSolidLimbs } from "./limbs.js";
+import { makeShirtShape, makeShortsShape, makeLimbEndShape } from "./outfit.js";
 import { setUpMaker } from "./maker.js";
 import { setUpGrader } from "./grader.js";
 // Load the account: saving, recording climbs, and the Account screen (account.js).
@@ -1254,7 +1257,7 @@ renderer.domElement.addEventListener("pointerdown", function (event) {
   // Shift + click on another limb's cube while holding one: pick it too (step 30).
   if (event.shiftKey && draggingLimb !== null && pickedUpWithKey) {
     aimLaser(event);
-    for (const hit of raycaster.intersectObjects(markerList)) {
+    for (const hit of raycaster.intersectObjects(markerList, false)) {
       const limb = hit.object.userData.limb;
       if (limb !== draggingLimb) {
         addSecondLimb(limb);
@@ -1270,7 +1273,7 @@ renderer.domElement.addEventListener("pointerdown", function (event) {
   }
 
   aimLaser(event);
-  const hits = raycaster.intersectObjects(markerList);
+  const hits = raycaster.intersectObjects(markerList, false);
   if (hits.length === 0) {
     // Not on a cube. With our dot, this starts turning the camera.
     // (Without it, the camera controls handle the drag.)
@@ -3098,7 +3101,8 @@ const saveCheckpointButton = document.getElementById("save-checkpoint");
 const ghostOpacity = 0.35; // 0 = invisible, 1 = solid
 
 const ghostMaterial = new THREE.MeshStandardMaterial({ color: "gray", transparent: true, opacity: ghostOpacity });
-const ghostBody = new THREE.Mesh(new THREE.CapsuleGeometry(torsoRadius, torsoMiddle), ghostMaterial);
+const ghostBody = new THREE.Mesh(makeShirtShape(climberSize), ghostMaterial);
+ghostBody.add(new THREE.Mesh(makeShortsShape(climberSize), ghostMaterial));
 ghostBody.visible = false;
 scene.add(ghostBody);
 
@@ -3113,13 +3117,13 @@ const ghostLines = {};
 
 for (const limb of limbNames) {
   const marker = new THREE.Mesh(
-    new THREE.BoxGeometry(0.2 * climberSize, 0.2 * climberSize, 0.2 * climberSize),
+    makeLimbEndShape(limb, climberSize), // a see-through hand or shoe (step 60)
     new THREE.MeshStandardMaterial({ color: limbColors[limb], transparent: true, opacity: ghostOpacity })
   );
   marker.visible = false;
   scene.add(marker);
   ghostMarkers[limb] = marker;
-  addBentCopy(marker);
+  const shownMarker = addBentCopy(marker);
 
   const line = new THREE.Line(
     new THREE.BufferGeometry(),
@@ -3128,7 +3132,7 @@ for (const limb of limbNames) {
   line.visible = false;
   scene.add(line);
   ghostLines[limb] = line;
-  addBentCopy(line);
+  addSolidLimb(addBentCopy(line), shownMarker, limb, ghostMaterial); // see-through arms and legs (step 60)
 }
 
 // Show or hide every part of the ghost.
@@ -3681,6 +3685,8 @@ function animate(time) {
   }
 
   bendEverything(); // move what you see onto the bent wall (step 34)
+  updateSolidLimbs(); // and put the solid arms and legs on their lines (step 60)
+  updateShadows(shownBody.position); // keep the shadows near the climber (step 59)
   renderer.render(scene, camera);
 }
 renderer.setAnimationLoop(animate);
