@@ -833,7 +833,7 @@ body {
   max-width: 160px;
 }
 
-/* The Completions screen (step 61). The top row: title, total progress, hardest climb. */
+/* The Completions screen (steps 61 and 62). The top row: title, Sort button, total progress, hardest climb. */
 #completions-top {
   display: flex;
   align-items: center;
@@ -851,6 +851,13 @@ body {
   margin: 0 0 6px 0;
 }
 
+#sort-button {
+  width: 110px; /* the same width for both words, so nothing moves when you click */
+  height: 30px;
+  font-size: 16px;
+  cursor: pointer;
+}
+
 #total-progress {
   width: 240px;
 }
@@ -863,24 +870,24 @@ body {
   font-weight: bold;
 }
 
-/* One column for each world, side by side. If they don't all fit, this part scrolls sideways. */
-#world-columns {
+/* The columns (one for each world, or one for each grade), side by side. If they don't all fit, this part scrolls sideways. */
+#climb-columns {
   display: flex;
   gap: 20px;
   padding: 20px 40px;
   overflow-x: auto;
 }
 
-.world-column {
+.climb-column {
   flex: 1;
-  min-width: 240px;
+  min-width: 200px;
   padding: 12px;
   border: 2px solid #777777;
   border-radius: 8px;
   background-color: #222222;
 }
 
-.world-column h2 {
+.climb-column h2 {
   margin: 0 0 10px 0;
 }
 
@@ -917,6 +924,19 @@ body {
 
 .climb-row.finished {
   background-color: #1d4a22;
+}
+
+/* The small box by the mouse that shows a climb's grade. */
+#grade-box {
+  display: none;
+  position: fixed; /* its spot is measured from the window's corner, like the mouse's */
+  padding: 6px 12px;
+  border: 2px solid #777777;
+  border-radius: 6px;
+  background-color: #0a0a0a;
+  font-weight: bold;
+  white-space: nowrap;
+  pointer-events: none; /* the mouse goes right through it */
 }
 
 #completions-back {

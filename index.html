@@ -62,11 +62,16 @@
       </div>
     </div>
 
-    <!-- The Completions screen (step 61): which climbs you've finished.
+    <!-- The Completions screen (steps 61 and 62): which climbs you've finished.
          js/tracker.js fills in the total, the hardest climb and the columns. -->
     <div id="completions-screen">
       <div id="completions-top">
         <h1>Completions</h1>
+        <div>
+          <p>Sort</p>
+          <!-- Switches the columns between World and Difficulty (step 62). -->
+          <button id="sort-button">World</button>
+        </div>
         <div>
           <p>Total progress</p>
           <div id="total-progress"></div>
@@ -76,8 +81,10 @@
           <div id="hardest-climb"></div>
         </div>
       </div>
-      <div id="world-columns"></div>
+      <div id="climb-columns"></div>
       <button id="completions-back">Back to menu</button>
+      <!-- The small box by the mouse with a climb's grade. It starts hidden. -->
+      <div id="grade-box"></div>
     </div>
 
     <!-- The Account screen: your saved statistics. JavaScript fills account-stats. -->

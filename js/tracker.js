@@ -1,36 +1,77 @@
-// tracker.js: the Completions screen (step 61). It shows one column for each
-// world, with a progress bar and that world's climbs from easiest to hardest.
+// tracker.js: the Completions screen (steps 61 and 62). It shows the climbs in
+// columns, one for each world or one for each grade (the Sort button switches).
+// Every column has a progress bar, and its climbs go from easiest to hardest.
 // The finished ones are green. At the top are your total progress and the
-// hardest climb you've finished.
+// hardest climb you've finished. Pointing at a climb shows its grade.
 // It only reads the saved account (account.js). It never changes it.
 
 import { allRoutes } from "./state.js";
 import { isCompleted } from "./account.js";
-import { worlds, finishedClimbsIn } from "./worlds.js";
-import { playBackToMenu } from "./sounds.js";
+import { worlds } from "./worlds.js";
+import { playBackToMenu, playSwitchWorld } from "./sounds.js";
 
 const completionsScreen = document.getElementById("completions-screen");
+const sortButton = document.getElementById("sort-button");
 const totalProgress = document.getElementById("total-progress");
 const hardestClimb = document.getElementById("hardest-climb");
-const worldColumns = document.getElementById("world-columns");
+const climbColumns = document.getElementById("climb-columns");
+const gradeBox = document.getElementById("grade-box");
 
-// The color of a climb's name, by its grade: easy grades are green, hard ones are blue.
-const gradeColors = {
-  "5.5": "#6fdc5a",
-  "5.6": "#6fdc5a",
-  "5.7": "#6fdc5a",
-  "5.8": "#ffe135",
-  "5.9": "#ffe135",
-  "5.10": "#ff9a2e",
-  "5.11": "#ff5a4d",
-  "5.12": "#d58bff",
-  "5.13": "#6db3ff"
-};
+// How the columns are sorted: "World" or "Difficulty". The Sort button changes it.
+let sortBy = "World";
 
-// All the climbs of one world, from the lowest grading score to the highest.
-function climbsInOrder(world) {
-  const climbs = allRoutes.filter(function (route) {
-    return world.routeIds.includes(route.id);
+// Every grade, from easiest to hardest.
+const grades = ["5.5", "5.6", "5.7", "5.8", "5.9", "5.10", "5.11", "5.12", "5.13"];
+
+// --- The color of a climb's name (step 62) ---
+// Each of these scores has its own color, written as [red, green, blue], from
+// 0 to 255 each. A score between two of them gets a mix of their colors.
+const colorStops = [
+  { score: 300, color: [111, 220, 90] },  // green
+  { score: 390, color: [255, 225, 53] },  // yellow
+  { score: 475, color: [255, 154, 46] },  // orange
+  { score: 525, color: [255, 90, 77] },   // red
+  { score: 575, color: [213, 139, 255] }, // purple
+  { score: 650, color: [109, 179, 255] }  // blue
+];
+
+// The color for a grading score, as text the browser understands, like "rgb(255, 190, 50)".
+function colorForScore(score) {
+  const first = colorStops[0];
+  const last = colorStops[colorStops.length - 1];
+  // Scores past either end get the color at that end.
+  const safeScore = Math.min(Math.max(score, first.score), last.score);
+
+  // Find the two stops this score is between.
+  let place = 1;
+  while (safeScore > colorStops[place].score) {
+    place = place + 1;
+  }
+  const before = colorStops[place - 1];
+  const after = colorStops[place];
+
+  // How far is it from one stop to the next? 0 is all "before", 1 is all "after".
+  const amount = (safeScore - before.score) / (after.score - before.score);
+  // Mix the red, then the green, then the blue.
+  const mixed = before.color.map(function (value, i) {
+    return Math.round(value + (after.color[i] - value) * amount);
+  });
+  return "rgb(" + mixed.join(", ") + ")";
+}
+
+// --- Picking and counting climbs ---
+
+// The world a climb is in. (undefined for a climb you made yourself.)
+function worldOf(climb) {
+  return worlds.find(function (world) {
+    return world.routeIds.includes(climb.id);
+  });
+}
+
+// Every climb that is in a world, from the lowest grading score to the highest.
+function climbsInOrder() {
+  const climbs = allRoutes.filter(function (climb) {
+    return worldOf(climb) !== undefined;
   });
   // sort() puts a before b when a.difficulty - b.difficulty is less than 0.
   climbs.sort(function (a, b) {
@@ -39,9 +80,19 @@ function climbsInOrder(world) {
   return climbs;
 }
 
-// Make a progress bar with text on it, like "5/11 (45.5%)", and give it back.
-function makeProgressBar(finished, total) {
-  const percent = finished / total * 100;
+// Only the finished climbs from a list.
+function finishedOnly(climbs) {
+  return climbs.filter(function (climb) {
+    return isCompleted(climb.id);
+  });
+}
+
+// --- Building the screen ---
+
+// Make a progress bar for a list of climbs, with text like "5/11 (45.5%)", and give it back.
+function makeProgressBar(climbs) {
+  const finished = finishedOnly(climbs).length;
+  const percent = finished / climbs.length * 100;
 
   const bar = document.createElement("div");
   bar.className = "progress-bar";
@@ -53,78 +104,131 @@ function makeProgressBar(finished, total) {
 
   const text = document.createElement("span");
   // toFixed(1) shows one number after the dot.
-  text.textContent = finished + "/" + total + " (" + percent.toFixed(1) + "%)";
+  text.textContent = finished + "/" + climbs.length + " (" + percent.toFixed(1) + "%)";
 
   bar.appendChild(fill);
   bar.appendChild(text);
   return bar;
 }
 
-// Make the column for one world and give it back.
-function makeWorldColumn(world) {
-  const column = document.createElement("div");
-  column.className = "world-column";
+// Put the grade box just below and right of the mouse.
+function moveGradeBox(event) {
+  // Near the right or bottom edge it stops, so it never leaves the window.
+  const mostLeft = window.innerWidth - gradeBox.offsetWidth - 8;
+  const mostTop = window.innerHeight - gradeBox.offsetHeight - 8;
+  gradeBox.style.left = Math.min(event.clientX + 14, mostLeft) + "px";
+  gradeBox.style.top = Math.min(event.clientY + 18, mostTop) + "px";
+}
 
-  const title = document.createElement("h2");
-  title.textContent = world.name;
-  column.appendChild(title);
-  column.appendChild(makeProgressBar(finishedClimbsIn(world), world.routeIds.length));
+function hideGradeBox() {
+  gradeBox.style.display = "none";
+}
 
-  for (const climb of climbsInOrder(world)) {
-    const row = document.createElement("p");
-    row.className = "climb-row";
-    row.textContent = climb.name;
-    row.style.color = gradeColors[climb.grade];
-    if (isCompleted(climb.id)) {
-      row.classList.add("finished"); // the green background (style.css)
-      row.textContent = "\u2713 " + climb.name; // \u2713 is a check mark
-    }
-    column.appendChild(row);
+// Make the row for one climb and give it back.
+function makeClimbRow(climb) {
+  const row = document.createElement("p");
+  row.className = "climb-row";
+  row.textContent = climb.name;
+  row.style.color = colorForScore(climb.difficulty);
+  if (isCompleted(climb.id)) {
+    row.classList.add("finished"); // the green background (style.css)
+    row.textContent = "\u2713 " + climb.name; // \u2713 is a check mark
   }
-  return column;
+
+  // Pointing at the row shows its grade in a small box that follows the mouse.
+  row.addEventListener("mouseenter", function (event) {
+    gradeBox.textContent = climb.grade + ", score " + climb.difficulty + ", " + worldOf(climb).name;
+    gradeBox.style.color = colorForScore(climb.difficulty);
+    gradeBox.style.display = "block";
+    moveGradeBox(event);
+  });
+  row.addEventListener("mousemove", moveGradeBox);
+  row.addEventListener("mouseleave", hideGradeBox);
+  return row;
+}
+
+// Make one column (a title, a progress bar and the climbs) and add it to the screen.
+function addColumn(title, climbs) {
+  const column = document.createElement("div");
+  column.className = "climb-column";
+
+  const heading = document.createElement("h2");
+  heading.textContent = title;
+  column.appendChild(heading);
+  column.appendChild(makeProgressBar(climbs));
+
+  for (const climb of climbs) {
+    column.appendChild(makeClimbRow(climb));
+  }
+  climbColumns.appendChild(column);
+}
+
+// Fill in the columns: one for each world, or one for each grade.
+function showColumns() {
+  sortButton.textContent = sortBy;
+  climbColumns.innerHTML = ""; // clear the old columns
+  climbColumns.scrollLeft = 0; // start at the first column again
+  const climbs = climbsInOrder();
+
+  if (sortBy === "World") {
+    for (const world of worlds) {
+      addColumn(world.name, climbs.filter(function (climb) {
+        return worldOf(climb) === world;
+      }));
+    }
+  } else {
+    for (const grade of grades) {
+      const climbsOfGrade = climbs.filter(function (climb) {
+        return climb.grade === grade;
+      });
+      // Skip a grade that has no climbs yet (5.5 right now).
+      if (climbsOfGrade.length > 0) {
+        addColumn(grade, climbsOfGrade);
+      }
+    }
+  }
 }
 
 // Fill in the top of the screen: total progress and the hardest climb.
 // Only climbs that are in a world count, not the ones you made.
 function showTotals() {
-  let finished = 0;
-  let total = 0;
-  let hardest = null; // the hardest finished climb found so far
-
-  for (const world of worlds) {
-    finished = finished + finishedClimbsIn(world);
-    total = total + world.routeIds.length;
-    for (const climb of climbsInOrder(world)) {
-      if (isCompleted(climb.id) && (hardest === null || climb.difficulty > hardest.difficulty)) {
-        hardest = climb;
-      }
-    }
-  }
-
+  const climbs = climbsInOrder();
   totalProgress.innerHTML = ""; // clear the old bar
-  totalProgress.appendChild(makeProgressBar(finished, total));
+  totalProgress.appendChild(makeProgressBar(climbs));
 
-  if (hardest === null) {
+  const finished = finishedOnly(climbs);
+  if (finished.length === 0) {
     hardestClimb.textContent = "None yet";
     hardestClimb.style.color = "white";
   } else {
+    // They go from easiest to hardest, so the last one is the hardest.
+    const hardest = finished[finished.length - 1];
     hardestClimb.textContent = hardest.name;
-    hardestClimb.style.color = gradeColors[hardest.grade];
+    hardestClimb.style.color = colorForScore(hardest.difficulty);
   }
 }
 
 // Draw everything again from the saved account, then show the screen.
 function showCompletions() {
   showTotals();
-  worldColumns.innerHTML = ""; // clear the old columns
-  for (const world of worlds) {
-    worldColumns.appendChild(makeWorldColumn(world));
-  }
+  showColumns();
   completionsScreen.style.display = "block";
 }
+
+// The Sort button switches between World and Difficulty, then redraws the columns.
+sortButton.addEventListener("click", function () {
+  if (sortBy === "World") {
+    sortBy = "Difficulty";
+  } else {
+    sortBy = "World";
+  }
+  playSwitchWorld();
+  showColumns();
+});
 
 document.getElementById("completions-button").addEventListener("click", showCompletions);
 document.getElementById("completions-back").addEventListener("click", function () {
   playBackToMenu();
+  hideGradeBox();
   completionsScreen.style.display = "none";
 });
