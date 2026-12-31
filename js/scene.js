@@ -76,6 +76,14 @@ floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true; // shadows can fall on it (see shadows.js)
 scene.add(floor);
 
+// A round mat, for the round wall (step 72). wall.js shows one mat or the other.
+const roundFloorRadius = 18; // the steepest side sticks out to about 13 m from the middle
+const roundFloor = new THREE.Mesh(new THREE.CircleGeometry(roundFloorRadius, 64), floorMaterial);
+roundFloor.rotation.x = -Math.PI / 2;
+roundFloor.receiveShadow = true;
+roundFloor.visible = false;
+scene.add(roundFloor);
+
 // Share these with the other files. (The soft light is already in the scene,
 // so no other file needs it. shadows.js needs the lamp, and wall.js the floor.)
-export { gameArea, scene, camera, renderer, lamp, floor, floorWidth };
+export { gameArea, scene, camera, renderer, lamp, floor, floorWidth, roundFloor };

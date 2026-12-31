@@ -328,12 +328,17 @@ function panelLeanAt(x, y) {
   return -Math.asin(Math.max(-1, Math.min(1, panelUnder(x, y).out.y)));
 }
 
+// The arrow straight out from the wall at a map spot. Near a fold it's a mix of the panels.
+function panelOutAt(x, y) {
+  return smoothDirectionAt(x, y, "out");
+}
+
 // Which way the camera should face at a map spot, in radians. tilt is how much
 // the wall leans, and turn is how far round it's turned: 0 faces straight out,
 // and above 0 faces more to the left. Near a fold it's a mix of both panels, so
 // in a corner the camera looks right into it.
 function panelFacingAt(x, y) {
-  const out = smoothDirectionAt(x, y, "out");
+  const out = panelOutAt(x, y);
   const up = smoothDirectionAt(x, y, "up");
   const tilt = -Math.asin(Math.max(-1, Math.min(1, out.y)));
   // The turn comes from the sideways part of "out". But a flat roof's "out"
@@ -537,7 +542,7 @@ function makePanelMeshes(panelWall, frontZ, thickness, material = panelMaterial)
 }
 
 export {
-  foldPanels, makePanelMeshes, usePanelWall, panelWallIsOn, isOnPanels, panelPointAt, panelReachBetween, panelCornerAngle, panelLeanAt, panelFacingAt,
+  foldPanels, makePanelMeshes, usePanelWall, panelWallIsOn, isOnPanels, panelPointAt, panelReachBetween, panelCornerAngle, panelLeanAt, panelFacingAt, panelOutAt,
   panelSpotFromRay, keepOnPanels, pushFromPanels, pushOutOfBoards, foldedPanelsOf, howFarOutside, panelIdAt, sidesOf,
   panelUnder, pushOntoPanel, movePanelWall, panelMaterial
 };

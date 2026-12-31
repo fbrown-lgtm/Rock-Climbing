@@ -8,7 +8,7 @@ export const sloperSlab = {
   id: "sloper-slab",
   name: "Sloper Slab",
   grade: "5.9",
-  difficulty: 421, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  difficulty: 401, // the grading score, from the test climber in js/grader.js (2026-12-31)
   holdColor: "green",
 
   // The wall: one straight panel, 15 tall (Amy made every climb 5 longer).

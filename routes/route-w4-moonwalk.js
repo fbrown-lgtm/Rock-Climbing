@@ -1,6 +1,7 @@
 // Route data for "Moonwalk" (step 68), in World 4.
 // The steepest climb in World 4: 60 degrees, almost a roof. It goes sideways across the
 // steep part, so climb it fast. Then it goes back to the left on many kinds of holds.
+// The straight end is easier, mostly on jugs (Amy).
 // (What each part of a hold means is explained in route-5-6.js.)
 
 import { world4Sections } from "./world-4-wall.js";
@@ -12,8 +13,8 @@ const section = world4Sections[6];
 export const moonwalk = {
   id: "moonwalk",
   name: "Moonwalk",
-  grade: "5.14",
-  difficulty: 716, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  grade: "5.12",
+  difficulty: 596, // the grading score, from the test climber in js/grader.js (2026-12-31)
   holdColor: "cyan",
 
   // Which section it stands on (see stripRoutesFor in js/wall.js), and that
@@ -58,13 +59,13 @@ export const moonwalk = {
     { id: "h23", kind: "normal", type: "gaston", x: 0.9, y: 11.6, side: "left" },
     { id: "h24", kind: "normal", type: "rail", x: 0.1, y: 12.1 },
     { id: "h25", kind: "normal", type: "volume", x: 0.4, y: 13.4, shape: "wedge" },
-    { id: "h26", kind: "normal", type: "gaston", x: -0.2, y: 14, side: "right" },
+    { id: "h26", kind: "normal", type: "jug", x: -0.2, y: 14 },
     { id: "h27", kind: "normal", type: "jug", x: -0.4, y: 14.3 },
-    { id: "h28", kind: "normal", type: "pinch", x: -0.2, y: 14.6 },
+    { id: "h28", kind: "normal", type: "jug", x: -0.2, y: 14.6 },
     { id: "h29", kind: "normal", type: "sloper", x: -0.5, y: 15 },
     { id: "h30", kind: "normal", type: "jug", x: 0, y: 15.7 },
-    { id: "h31", kind: "normal", type: "pocket", x: -0.6, y: 16.6 },
-    { id: "h32", kind: "normal", type: "sidepull", x: -0.1, y: 16.6, side: "right" },
+    { id: "h31", kind: "normal", type: "jug", x: -0.6, y: 16.6 },
+    { id: "h32", kind: "normal", type: "jug", x: -0.1, y: 16.6 },
     { id: "h33", kind: "normal", type: "horn", x: -0.6, y: 17.2 },
     { id: "h34", kind: "finish", type: "jug", x: 0, y: 18.4 }
   ]

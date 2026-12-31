@@ -47,25 +47,29 @@ import { tightrope } from "../routes/route-w4-tightrope.js";
 import { batCave } from "../routes/route-w4-bat-cave.js";
 import { undertow } from "../routes/route-w4-undertow.js";
 import { moonwalk } from "../routes/route-w4-moonwalk.js";
+import { buriedTreasure } from "../routes/route-w5-buried-treasure.js";
+import { shipwreck } from "../routes/route-w5-shipwreck.js";
 
 // Every route in the game. The menu shows one card for each.
 // New routes get imported above and added to this list.
 export const allRoutes = [
   // World 1 (in order of their grading scores; five of them are from step 58)
-  warmUpWall, firstSteps, hornSection, edgeWalk, holdSampler, sloperSlab, pocketLine,
+  warmUpWall, firstSteps, edgeWalk, hornSection, holdSampler, pocketLine, sloperSlab,
   underclingRoof, sideStreet, tightSqueeze, crimpTower,
   // World 2 (in order of their scores; leanBack, halfwayRoof and underdog are from step 58,
   // slowDance, coolDown and pinball came after step 68)
-  slowDance, coolDown, angleTest, leanBack, halfwayRoof, slabDance, underdog, theProw,
-  caveRoof, pinball,
+  slowDance, coolDown, angleTest, leanBack, halfwayRoof, slabDance, underdog, caveRoof,
+  theProw, pinball,
   // World 3 (in order of their scores; longStroll, stairMaster, switchback and skyline are from step 58,
   // nightShift came after step 68)
   longStroll, tallWall20, sidewinder, nightShift, stairMaster, tallWall25, tallWall30,
-  longHaul, switchback, skyline,
+  switchback, skyline, longHaul,
   // World 4 (in order of their scores; the first six are from step 67, the hard ones from step 68,
   // hermitCrab came later)
-  frontPorch, drifter, zigzag, picnic, crabWalk, crosswind, hermitCrab, coldFeet,
-  tightrope, moonwalk, undertow, batCave
+  frontPorch, drifter, picnic, zigzag, crabWalk, crosswind, hermitCrab, coldFeet,
+  tightrope, moonwalk, undertow, batCave,
+  // World 5 (step 73, in order of their scores)
+  buriedTreasure, shipwreck
 ];
 
 export const game = {

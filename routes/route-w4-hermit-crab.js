@@ -15,7 +15,7 @@ export const hermitCrab = {
   id: "hermit-crab",
   name: "Hermit Crab",
   grade: "5.10",
-  difficulty: 494, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  difficulty: 452, // the grading score, from the test climber in js/grader.js (2026-12-31)
   holdColor: "orchid",
 
   // Which section it stands on (see climbsOnSections in js/wall.js), and that

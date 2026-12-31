@@ -29,6 +29,7 @@ function makeNewAccount() {
     totalAscents: 0,
     lostStamina: 0,       // stamina you lost by hitting the ground, that isn't back yet (stamina.js)
     topropeAscents: {},   // per route: how many times you finished it on a toprope (step 69)
+    finishedBoulders: [], // the ids of the boulders you've finished (Amy)
     ascentsByDifficulty: {},  // per grade, filled in as you climb
     totalFalls: 0,
     timeClimbed: 0        // in seconds
@@ -62,6 +63,10 @@ function loadAccount() {
     // And accounts from before lead climbing don't have this number.
     if (saved.lostStamina === undefined) {
       saved.lostStamina = 0;
+    }
+    // And older accounts don't have this list.
+    if (saved.finishedBoulders === undefined) {
+      saved.finishedBoulders = [];
     }
     return saved;
   } catch (error) {
@@ -126,6 +131,15 @@ function recordTopropeAscent() {
   }
   const id = game.route.id;
   account.topropeAscents[id] = (account.topropeAscents[id] || 0) + 1; // (|| 0: use 0 if there's none yet)
+  saveAccount();
+}
+
+// Finished a boulder. It isn't an ascent, but it turns green in the Pick a boulder pop-up (Amy).
+function recordBoulder() {
+  if (account.finishedBoulders.includes(game.route.id)) {
+    return; // it's on the list already
+  }
+  account.finishedBoulders.push(game.route.id);
   saveAccount();
 }
 
@@ -308,6 +322,7 @@ export {
   saveAccount,
   recordAscent,
   recordTopropeAscent,
+  recordBoulder,
   recordHighPoint,
   recordFall,
   addClimbSecond,

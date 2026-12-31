@@ -6,8 +6,8 @@
 export const edgeWalk = {
   id: "edge-walk",
   name: "Edge Walk",
-  grade: "5.9",
-  difficulty: 405, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  grade: "5.7",
+  difficulty: 359, // the grading score, from the test climber in js/grader.js (2026-12-31)
   holdColor: "yellow",
 
   // The wall's panels, from the bottom up (see js/wall.js).

@@ -164,13 +164,20 @@ function makeClimbRow(climb) {
 }
 
 // Make one column (a title, a progress bar and the climbs) and add it to the screen.
-function addColumn(title, climbs) {
+// smallTitle goes under the title, like "World 1". A grade's column doesn't have one ("").
+function addColumn(title, smallTitle, climbs) {
   const column = document.createElement("div");
   column.className = "climb-column";
 
   const heading = document.createElement("h2");
   heading.textContent = title;
   column.appendChild(heading);
+  if (smallTitle !== "") {
+    const smallHeading = document.createElement("p");
+    smallHeading.className = "column-world";
+    smallHeading.textContent = smallTitle;
+    column.appendChild(smallHeading);
+  }
   column.appendChild(makeProgressBar(climbs));
 
   for (const climb of climbs) {
@@ -191,7 +198,7 @@ function showColumns() {
       if (hasClimbs(world) === false) {
         continue; // only a wall so far, so there's nothing to finish (step 66)
       }
-      addColumn(world.name, climbs.filter(function (climb) {
+      addColumn(world.title, world.name, climbs.filter(function (climb) {
         return worldOf(climb) === world;
       }));
     }
@@ -202,7 +209,7 @@ function showColumns() {
       });
       // Skip a grade that has no climbs yet (like 5.0 right now).
       if (climbsOfGrade.length > 0) {
-        addColumn(grade, climbsOfGrade);
+        addColumn(grade, "", climbsOfGrade);
       }
     }
   }

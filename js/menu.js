@@ -9,7 +9,7 @@ import { account, isCompleted, isOnlyToproped, isLiked, toggleLike, resetAccount
 import { startClimbText, showLostStamina } from "./stamina.js";
 import { resetKeys } from "./settings.js";
 import { resetMakerRoute, deleteMyRoute, gradeMyRoute, watchMyRoute, showMyProblem, editMyRoute } from "./maker.js";
-import { worlds, hasClimbs, finishedClimbsIn, climbsTowardUnlocking, hasGradeToUnlock, worldBefore, worldIsUnlocked } from "./worlds.js";
+import { worlds, hasClimbs, finishedClimbsIn, climbsTowardUnlocking, finishedOfGrade, worldBefore, worldIsUnlocked } from "./worlds.js";
 import {
   playLike, playSwitchWorld, playResetAccount, playSearchType, playHoverClimb, playGradeButton, playCheckbox
 } from "./sounds.js";
@@ -23,6 +23,7 @@ const noRoutesText = document.getElementById("no-routes");
 const myRouteList = document.getElementById("my-route-list");
 const noMyRoutesText = document.getElementById("no-my-routes");
 const worldName = document.getElementById("world-name");
+const worldNumber = document.getElementById("world-number"); // "World 1", small, under the name
 const worldInfo = document.getElementById("world-info");
 const filters = document.getElementById("filters");
 
@@ -109,6 +110,7 @@ function showRouteCards() {
 
   if (chosenWorld === "mine") {
     worldName.textContent = "My climbs";
+    worldNumber.textContent = ""; // it's not a world, so it has no number
     worldInfo.textContent = countMyRoutes() + " routes you made";
     filters.style.display = "block";
     showGradeButtons();
@@ -116,13 +118,14 @@ function showRouteCards() {
     return;
   }
 
+  worldNumber.textContent = chosenWorld.name;
   if (hasClimbs(chosenWorld) === false) {
     // Only a wall so far (step 66), so there are no cards or filters to show.
-    worldName.textContent = chosenWorld.name;
+    worldName.textContent = chosenWorld.title;
     worldInfo.textContent = "Climbs coming soon";
     showNoCards();
   } else if (worldIsUnlocked(chosenWorld)) {
-    worldName.textContent = chosenWorld.name;
+    worldName.textContent = chosenWorld.title;
     worldInfo.textContent = "Finished " + finishedClimbsIn(chosenWorld) + " of " + chosenWorld.routeIds.length + " climbs";
     filters.style.display = "block";
     showGradeButtons();
@@ -133,15 +136,18 @@ function showRouteCards() {
     if (chosenWorld.countsAnyWorld) {
       place = "any world";
     }
-    worldName.textContent = "\u{1F512} " + chosenWorld.name; // \u{1F512} is a lock
+    worldName.textContent = "\u{1F512} " + chosenWorld.title; // \u{1F512} is a lock
     worldName.classList.add("locked");
     worldInfo.textContent = "Finish " + chosenWorld.climbsToUnlock + " climbs in " + place +
       " to unlock (" + climbsTowardUnlocking(chosenWorld) + "/" + chosenWorld.climbsToUnlock + ")";
-    if (chosenWorld.gradeToUnlock !== undefined) {
-      // One of those climbs must have exactly this grade (step 67).
-      const gradeCount = hasGradeToUnlock(chosenWorld) ? 1 : 0;
-      worldInfo.textContent = worldInfo.textContent + ". One of them must be exactly " +
-        chosenWorld.gradeToUnlock + ", without toprope (" + gradeCount + "/1)";
+    if (chosenWorld.gradesToUnlock !== undefined) {
+      // Some of those climbs must have exactly these grades (steps 67 and 73). This makes
+      // a list like: 2 of exactly 5.10 (1/2), 1 of exactly 5.11 (0/1)
+      const gradeTexts = chosenWorld.gradesToUnlock.map(function (needed) {
+        const finished = Math.min(finishedOfGrade(needed.grade), needed.count);
+        return needed.count + " of exactly " + needed.grade + " (" + finished + "/" + needed.count + ")";
+      });
+      worldInfo.textContent = worldInfo.textContent + ". They must include, without toprope: " + gradeTexts.join(", ");
     }
     showNoCards();
   }

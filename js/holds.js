@@ -6,7 +6,7 @@
 import * as THREE from "three";
 import { scene } from "./scene.js";
 import { game } from "./state.js";
-import { wallPoint, lanes, wallFacing, laneLeft, laneRight, climbsOnSameWall } from "./wall.js";
+import { wallPoint, lanes, wallFacing, laneLeft, laneRight, climbsOnSameWall, ringIsOn, turnAroundRing } from "./wall.js";
 import { panelWallIsOn, isOnPanels } from "./panels.js";
 import { makeHoldShape } from "./holdshapes.js";
 import { volumeShapes, hasVolumeShape, isWedge, makeVolumeShape, isOnVolumeShape, volumeDepthAt, volumeSurfaceAt, facingOf, shapeNameOf } from "./volumes.js";
@@ -85,6 +85,10 @@ function buildHolds() {
           continue;
         }
         addHoldMesh(hold, climb.holdColor, lane.centerX, lane.panels, false, climb.holds);
+        if (ringIsOn()) {
+          // On a round wall the hold turns to its own side, together with the wall (step 73).
+          turnAroundRing(holdMeshes[holdMeshes.length - 1], lane);
+        }
       }
     }
   }

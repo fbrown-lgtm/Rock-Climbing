@@ -7,7 +7,7 @@
 
 import * as THREE from "three";
 import { scene } from "./scene.js";
-import { wallPoint, tiltAt, panels, panelDirections, sheetAmounts, wallFacing, cornerWallLength, sideGap, reachBetween, pushFromWall } from "./wall.js";
+import { wallPoint, tiltAt, panels, panelDirections, sheetAmounts, wallFacing, wallOutBehind, cornerWallLength, sideGap, reachBetween, pushFromWall } from "./wall.js";
 import { panelWallIsOn } from "./panels.js";
 import { scaledHoldFrontAt, limbOnVolumeHold } from "./holds.js";
 
@@ -102,8 +102,33 @@ const bending = { isOn: true };
 
 // Put every shown copy on the real wall. Called every frame (and before
 // placing the camera).
+// The climber's body: the flat one, and the one you see.
+function findBodyPair() {
+  return bentPairs.find(function (pair) {
+    return pair.flat.userData.isClimberBody;
+  });
+}
+
+// The body that the rules for falling use. You never see it. The body you see can lean
+// out from the wall, and turns the right way in a crack, but that's only for looks. This
+// one doesn't do that, so the looks never change how far you fall (Amy).
+const fallBody = new THREE.Object3D(); // just a place and a turn, with no shape
+
+function placeFallBody(flat, z) {
+  const p = flat.position;
+  fallBody.position.copy(wallPoint(p.x, p.y, z));
+  const ownTurn = new THREE.Quaternion().setFromEuler(flat.rotation);
+  fallBody.quaternion.copy(wallFacing(p.x, p.y, z, panels, false)).multiply(ownTurn);
+  fallBody.scale.copy(flat.scale);
+  keepOffWall(fallBody, p.y);
+}
+
 function bendEverything() {
   if (bending.isOn === false) {
+    // Falling or hanging: the rules use the body you see.
+    const shown = findBodyPair().shown;
+    fallBody.position.copy(shown.position);
+    fallBody.quaternion.copy(shown.quaternion);
     return;
   }
   const standingFeet = findStandingFeet();
@@ -155,10 +180,12 @@ function bendEverything() {
       }
       if (pair.keepsOffWall) {
         keepOffWall(shown, p.y);
+        placeFallBody(flat, z);
       }
     }
   }
   spreadMatchedCubes();
+  leanBodyOut();
   for (const pair of bentPairs) {
     if (pair.flat.userData.shownJoint !== undefined) {
       bendOverHolds(pair.flat, pair.shown, standingFeet);
@@ -251,9 +278,7 @@ function drawStandingUp() {
   if (standing.amount === 0) {
     return;
   }
-  const bodyPair = bentPairs.find(function (pair) {
-    return pair.flat.userData.isClimberBody;
-  });
+  const bodyPair = findBodyPair();
   const cubes = {}; // the shown cubes, by limb name
   for (const pair of bentPairs) {
     if (pair.flat.userData.limb !== undefined) {
@@ -278,6 +303,8 @@ function drawStandingUp() {
 
   bodyPair.shown.position.copy(turned(bodyPair.shown.position));
   bodyPair.shown.quaternion.premultiply(turn);
+  fallBody.position.copy(turned(fallBody.position));
+  fallBody.quaternion.premultiply(turn);
   for (const limb of standing.freeLimbs) {
     cubes[limb].position.copy(turned(cubes[limb].position));
     cubes[limb].quaternion.premultiply(turn);
@@ -457,6 +484,80 @@ function keepOffPanels(shown) {
   }
 }
 
+// Leaning out (Amy): in a crack, a corner or where a wall meets a roof, your hands
+// and feet are on walls with different angles. The holds can be close to the body
+// there, so the arms and legs folded up a lot and stuck out in front of it. Climbers
+// lean back then. So the body moves straight out from the wall until the arms and
+// legs are stretched enough. On one flat wall it stays where it is.
+// Looks only: the rules use the flat body, which doesn't move.
+const twoAngles = 20 * Math.PI / 180; // walls this far apart count as different (20 degrees)
+const stretchedEnough = 0.55; // 0 = folded up, 1 = straight (the average of all four)
+const farthestLeanOut = 0.7;  // in meters
+const leanOutStep = 0.005;    // try it a little at a time
+const leanOutSpeed = 0.2;     // how much of the way it moves each frame, so it doesn't jump
+let leanOut = 0;              // how far the body leans out right now
+
+function leanBodyOut() {
+  const shown = findBodyPair().shown;
+  const out = new THREE.Vector3(0, 0, 1).applyQuaternion(shown.quaternion);
+  const limbs = findStretchedLimbs(shown);
+  const leansOut = isOnTwoAngles();
+  let lean = 0;
+  while (leansOut && lean < farthestLeanOut) {
+    const next = stretchesAt(limbs, out, lean + leanOutStep);
+    const average = (next[0] + next[1] + next[2] + next[3]) / 4;
+    if (average > stretchedEnough || Math.max(...next) > 1) {
+      break; // stretched enough, or an arm or leg would be too short
+    }
+    lean = lean + leanOutStep;
+  }
+  // Standing up on a slab or hanging from your hands, the body has its own spot
+  // (see drawStandingUp), so it doesn't lean out there.
+  const wanted = lean * (1 - standing.amount);
+  leanOut = leanOut + (wanted - leanOut) * leanOutSpeed;
+  shown.position.addScaledVector(out, leanOut);
+}
+
+// Are any two of the hands and feet on walls that face different ways?
+function isOnTwoAngles() {
+  const outs = []; // for each hand and foot, the arrow straight out from the wall behind it
+  for (const pair of bentPairs) {
+    if (pair.flat.userData.limb !== undefined) {
+      outs.push(wallOutBehind(pair.flat.position.x, pair.flat.position.y));
+    }
+  }
+  return outs.some(function (one) {
+    return outs.some(function (other) {
+      return one.angleTo(other) >= twoAngles;
+    });
+  });
+}
+
+// For each arm and leg: the arrow from the shoulder or hip to the hand or foot
+// you see, and how long the limb is.
+function findStretchedLimbs(shown) {
+  const limbs = [];
+  for (const pair of bentPairs) {
+    const { lineLimb, joinSpot, partLength } = pair.flat.userData;
+    if (joinSpot === undefined) {
+      continue; // not an arm or leg
+    }
+    const cube = bentPairs.find(function (other) {
+      return other.flat.userData.limb === lineLimb;
+    });
+    const shoulder = joinSpot.clone().applyQuaternion(shown.quaternion).add(shown.position);
+    limbs.push({ arrow: cube.shown.position.clone().sub(shoulder), length: 2 * partLength });
+  }
+  return limbs;
+}
+
+// How stretched is each arm and leg if the body leans out this far?
+function stretchesAt(limbs, out, lean) {
+  return limbs.map(function (limb) {
+    return limb.arrow.clone().addScaledVector(out, -lean).length() / limb.length;
+  });
+}
+
 // Step 49: is any spot along the body too close to (or inside) the turned
 // wall past a corner's fold? Then push it out from that wall. Gives back
 // true if it pushed.
@@ -497,4 +598,4 @@ function pushOutOfCornerWall(spot, shown, corner, panel) {
   return false;
 }
 
-export { addBentCopy, bendEverything, bending, standing };
+export { addBentCopy, bendEverything, bending, standing, fallBody };

@@ -1,12 +1,14 @@
 // grader.js: grades a climb with Amy's formula.
 //
 //   score = stamina used + 20 x (10 - average position) + angle points
-//           + height points
+//           + height points + angle change points
 //
 // The angle points are 1 for each degree of overhang, or -3 for each degree of
 // slab (see anglePointsFor).
 // On a climb longer than 14 m, the stamina counts less (see staminaForGrade).
 // A climb taller than 15 m gets height points (see heightPointsFor).
+// Every time the wall's angle changes on the way up adds 5 points (see
+// angleChangePointsFor).
 //
 // To know the stamina and the positions, someone has to climb it. So a "test
 // climber" looks for the way to the finish that uses the least stamina. It uses
@@ -28,16 +30,18 @@ import {
   keepBodySpotsIn, stretchPairToward, updateClimber
 } from "./climber.js";
 
-const secondsPerMove = 3;       // the test climber takes this long for each move
+const secondsPerMove = 2.5;     // the test climber takes this long for each move (Amy: was 3)
 const fullLength = 14;          // meters of a climb that count fully for the grade
 const extraLengthCounts = 1 / 2; // each meter after that counts as half (Amy)
 const pointsPerOverhangDegree = 1; // the score goes up this much for each degree of overhang (Amy: was 3)
 const pointsPerSlabDegree = 3;     // and down this much for each degree of slab
+const pointsPerAngleChange = 5;    // the score goes up this much each time the wall's angle changes (Amy)
 // Height points (Amy): what each meter adds to the score, from this height up.
 const heightSteps = [
   { from: 15, to: 20, pointsPerMeter: 1 },
   { from: 20, to: 25, pointsPerMeter: 2 },
-  { from: 25, to: 55, pointsPerMeter: 6 },
+  { from: 25, to: 30, pointsPerMeter: 6 },
+  { from: 30, to: 55, pointsPerMeter: 10 },
   { from: 55, to: Infinity, pointsPerMeter: 8 } // only a secret climb may be this tall
 ];
 const grabGap = 0.3;            // a cube this close to a hold grabs it (the same as in the game)
@@ -803,6 +807,20 @@ function anglePointsFor(averageAngle) {
   return averageAngle * pointsPerSlabDegree; // the angle is below 0, so this is below 0 too
 }
 
+// The angle change part of the score. "wallAngles" has the wall's angle in degrees
+// at each position on the way up, in order. Count how often an angle is different
+// from the one just before it.
+// Example: straight, then an overhang, then straight again is 2 changes, so 10 points.
+function angleChangePointsFor(wallAngles) {
+  let changes = 0;
+  for (let i = 1; i < wallAngles.length; i++) {
+    if (wallAngles[i] !== wallAngles[i - 1]) {
+      changes = changes + 1;
+    }
+  }
+  return changes * pointsPerAngleChange;
+}
+
 // The height part of the score. "height" is how high the finish hold is, in meters.
 // Every meter only gets the points of its own step.
 // Example: 30 m has 5 meters in each of the first three steps, so
@@ -862,13 +880,15 @@ async function workOutGrade(isCancelled, isLong, showTime, whenShown) {
     return known.facts.get(position);
   });
   const averagePosition = average(facts.slice(1).map(function (one) { return one.score; }));
-  const averageAngle = average(facts.map(function (one) { return one.wallAngle; }));
+  const wallAngles = facts.map(function (one) { return one.wallAngle; });
+  const averageAngle = average(wallAngles);
   const staminaPart = staminaForGrade(wayUp.stamina, rules.climbLength());
   const finish = game.route.holds.find(function (hold) {
     return hold.kind === "finish";
   });
   const score = Math.round(
-    staminaPart + 20 * (10 - averagePosition) + anglePointsFor(averageAngle) + heightPointsFor(finish.y)
+    staminaPart + 20 * (10 - averagePosition) + anglePointsFor(averageAngle) +
+    heightPointsFor(finish.y) + angleChangePointsFor(wallAngles)
   );
   return { grade: gradeForScore(score), score: score, usedSpecialMoves: usedSpecialMoves, ranOutOfTime: false, wayUp: wayUp.positions };
 }

@@ -9,7 +9,7 @@ export const pinball = {
   id: "pinball",
   name: "Pinball",
   grade: "5.12",
-  difficulty: 581, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  difficulty: 550, // the grading score, from the test climber in js/grader.js (2026-12-31)
   holdColor: "hotpink",
 
   // This wall fills the gap between Cave Roof and Cool Down, so it's made

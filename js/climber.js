@@ -172,6 +172,7 @@ for (const limb of limbNames) {
   line.userData.shownJoint = addBentCopy(joint);
   line.userData.lineLimb = limb; // which limb this line draws
   line.userData.partLength = maxLimbStretch[limb] / 2;
+  line.userData.joinSpot = limbJoinSpot[limb]; // where it joins the body, for leanBodyOut in bend.js
 
   // The solid arm or leg you see is drawn on the line (step 60, see limbs.js).
   // Arms get a sleeve of the shirt, and legs get a leg of the shorts.
@@ -1322,6 +1323,7 @@ export {
   aLimbIsInBody,
   bodyDepthFor,
   limbJoinHeight,
+  limbJoinSpot,
   maxLimbStretch,
   stretchToward,
   pullIntoReach,

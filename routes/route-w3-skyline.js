@@ -7,7 +7,7 @@ export const skyline = {
   id: "skyline",
   name: "Skyline",
   grade: "5.13",
-  difficulty: 659, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  difficulty: 609, // the grading score, from the test climber in js/grader.js (2026-12-31)
   holdColor: "white",
 
   // This wall fills the gap between Tall Wall 25 and The Long Haul, so it's made

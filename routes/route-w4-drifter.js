@@ -12,8 +12,8 @@ const section = world4Sections[1];
 export const drifter = {
   id: "drifter",
   name: "Drifter",
-  grade: "5.7",
-  difficulty: 359, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  grade: "5.6",
+  difficulty: 323, // the grading score, from the test climber in js/grader.js (2026-12-31)
   holdColor: "turquoise",
 
   // Which section it stands on (see stripRoutesFor in js/wall.js), and that

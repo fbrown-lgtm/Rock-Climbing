@@ -11,15 +11,15 @@ import { game, allRoutes } from "./state.js";
 // Load the holds: building them, finding one by id, and their extra costs (holds.js).
 import { isWedge } from "./volumes.js";
 import { buildHolds, fadeOtherHolds, findHold, holdExtraCost, wallSpotFor, freeSpotId, isFree, goodSizeOf, sizeRestBonus, grabSpotsOf, isOnBigHold, isSameHold } from "./holds.js";
-import { buildWall, wallPoint, flatSpotFromRay, wallAngleAt, lanes, lightUpLane, panels, panelDirections, sheetAmounts, cornersAt, cornerWallLength, cornerAngleBetween, sideGap, reachBetween, cameraFacingAt, pushFromWall } from "./wall.js";
+import { buildWall, isOnRoundWall, ringTurnOf, wholeWallRoom, wallPoint, flatSpotFromRay, wallAngleAt, lightUpLane, panels, panelDirections, sheetAmounts, cornersAt, cornerWallLength, cornerAngleBetween, sideGap, reachBetween, cameraFacingAt, pushFromWall } from "./wall.js";
 import { panelWallIsOn, isOnPanels } from "./panels.js";
-import { bendEverything } from "./bend.js";
-import { updateShadows } from "./shadows.js";
+import { bendEverything, fallBody } from "./bend.js";
+import { updateShadows, turnLamp } from "./shadows.js";
 import { updateSolidLimbs } from "./limbs.js";
 import { setUpMaker } from "./maker.js";
 import { setUpGrader } from "./grader.js";
 // Load the account: saving, recording climbs, and the Account screen (account.js).
-import { account, countsForNothing, recordAscent, recordTopropeAscent, isCompleted, recordHighPoint, recordFall, addClimbSecond } from "./account.js";
+import { account, countsForNothing, recordAscent, recordTopropeAscent, recordBoulder, isCompleted, recordHighPoint, recordFall, addClimbSecond } from "./account.js";
 // Load the Completions screen (tracker.js). It sets up its own buttons.
 import "./tracker.js";
 // Load the account code (accountcode.js): the Copy my code and Link account buttons.
@@ -70,6 +70,7 @@ import {
 } from "./climber.js";
 import { moveReplay } from "./replay.js"; // the Watch button
 import { isFallingForReal, startRealFall, moveRealFall, stopRealFall } from "./fall.js";
+import { startGettingBackOn, moveGettingBackOn } from "./backon.js";
 import { fallLength, lowestBody, leadFallLength, updateRope, startHanging, moveHanging, lowerToGround, hangingSpotFor, hangingSpotNow, lowerToward, stopHanging } from "./rope.js"; // the toprope (step 69)
 import { boulders } from "../routes/boulders.js"; // short climbs that give stamina back (Amy)
 import { makeBoulderButtons, showBoulderPicker } from "./boulderpicker.js";
@@ -2314,6 +2315,7 @@ function restartClimb() {
   isOnRope = false;
   isHanging = false;
   isGoingDown = false;
+  isGettingBackOn = false;
   stopHanging();
   ropeFalls = 0;
   isLowerKeyDown = false;
@@ -2348,8 +2350,8 @@ function restartClimb() {
 // then start again from the ground.
 const resetPlayerButton = document.getElementById("reset-player");
 resetPlayerButton.addEventListener("click", function () {
-  if (isFinished || (isFalling && isHanging === false)) {
-    return; // presses during a fall, or after finishing, don't count
+  if (isFinished || isGettingBackOn || (isFalling && isHanging === false)) {
+    return; // presses during a fall, while swinging back to the wall, or after finishing, don't count
   }
   if (isHanging || ropeWillCatch()) {
     // Let go, and the rope takes you down to the ground (part 17c). It doesn't
@@ -2399,7 +2401,7 @@ function fall(startMessage, endMessage) {
   fallEndMessage = endMessage;
   if (game.rope !== "toprope" && countsForNothing() === false) {
     // Hitting the ground costs stamina, on lead and with no rope: more from higher up (Amy).
-    const lossMessage = hitTheGround(shownBody.position.y - lowestBody);
+    const lossMessage = hitTheGround(fallBody.position.y - lowestBody);
     if (lossMessage !== "") {
       fallEndMessage = lossMessage;
     }
@@ -3142,6 +3144,7 @@ const ropeStaminaPerSecond = 50;    // how fast stamina fills up while you hang
 const leastStaminaToGetBackOn = 50; // so you can't get on with nothing and fall right away
 let isOnRope = false;     // true from the moment you fall until you're back on the wall
 let isHanging = false;    // true once the rope has caught you
+let isGettingBackOn = false; // true while you swing back to the wall (backon.js)
 let ropeFallLength = 0;   // how far this fall goes before the rope catches you, in meters
 let ropeFallHasStarted = false; // has rope.js started moving the climber for this fall?
 let isGoingDown = false;  // true while the rope takes you down to the ground (Reset player)
@@ -3174,7 +3177,7 @@ document.addEventListener("keydown", function (event) {
     statusText.textContent = "You can only get lowered on a toprope.";
     return;
   }
-  if (isFinished || isGoingDown || isInJump) {
+  if (isFinished || isGoingDown || isInJump || isGettingBackOn) {
     return;
   }
   isLowerKeyDown = true;
@@ -3279,6 +3282,7 @@ function letGoOnRope(startMessage) {
   endJump();
   controls.enabled = true;
   clearInterval(restTimer);
+  clearInterval(staminaTimer); // no draining while you hang (getting back on starts it again)
   isResting = false;
   restButton.disabled = false;
 
@@ -3289,6 +3293,12 @@ function letGoOnRope(startMessage) {
 
 // Called by the animation loop every frame while you're on the rope.
 function updateRopeFall(seconds) {
+  if (isGettingBackOn) {
+    if (moveGettingBackOn(seconds)) {
+      finishGettingBackOn();
+    }
+    return;
+  }
   if (ropeFallHasStarted === false) {
     const lastClip = clippedClips[clippedClips.length - 1];
     startHanging(fallSpeed, ropeFallLength, lastClip === undefined ? undefined : lastClip.ropeSpot);
@@ -3327,28 +3337,36 @@ function updateRopeFall(seconds) {
   }
 }
 
-// Go from hanging on the rope back to your last good position.
+// Go from hanging on the rope back to your last good position. First you see the climber
+// swing back to the wall and grab the holds (Amy, backon.js). Pick a limb again to skip that.
 function getBackOn() {
+  if (isGettingBackOn) {
+    finishGettingBackOn();
+    return;
+  }
   if (stamina < leastStaminaToGetBackOn) {
     statusText.textContent = "Hang on the rope a little longer first.";
     return;
   }
   const position = positionToGetBackOn();
-  isFalling = false;
-  isOnRope = false;
-  isHanging = false;
+  isGettingBackOn = true;
   isLowerKeyDown = false;
-  stopHanging();
-
   for (const limb of limbNames) {
     climber[limb] = position[limb];
   }
   resetJointSides();
-  updateClimber();
-  // The body slides up from about where it was hanging, instead of jumping there.
-  const hangingSpot = body.position.clone();
-  hangingSpot.y = hangingSpot.y - fallLength;
-  startSettle(hangingSpot);
+  updateClimber(); // the rules know the new position now, and backon.js moves the climber you see
+  startGettingBackOn();
+  statusText.textContent = "Swinging back to the wall...";
+}
+
+// The climber is on the holds: now you can move again.
+function finishGettingBackOn() {
+  isGettingBackOn = false;
+  isFalling = false;
+  isOnRope = false;
+  isHanging = false;
+  stopHanging();
 
   // Start the timer again. The drain starts slow again too.
   staminaTimer = null;
@@ -3477,6 +3495,7 @@ function finishClimb() {
 
   climbAgainButton.textContent = "Climb again";
   if (game.route.isBoulder) {
+    recordBoulder(); // now it's green in the Pick a boulder pop-up (Amy)
     finishNote.textContent = winStaminaBack();
     climbAgainButton.textContent = account.lostStamina === 0 ? "Pick a boulder" : "Next boulder";
   } else if (game.route.isMakerTest) {
@@ -3715,30 +3734,21 @@ function showWorldBehindMenu(route) {
 
   // Far enough back to see the whole strip and the
   // whole wall, in the part of the screen the panel doesn't cover.
-  // (Each lane's "room" says how much space its wall takes up: see wall.js.)
-  const firstLane = lanes[0];
-  const lastLane = lanes[lanes.length - 1];
-  const stripLeft = firstLane.centerX + firstLane.room.left;
-  const stripRight = lastLane.centerX + lastLane.room.right;
-  const stripWidth = stripRight - stripLeft;
+  // (wholeWallRoom in wall.js says how much space the whole wall takes up.)
+  const wholeWall = wholeWallRoom();
+  const stripWidth = wholeWall.right - wholeWall.left;
   const canvasWidth = renderer.domElement.clientWidth;
   const openPart = 1 - menuPanelWidth / canvasWidth; // how much of the screen you can see
   const halfView = Math.tan(camera.fov * Math.PI / 360); // half the view, per unit away
   const backForWidth = (stripWidth / 2 + 1) / (halfView * camera.aspect * openPart);
   // The tallest wall in the strip (a tilted panel is a bit less tall than its length).
-  let wallTop = 0;
-  for (const lane of lanes) {
-    wallTop = Math.max(wallTop, lane.room.top);
-  }
+  const wallTop = wholeWall.top;
   // Leave some room above and below: more for a tall wall, so its bottom doesn't
   // end up behind the menu's bottom bar (step 53).
   const roomAround = Math.max(1.5, wallTop / 10);
   const backForHeight = (wallTop / 2 + roomAround) / halfView;
   // Overhangs stick out toward you, so back up that much more (step 39).
-  let mostOut = 0;
-  for (const lane of lanes) {
-    mostOut = Math.max(mostOut, lane.room.out);
-  }
+  const mostOut = wholeWall.out;
   // A wide strip never puts the camera farther back than farthestZoom, or a long
   // row of your climbs would look tiny. But a tall wall may (step 53), so you
   // can always see its top.
@@ -3747,20 +3757,85 @@ function showWorldBehindMenu(route) {
   // The panel covers the left part of the screen, so slide the camera left:
   // the strip then sits in the middle of the part you can see.
   const viewWidth = 2 * distance * halfView * camera.aspect; // world units across the screen
-  const slide = (menuPanelWidth / 2) / canvasWidth * viewWidth;
+  let slide = (menuPanelWidth / 2) / canvasWidth * viewWidth;
+  const isRound = isOnRoundWall(route);
+  if (isRound) {
+    // The camera has to turn around the exact middle of the island (step 72), or the
+    // island would swing from side to side. So here the camera doesn't slide, but
+    // the finished picture does: half the panel's width to the right.
+    slide = 0;
+    slidePicture(1);
+  }
 
   // The strip's middle (with an even number of climbs, it's between two lanes).
-  const stripMiddle = (stripLeft + stripRight) / 2;
+  const stripMiddle = (wholeWall.left + wholeWall.right) / 2;
 
   // Look at the middle of the wall (a little lower, for the floor and signs).
   const lookHeight = wallTop / 2 - 0.5;
-  controls.target.set(stripMiddle - slide, lookHeight, 0);
-  camera.position.set(stripMiddle - slide, lookHeight + 1, distance);
+  controls.target.set(stripMiddle - slide, lookHeight, wholeWall.middleZ);
+  camera.position.set(stripMiddle - slide, lookHeight + 1, wholeWall.middleZ + distance);
   // The controls pull the camera back in if it's past maxDistance, so allow this distance.
   controls.maxDistance = Math.max(farthestZoom, camera.position.distanceTo(controls.target));
   controls.update();
-  limitMenuTurning();
+  limitMenuTurning(isRound);
 }
+
+// Slide the finished picture to the right, to make room for the menu panel. part is
+// how much: 1 is half the panel's width, and 0 is not at all.
+function slidePicture(part) {
+  if (part === 0) {
+    camera.clearViewOffset();
+    return;
+  }
+  const width = renderer.domElement.clientWidth;
+  const height = renderer.domElement.clientHeight;
+  camera.setViewOffset(width, height, -menuPanelWidth / 2 * part, 0, width, height);
+}
+
+// --- Spinning the island (step 73) ---
+// On a round wall, pointing at a climb's card spins the island until that climb is in
+// front. The game always builds the climb you pick in front (at x = 0), so its side
+// is in front right away. To hide that, the camera goes around by the same angle at
+// the same moment, so the picture doesn't change. Then the camera swings back to the front.
+const spinTime = 0.7;   // seconds
+let spinFrom = 0;       // the angle the camera starts from
+let spinTimePassed = null; // null = not spinning
+
+function spinIslandTo(route) {
+  if (game.route !== route) {
+    const turn = ringTurnOf(route); // how far round it is from the climb in front now
+    const fromMiddle = camera.position.clone().sub(controls.target);
+    showWorldBehindMenu(route);
+    fromMiddle.applyAxisAngle(new THREE.Vector3(0, 1, 0), -turn);
+    camera.position.copy(controls.target).add(fromMiddle);
+    controls.update();
+  }
+  spinFrom = controls.getAzimuthalAngle();
+  spinTimePassed = 0;
+}
+
+function updateSpin(seconds) {
+  spinTimePassed = spinTimePassed + seconds;
+  const t = Math.min(spinTimePassed / spinTime, 1); // 0 at the start, 1 at the end
+  const smooth = t * t * (3 - 2 * t);               // start slowly, end slowly (like updateZoom)
+  const spot = spotAround(controls.target, spinFrom * (1 - smooth), camera.position);
+  camera.position.copy(spot);
+  controls.update();
+  if (t === 1) {
+    spinTimePassed = null;
+  }
+}
+
+// A spot as high as "like" and as far from the middle, but at this angle around it.
+function spotAround(middle, angle, like) {
+  const out = Math.hypot(like.x - middle.x, like.z - middle.z);
+  return new THREE.Vector3(middle.x + Math.sin(angle) * out, like.y, middle.z + Math.cos(angle) * out);
+}
+
+// Dragging the background stops the spin, so it never fights with your mouse.
+controls.addEventListener("start", function () {
+  spinTimePassed = null;
+});
 
 // In the menu you can drag the background to turn the view a LITTLE, but
 // never all the way around: the camera can swing only menuTurnSide to the
@@ -3770,8 +3845,11 @@ const menuTurnSide = 0.35;
 const menuTurnUp = 0.2;
 const menuTurnDown = 0.15;
 const menuTurnSpeed = 0.3; // turn slower than normal, so a small drag doesn't hit the limit right away
+const roundTurnSpeed = 0.7; // a round wall has no limit to the side, so it can go faster
 
-function limitMenuTurning() {
+// isRound (step 72): around a round wall you can go as far as you like, to see
+// every side. Up and down is still limited.
+function limitMenuTurning(isRound) {
   const startUpDown = controls.getPolarAngle();       // how far the camera is tipped from straight up
   const startSide = controls.getAzimuthalAngle();     // how far it's swung around (0 = straight in front)
   controls.minAzimuthAngle = startSide - menuTurnSide;
@@ -3780,10 +3858,17 @@ function limitMenuTurning() {
   controls.maxPolarAngle = startUpDown + menuTurnDown;
   controls.enableZoom = false;
   controls.rotateSpeed = menuTurnSpeed;
+  if (isRound) {
+    controls.minAzimuthAngle = -Infinity;
+    controls.maxAzimuthAngle = Infinity;
+    controls.rotateSpeed = roundTurnSpeed;
+  }
 }
 
 // Climbing (or the route maker): the camera can turn freely again.
 function freeCamera() {
+  slidePicture(0); // the picture is back in the middle (a round wall's menu slides it)
+  spinTimePassed = null;
   controls.minAzimuthAngle = -Infinity;
   controls.maxAzimuthAngle = Infinity;
   controls.minPolarAngle = 0;
@@ -3796,12 +3881,14 @@ function freeCamera() {
 // the climber on its start holds. The climber's own lane is always the one
 // in the middle (x = 0), so the strip is built again around this climb.
 // (showWorldBehindMenu points the camera at the strip's middle, so the
-// picture doesn't jump; only the climber moves over.)
+// picture doesn't jump; only the climber moves over.) A round wall spins instead.
 function showClimbInMenu(route) {
   if (zoomRoute !== null) {
     return; // already zooming into a climb
   }
-  if (game.route !== route) {
+  if (isOnRoundWall(route)) {
+    spinIslandTo(route);
+  } else if (game.route !== route) {
     showWorldBehindMenu(route);
   }
   setClimberVisible(true);
@@ -3831,7 +3918,12 @@ function zoomIntoClimb(route) {
     return; // too tired: the button says how long to wait (stamina.js)
   }
   if (game.route !== route) {
-    showWorldBehindMenu(route); // (only if the mouse never went over its card)
+    // (only if the mouse never went over its card)
+    if (isOnRoundWall(route)) {
+      spinIslandTo(route);
+    } else {
+      showWorldBehindMenu(route);
+    }
   }
   playStartClimb(); // step 40: a whoosh while the camera zooms in
   setClimberVisible(true);
@@ -3839,6 +3931,9 @@ function zoomIntoClimb(route) {
   fadeOtherHolds(); // step 58: the other climbs fade as soon as you click
   menuScreen.style.display = "none"; // the panel and the bottom bar go away
   freeCamera(); // so the zoom isn't stopped by the menu's turning limits
+  if (isOnRoundWall(route)) {
+    slidePicture(1); // updateZoom slides it back a little every frame
+  }
 
   // Where the camera is now, and where a climb puts it (placeCameraInFront).
   zoomFromPosition.copy(camera.position);
@@ -3862,6 +3957,17 @@ function updateZoom(seconds) {
   // Ease in and out: start slowly, speed up, then slow down at the end.
   const smooth = t * t * (3 - 2 * t);
   camera.position.lerpVectors(zoomFromPosition, zoomToPosition, smooth);
+  if (isOnRoundWall(zoomRoute)) {
+    // You could be behind the island (step 73). A straight line would go right through
+    // it, so go around the middle: the angle and the distance change a bit at a time.
+    const middle = zoomFromTarget;
+    const fromAngle = Math.atan2(zoomFromPosition.x - middle.x, zoomFromPosition.z - middle.z);
+    const toAngle = Math.atan2(zoomToPosition.x - middle.x, zoomToPosition.z - middle.z);
+    const fromSpot = spotAround(middle, fromAngle + (toAngle - fromAngle) * smooth, zoomFromPosition);
+    const toSpot = spotAround(middle, fromAngle + (toAngle - fromAngle) * smooth, zoomToPosition);
+    camera.position.lerpVectors(fromSpot, toSpot, smooth);
+    slidePicture(1 - smooth);
+  }
   controls.target.lerpVectors(zoomFromTarget, zoomToTarget, smooth);
   controls.update();
   if (t === 1) {
@@ -3992,6 +4098,8 @@ function animate(time) {
 
   if (zoomRoute !== null) {
     updateZoom(seconds); // zooming in from the menu to a climb
+  } else if (spinTimePassed !== null) {
+    updateSpin(seconds); // the island turns to the climb you point at (step 73)
   }
   moveReplay(seconds); // the Watch button's climber (replay.js)
   followClimber(seconds);
@@ -4024,6 +4132,10 @@ function animate(time) {
   const clippingHand = isClippingWithHand() ? draggingLimb : null; // it holds the rope (Amy)
   updateRope(game.rope !== "none" && isClimbing, clipSpots, clippingHand); // the rope (rope.js)
   updateSolidLimbs(); // and put the solid arms and legs on their lines (step 60)
+  // In the menu of a round wall, the lamp goes around with you, so the side you're
+  // looking at is never dark (step 72). The azimuthal angle is how far round you are.
+  const lampFollows = game.isInMenu && isOnRoundWall(game.route);
+  turnLamp(lampFollows ? controls.getAzimuthalAngle() : 0);
   updateShadows(shownBody.position); // keep the shadows near the climber (step 59)
   renderer.render(scene, camera);
 }

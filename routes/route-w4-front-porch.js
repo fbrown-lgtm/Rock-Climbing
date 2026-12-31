@@ -13,7 +13,7 @@ export const frontPorch = {
   id: "front-porch",
   name: "Front Porch",
   grade: "5.4",
-  difficulty: 236, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  difficulty: 202, // the grading score, from the test climber in js/grader.js (2026-12-31)
   holdColor: "gold",
 
   // Which section it stands on (see stripRoutesFor in js/wall.js), and that

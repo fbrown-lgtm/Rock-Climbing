@@ -36,13 +36,13 @@
 
 import * as THREE from "three";
 import { hasVolumeShape, volumeReach } from "./volumes.js";
-import { scene, floor, floorWidth } from "./scene.js";
+import { scene, floor, floorWidth, roundFloor } from "./scene.js";
 import { game, allRoutes } from "./state.js";
 import { worlds, isPartOfWorld } from "./worlds.js";
 import { wallPicture, wallPictureForLane } from "./walltexture.js";
 import {
   makePanelMeshes, usePanelWall, panelWallIsOn, panelPointAt, panelReachBetween, panelCornerAngle, panelLeanAt,
-  panelFacingAt, panelSpotFromRay, pushFromPanels, pushOutOfBoards, foldedPanelsOf, howFarOutside, panelUnder, pushOntoPanel,
+  panelFacingAt, panelOutAt, panelSpotFromRay, pushFromPanels, pushOutOfBoards, foldedPanelsOf, howFarOutside, panelUnder, pushOntoPanel,
   movePanelWall, panelMaterial
 } from "./panels.js";
 
@@ -277,14 +277,31 @@ function sheetAmounts(fromAnchor, directions) {
 // side and just above, so it works everywhere: on panels, past folds, in
 // twists. Out from the wall (z above 0.15) it turns smoothly near folds,
 // like wallPoint does, so the climber faces into a corner.
-function wallFacing(x, y, z, panelList = panels) {
+function wallFacing(x, y, z, panelList = panels, fixesCracks = true) {
   const step = 0.01;
   const side = wallPoint(x + step, y, z, panelList).sub(wallPoint(x - step, y, z, panelList)).normalize();
   const up = wallPoint(x, y + step, z, panelList).sub(wallPoint(x, y - step, z, panelList));
   const out = new THREE.Vector3().crossVectors(side, up).normalize();
+  if (fixesCracks && panelList === panels && panelWallIsOn()) {
+    // In a narrow crack, spots out from its two walls cross over in the middle, so left
+    // and right swapped there and the body faced INTO the crack (Amy). So on connected
+    // panels, "out" comes from the panels themselves, and "side" follows from it.
+    out.copy(panelOutAt(x, y));
+    side.crossVectors(up, out).normalize();
+    out.crossVectors(side, up).normalize(); // make it square again
+  }
   const squareUp = new THREE.Vector3().crossVectors(out, side);
   const turn = new THREE.Matrix4().makeBasis(side, squareUp, out);
   return new THREE.Quaternion().setFromRotationMatrix(turn);
+}
+
+// The arrow straight out from the wall right behind a flat spot. (wallFacing mixes two
+// panels near a fold, but this is only the panel the spot is on.)
+function wallOutBehind(x, y) {
+  if (panelWallIsOn()) {
+    return panelUnder(x, y).out.clone();
+  }
+  return new THREE.Vector3(0, 0, 1).applyQuaternion(wallFacing(x, y, frontDepth));
 }
 
 // Stemming (step 50): the angle of the corner between two flat spots, in
@@ -691,6 +708,7 @@ function buildWall() {
   }
 
   lanes = layOutLanes(stripRoutes, width, panelWidth);
+  ring = isOnRoundWall(game.route) ? layOutRing() : null;
   const yourLane = lanes.find(function (lane) {
     return lane.route === game.route;
   });
@@ -705,6 +723,7 @@ function buildWall() {
 
   for (let i = 0; i < lanes.length; i = i + 1) {
     const lane = lanes[i];
+    const partsBefore = panelMeshes.length; // this lane's own parts come after these
     if (lane.panelWall !== undefined) {
       drawPanelLane(lane);
     } else {
@@ -726,6 +745,14 @@ function buildWall() {
         addSign(lane, climb);
       }
     }
+    if (ring !== null) {
+      for (const part of panelMeshes.slice(partsBefore)) {
+        turnAroundRing(part, lane);
+      }
+    }
+  }
+  if (ring !== null) {
+    addRingTop();
   }
 
   // Step 59: the wall makes shadows (an overhang on the wall below it), and
@@ -738,6 +765,142 @@ function buildWall() {
   placeFloor();
 }
 
+// --- A round wall (step 72) ---
+// World 5's sections stand in a ring, like an island. A flat map of a ring would
+// have two ends that don't meet, so there is no map of the whole ring. Every lane
+// is drawn in the same place, right in front of you, and then it's turned to its own
+// place around the "post": a line straight up through the middle of the island.
+// Your lane isn't turned at all. So the rules work just like on any other wall.
+let ring = null; // { postZ, middleToSide }, or null if this wall isn't round
+
+function isOnRoundWall(route) {
+  return worlds.some(function (world) {
+    return world.isRound === true && isPartOfWorld(route, world);
+  });
+}
+
+// Work out how far each lane is turned, and where the post is.
+function layOutRing() {
+  const oneTurn = 2 * Math.PI / lanes.length; // from one side to the next (12 sides: 30 degrees)
+  const yourPlace = lanes.findIndex(function (lane) {
+    return lane.route === game.route;
+  });
+  for (let i = 0; i < lanes.length; i = i + 1) {
+    lanes[i].ringTurn = (i - yourPlace) * oneTurn;
+  }
+  // From the post to the middle of a side. Those two and the end of the side make a
+  // triangle with a square corner: tan(half a turn) = half the side / this distance.
+  const world = worlds.find(function (oneWorld) {
+    return isPartOfWorld(game.route, oneWorld);
+  });
+  const middleToSide = world.sideWidth / 2 / Math.tan(oneTurn / 2);
+  return { postZ: frontDepth - middleToSide, middleToSide: middleToSide };
+}
+
+// Turn a 3D part of a lane around the post, to the lane's own place in the ring.
+// A turn always goes round the spot (0, 0, 0), so: slide the post there, turn, then
+// slide it back. (Matrices are written backwards: the last one here happens first.)
+function turnAroundRing(part, lane) {
+  const move = new THREE.Matrix4().makeTranslation(0, 0, ring.postZ);
+  move.multiply(new THREE.Matrix4().makeRotationY(lane.ringTurn));
+  move.multiply(new THREE.Matrix4().makeTranslation(0, 0, -ring.postZ));
+  part.applyMatrix4(move);
+  part.updateMatrixWorld(); // so lasers (raycasters) find it in its new place right away
+}
+
+// How far round the ring (in radians) a climb's side is from yours: 0 is your own,
+// and above 0 is to the right. On a wall that isn't round it's always 0.
+function ringTurnOf(route) {
+  const lane = lanes.find(function (oneLane) {
+    return oneLane.route === route;
+  });
+  if (ring === null || lane === undefined) {
+    return 0;
+  }
+  return lane.ringTurn;
+}
+
+// Is the wall that's built right now a round one?
+function ringIsOn() {
+  return ring !== null;
+}
+
+// The flat top of the island. Without it you could look down into the empty middle.
+// It's cut like a pizza: a slice from the post to every top edge.
+const topGap = 0.01; // a bit lower than the panels, or the two would flicker
+
+function addRingTop() {
+  for (const lane of lanes) {
+    for (const [right, left] of topEdgesOf(lane)) {
+      const post = new THREE.Vector3(0, right.y, ring.postZ);
+      const corners = [left, right, post]; // counterclockwise, seen from above
+      const shape = new THREE.BufferGeometry().setFromPoints(corners);
+      const uvs = corners.flatMap(function (spot) {
+        return [spot.x, spot.z]; // for the wall's picture: seen from above
+      });
+      shape.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+      shape.computeVertexNormals();
+      const slice = new THREE.Mesh(shape, wallMaterial);
+      slice.position.y = -topGap;
+      turnAroundRing(slice, lane);
+      scene.add(slice);
+      panelMeshes.push(slice);
+    }
+  }
+}
+
+// The sides of a lane's panels that are at the very top of the wall, each as two
+// real 3D spots: [right end, left end]. Most lanes have one. The lane with the crack
+// has four, so the island's top gets a notch where the crack is.
+function topEdgesOf(lane) {
+  const sides = [];
+  lane.panelWall.panels.forEach(function (panel, i) {
+    const spots = panel.points.map(function (name) {
+      const point = lane.panelWall.points[name];
+      return new THREE.Vector3(point.x, point.y, frontDepth).applyMatrix4(lane.panels[i].matrix);
+    });
+    for (let s = 0; s < spots.length; s = s + 1) {
+      sides.push([spots[s], spots[(s + 1) % spots.length]]); // after the last point comes the first
+    }
+  });
+  const top = Math.max(...sides.map(function ([start]) {
+    return start.y;
+  }));
+  const isAtTop = function (spot) {
+    return spot.y > top - 0.01; // (0.01: tiny rounding errors)
+  };
+  return sides.filter(function ([start, end]) {
+    return isAtTop(start) && isAtTop(end);
+  });
+}
+
+// How much space the whole wall takes up: from its left end to its right end, how
+// high it is, and how far it sticks out toward you. The menu's camera uses this.
+// middleZ is how far back the spot is that the camera turns around: the wall itself,
+// or the post in the middle of a round wall. (out is measured from there.)
+function wholeWallRoom() {
+  let top = 0;
+  let out = 0;
+  for (const lane of lanes) {
+    top = Math.max(top, lane.room.top);
+    out = Math.max(out, lane.room.out);
+  }
+  if (ring !== null) {
+    // Any side can be the one on the left or right, so use the widest one for both.
+    const widest = ring.middleToSide + out;
+    return { left: -widest, right: widest, top: top, out: widest, middleZ: ring.postZ };
+  }
+  const firstLane = lanes[0];
+  const lastLane = lanes[lanes.length - 1];
+  return {
+    left: firstLane.centerX + firstLane.room.left,
+    right: lastLane.centerX + lastLane.room.right,
+    top: top,
+    out: out,
+    middleZ: 0
+  };
+}
+
 // Put the mat under the middle of the whole wall. Your climb is always at x = 0,
 // so picking another climb slides the whole wall sideways. The mat has to slide
 // along with it, or it looks like the mat is the thing that moves (Amy).
@@ -745,18 +908,22 @@ function buildWall() {
 const floorPastWall = 3; // how far the mat goes past each end of the wall, at least
 
 function placeFloor() {
+  // A round wall has a round mat, with the island in its middle (step 72).
+  floor.visible = ring === null;
+  roundFloor.visible = ring !== null;
+  if (ring !== null) {
+    roundFloor.position.z = ring.postZ;
+    return;
+  }
   if (lanes.length === 1) {
     // One wall on its own (like in the route maker): the mat stays in the middle.
     floor.position.x = 0;
     floor.scale.x = 1;
     return;
   }
-  const firstLane = lanes[0];
-  const lastLane = lanes[lanes.length - 1];
-  const wallLeft = firstLane.centerX + firstLane.room.left;
-  const wallRight = lastLane.centerX + lastLane.room.right;
-  const widthNeeded = wallRight - wallLeft + 2 * floorPastWall;
-  floor.position.x = (wallLeft + wallRight) / 2;
+  const room = wholeWallRoom();
+  const widthNeeded = room.right - room.left + 2 * floorPastWall;
+  floor.position.x = (room.left + room.right) / 2;
   floor.scale.x = Math.max(1, widthNeeded / floorWidth); // 1 is its normal width
 }
 
@@ -788,6 +955,9 @@ function layOutLanes(stripRoutes, width, panelWidth) {
   const yourX = yourLane.centerX;
   for (const lane of laidOut) {
     lane.centerX = lane.centerX - yourX;
+    if (isOnRoundWall(game.route)) {
+      lane.centerX = 0; // a round wall's lanes all start in front of you (see layOutRing)
+    }
     // Each lane gets its own copy of the wall's color, so one lane can
     // light up on its own (see lightUpLane).
     if (lane.route.panelWall !== undefined) {
@@ -1280,4 +1450,4 @@ function pushOutOfWall(spot, room) {
   return pushOutOfBoards(spot, room, frontDepth, wallThickness);
 }
 
-export { climbsOnSameWall, wallDistanceOnRay, cameraFacingAt, pushFromWall, pushOutOfWall, buildWall, wallPoint, tiltAt, flatSpotFromRay, lanes, laneLeft, laneRight, lightUpLane, panels, panelDirections, sheetAmounts, wallFacing, cornersAt, cornerWallLength, cornerAngleBetween, sideGap, reachBetween, wallAngleAt };
+export { isOnRoundWall, ringIsOn, ringTurnOf, turnAroundRing, wholeWallRoom, climbsOnSameWall, wallDistanceOnRay, cameraFacingAt, pushFromWall, pushOutOfWall, buildWall, wallPoint, tiltAt, flatSpotFromRay, lanes, laneLeft, laneRight, lightUpLane, panels, panelDirections, sheetAmounts, wallFacing, wallOutBehind, cornersAt, cornerWallLength, cornerAngleBetween, sideGap, reachBetween, wallAngleAt };

@@ -7,7 +7,7 @@
 import * as THREE from "three";
 import { game } from "./state.js";
 import { scene } from "./scene.js";
-import { bending } from "./bend.js";
+import { bending, fallBody } from "./bend.js";
 import { wallPoint, wallDistanceOnRay } from "./wall.js";
 import { shownBody, markerList } from "./climber.js";
 import { fallingLimbFor, drawFallingLimb } from "./fall.js";
@@ -222,9 +222,10 @@ const belayerBack = 1.2; // meters out from the wall
 const belayerRoom = 0.6; // never closer to the wall than this
 const belayerTurn = 0.5; // radians, about 30 degrees
 
-// Where the knot at your waist is right now.
-function knotSpot() {
-  return waist.clone().applyQuaternion(shownBody.quaternion).add(shownBody.position);
+// Where the knot at your waist is right now. body is the body you see (to draw the rope),
+// or fallBody (for the rules, see bend.js).
+function knotSpot(body) {
+  return waist.clone().applyQuaternion(body.quaternion).add(body.position);
 }
 
 // Called every frame, after the climber has been drawn. clipSpots is only for lead:
@@ -245,7 +246,7 @@ function updateRope(isVisible, clipSpots, clippingHand) {
   if (routeWithRope !== game.route || ropeKind !== game.rope) {
     setUpRope();
   }
-  const knot = knotSpot();
+  const knot = knotSpot(shownBody);
   if (ropeKind === "lead") {
     drawLeadRope(knot, clipSpots, clippingHand);
     return;
@@ -270,7 +271,11 @@ function drawLeadRope(knot, clipSpots, clippingHand) {
     // In a fall the rope keeps its length, so it hangs loose until you're low enough to
     // pull it tight. While you climb, it's always leadSlack longer than it has to be.
     let length = lengthOf(spotsBetween(last, knot)) + leadSlack;
-    if (hanging !== null) {
+    if (hanging !== null && hanging.backOn !== null) {
+      // Getting back on (backon.js): the belayer keeps it tight, and gives you the loose rope
+      // back when you get to the holds.
+      length = length - leadSlack * (1 - hanging.backOn);
+    } else if (hanging !== null) {
       length = hanging.ropeOut;
     }
     drawRope(climberRope, saggingSpots(last, knot, length));
@@ -398,7 +403,7 @@ function ropeOutFrom(knot, clipSpot) {
 // to it and 1 meter past it, and then the loose rope and a bit more (leadExtra).
 // Gives back null if you'd hit the ground first.
 function leadFallLength(clipSpot) {
-  const knot = knotSpot();
+  const knot = knotSpot(fallBody);
   const ropeOut = ropeOutFrom(knot, clipSpot);
   // You fall straight down, also when you're beside the clip. Then the rope goes down at
   // an angle, so with Pythagoras: down = the square root of (ropeOut squared - side squared).
@@ -408,7 +413,7 @@ function leadFallLength(clipSpot) {
 
   // Below the clip, the rope is above you and always catches you, like a toprope.
   const isAboveClip = knot.y > clipSpot.y;
-  if (isAboveClip && shownBody.position.y - drop < lowestBody) {
+  if (isAboveClip && fallBody.position.y - drop < lowestBody) {
     return null;
   }
   return drop;
@@ -421,16 +426,25 @@ function startHanging(speed, length, clipSpot) {
   bending.isOn = false; // from now on this file moves the climber you see
 
   // Turn upright, still facing the wall. "out" is the arrow away from the wall.
-  const out = new THREE.Vector3(0, 0, 1).applyQuaternion(shownBody.quaternion);
+  const out = new THREE.Vector3(0, 0, 1).applyQuaternion(fallBody.quaternion);
+  out.setY(0).normalize();
+  // In a narrow crack you can face one of its walls, with the other one right behind you.
+  // Then there's no room to hang that way, so face the whole wall instead (step 73).
+  // (keepOutFromWall also needs that room, because its laser starts in front of you.)
+  if (wallDistanceOnRay(new THREE.Raycaster(fallBody.position, out)) < laserStart) {
+    out.set(0, 0, 1);
+  }
   const turn = new THREE.Quaternion().setFromAxisAngle(up, Math.atan2(out.x, out.z));
 
   hanging = {
-    spot: shownBody.position.clone(), // where the body started
+    spot: fallBody.position.clone(), // where the body started
+    lean: shownBody.position.clone().sub(fallBody.position), // how far from there you see it. This goes to 0 while you fall
     speed: speed,
     length: length,
-    ropeOut: clipSpot === undefined ? 0 : ropeOutFrom(knotSpot(), clipSpot), // how long the rope is
+    ropeOut: clipSpot === undefined ? 0 : ropeOutFrom(knotSpot(fallBody), clipSpot), // how long the rope is
     dropped: 0,        // how far down it has gone
     loweringSpeed: null, // how fast they're going down to the ground (null = they aren't)
+    backOn: null,      // getting back on the wall: 0 = still on the rope, 1 = at the holds (null = not doing that, see backon.js)
     stretch: 0,        // how far below its hanging spot the rope has let it sink (below 0 = bounced above it)
     turn: turn,
     limbs: markerList.map(fallingLimbFor)
@@ -468,11 +482,13 @@ function moveHanging(seconds, gravity) {
   keepOutFromWall(spot, bodyRoom);
   hanging.spot.x = spot.x; // remember if the wall pushed the climber out
   hanging.spot.z = spot.z;
-  const moved = spot.clone().sub(shownBody.position); // how far the body goes this frame
-  shownBody.position.copy(spot);
 
   // Everything goes a part of the way to the hanging pose each frame.
   const part = 1 - Math.exp(-poseSpeed * seconds);
+  hanging.lean.multiplyScalar(1 - part);
+  const drawnSpot = spot.clone().add(hanging.lean);
+  const moved = drawnSpot.clone().sub(shownBody.position); // how far the body goes this frame
+  shownBody.position.copy(drawnSpot);
   shownBody.quaternion.slerp(hanging.turn, part);
   for (const limb of hanging.limbs) {
     const wanted = hangingPose[limb.limb].clone().applyQuaternion(hanging.turn).add(spot);
@@ -549,6 +565,11 @@ function keepOutFromWall(spot, room) {
   }
 }
 
+// The climber on the rope, for backon.js (null = nobody is).
+function hangingNow() {
+  return hanging;
+}
+
 // Put bendEverything back in charge (when you get back on the wall, or start again).
 function stopHanging() {
   if (hanging !== null) {
@@ -557,4 +578,4 @@ function stopHanging() {
   }
 }
 
-export { fallLength, lowestBody, leadFallLength, updateRope, startHanging, moveHanging, lowerToGround, hangingSpotFor, hangingSpotNow, lowerToward, stopHanging, clipShape, clipHeight, ropeInClipAt, metalMaterial, strapMaterial, placeCylinder };
+export { fallLength, lowestBody, leadFallLength, updateRope, startHanging, moveHanging, lowerToGround, hangingSpotFor, hangingSpotNow, lowerToward, stopHanging, hangingNow, hangingPose, clipShape, clipHeight, ropeInClipAt, metalMaterial, strapMaterial, placeCylinder };

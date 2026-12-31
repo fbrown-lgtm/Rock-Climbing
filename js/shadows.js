@@ -37,9 +37,22 @@ lampView.far = lampDistance * 2;
 const lampDirection = lamp.position.clone().normalize();
 scene.add(lamp.target); // the spot the lamp points at
 
+// Only in the menu of a round wall does the lamp go around with you (step 72):
+// this is how far it's turned, in radians. (0 = its normal place.)
+let lampTurn = 0;
+const straightUp = new THREE.Vector3(0, 1, 0);
+
 function moveLampTo(spot) {
+  const direction = lampDirection.clone().applyAxisAngle(straightUp, lampTurn);
   lamp.target.position.copy(spot);
-  lamp.position.copy(spot).addScaledVector(lampDirection, lampDistance);
+  lamp.position.copy(spot).addScaledVector(direction, lampDistance);
+}
+
+function turnLamp(turn) {
+  if (turn !== lampTurn) {
+    lampTurn = turn;
+    moveLampTo(lamp.target.position); // the same spot, but from the new side
+  }
 }
 moveLampTo(new THREE.Vector3(0, 0, 0));
 
@@ -65,4 +78,4 @@ function makesShadows(thing) {
   });
 }
 
-export { updateShadows, makesShadows };
+export { updateShadows, turnLamp, makesShadows };

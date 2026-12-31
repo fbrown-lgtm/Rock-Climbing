@@ -7,7 +7,7 @@ export const halfwayRoof = {
   id: "halfway-roof",
   name: "Halfway Roof",
   grade: "5.9",
-  difficulty: 425, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  difficulty: 401, // the grading score, from the test climber in js/grader.js (2026-12-31)
   holdColor: "purple",
 
   // This wall fills the gap between Bend in the Wall and The Prow, so it's made

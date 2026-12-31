@@ -6,8 +6,8 @@
 export const firstSteps = {
   id: "first-steps",
   name: "First Steps",
-  grade: "5.7",
-  difficulty: 346, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  grade: "5.6",
+  difficulty: 309, // the grading score, from the test climber in js/grader.js (2026-12-31)
   holdColor: "deepskyblue",
 
   // The wall's panels, from the bottom up (see js/wall.js).

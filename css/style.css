@@ -192,6 +192,16 @@ body {
   font-weight: bold;
 }
 
+/* The number under the name, like "World 1". */
+#world-names {
+  text-align: center;
+}
+
+#world-number {
+  font-size: 15px;
+  color: #dddddd;
+}
+
 #world-info {
   margin: 8px 0;
   color: #dddddd;
@@ -435,6 +445,12 @@ body {
   padding: 8px 14px;
   font-size: 16px;
   cursor: pointer;
+}
+
+/* A boulder you've finished (Amy) */
+#boulder-list button.finished {
+  background-color: green;
+  color: white;
 }
 
 #climb-again,
@@ -953,6 +969,13 @@ body {
   inset: 0; /* cover the whole bar */
   line-height: 30px;
   font-weight: bold;
+}
+
+/* The world's number under its name at the top of a column. */
+.column-world {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: #dddddd;
 }
 
 /* One climb in a column. A finished climb has a green background. */

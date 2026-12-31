@@ -117,6 +117,12 @@ function combineAccounts(otherAccount) {
       combineClimb(oneRoute, otherAccount);
     }
   }
+  // Boulders that either account has finished. (|| []: older accounts don't have this list.)
+  for (const id of otherAccount.finishedBoulders || []) {
+    if (account.finishedBoulders.includes(id) === false) {
+      account.finishedBoulders.push(id);
+    }
+  }
   account.totalFalls = Math.max(account.totalFalls, otherAccount.totalFalls);
   account.timeClimbed = Math.max(account.timeClimbed, otherAccount.timeClimbed);
   saveAccount();

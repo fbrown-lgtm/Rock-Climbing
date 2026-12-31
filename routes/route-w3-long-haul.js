@@ -1,5 +1,5 @@
 // Route data for "The Long Haul" (step 56), in World 3. The tallest wall in the
-// game: 35 meters. It has 4 hard parts: pinches, then underclings on an overhang,
+// game: 36 meters. It has 4 hard parts: pinches, then underclings on an overhang,
 // then slopers on a steep slab, then crimps on a gentle slab. The big jugs
 // (scale 2 = twice as big) before and after them are the good places to rest.
 // (What each part of a hold means is explained in route-5-6.js.)
@@ -8,7 +8,7 @@ export const longHaul = {
   id: "long-haul",
   name: "The Long Haul",
   grade: "5.13",
-  difficulty: 632, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  difficulty: 621, // the grading score, from the test climber in js/grader.js (2026-12-31)
   holdColor: "royalblue",
 
   // The wall's panels, from the bottom up (see js/wall.js).
@@ -18,7 +18,7 @@ export const longHaul = {
     { height: 3, angle: 20 },
     { height: 3, angle: 0 },
     { height: 6, angle: -30 },
-    { height: 14, angle: -12 }
+    { height: 15, angle: -12 }
   ],
 
   // Which hold each limb starts on.
@@ -83,6 +83,7 @@ export const longHaul = {
     { id: "h51", kind: "normal", type: "jug", x: -0.2, y: 32.5 },
     { id: "h52", kind: "normal", type: "jug", x: 0.3, y: 33.1 },
     { id: "h53", kind: "normal", type: "jug", x: -0.4, y: 34.0 },
-    { id: "h54", kind: "finish", type: "jug", x: 0.1, y: 34.5 }
+    { id: "h54", kind: "normal", type: "jug", x: 0.1, y: 34.7 },
+    { id: "h55", kind: "finish", type: "jug", x: -0.1, y: 35.5 }
   ]
 };
