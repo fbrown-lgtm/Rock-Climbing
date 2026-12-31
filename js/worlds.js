@@ -41,10 +41,11 @@ export const worlds = [
     // these walls, the new climbs won't fit any more.
     // Pinball and Cool Down came later (2026-12-31, Amy). Pinball's turned panels go
     // from Cave Roof back to Cool Down, which is almost straight.
+    // Slow Dance (2026-12-31, Amy) has the same panels as Slab Dance, so they fit together.
     isOneWall: true,
     routeIds: [
-      "slab-dance", "lean-back", "angle-test", "halfway-roof", "the-prow", "underdog", "cave-roof",
-      "pinball", "cool-down"
+      "slow-dance", "slab-dance", "lean-back", "angle-test", "halfway-roof", "the-prow", "underdog",
+      "cave-roof", "pinball", "cool-down"
     ],
     climbsToUnlock: 2 // Amy (2026-12-22): was 3
   },

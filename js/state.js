@@ -24,6 +24,7 @@ import { halfwayRoof } from "../routes/route-w2-halfway-roof.js";
 import { underdog } from "../routes/route-w2-underdog.js";
 import { pinball } from "../routes/route-w2-pinball.js";
 import { coolDown } from "../routes/route-w2-cool-down.js";
+import { slowDance } from "../routes/route-w2-slow-dance.js";
 import { tallWall20 } from "../routes/route-w3-tall-20.js";
 import { tallWall25 } from "../routes/route-w3-tall-25.js";
 import { tallWall30 } from "../routes/route-w3-tall-30.js";
@@ -54,8 +55,8 @@ export const allRoutes = [
   warmUpWall, firstSteps, edgeWalk, hornSection, holdSampler, pocketLine,
   sloperSlab, underclingRoof, sideStreet, tightSqueeze, crimpTower,
   // World 2 (in order of their scores; leanBack, halfwayRoof and underdog are from step 58,
-  // coolDown and pinball came after step 68)
-  coolDown, angleTest, leanBack, slabDance, halfwayRoof, underdog, theProw, caveRoof, pinball,
+  // slowDance, coolDown and pinball came after step 68)
+  slowDance, coolDown, angleTest, leanBack, slabDance, halfwayRoof, underdog, theProw, caveRoof, pinball,
   // World 3 (in order of their scores; longStroll, stairMaster, switchback and skyline are from step 58,
   // nightShift came after step 68)
   longStroll, tallWall20, sidewinder, stairMaster, nightShift, tallWall25,
