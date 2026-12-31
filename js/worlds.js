@@ -70,11 +70,12 @@ export const worlds = [
     id: "world-4",
     name: "World 4",
     // Step 66: the wall came first. Step 67 put six climbs on it, and step 68
-    // put five hard ones on the sections that were still bare.
+    // put five hard ones on the sections that were still bare. Hermit Crab (2026-12-31,
+    // Amy) shares a section with Crab Walk: same start, then the path splits.
     isOneWall: true,
     wallSections: world4Sections,
     routeIds: [
-      "cold-feet", "drifter", "front-porch", "crab-walk", "bat-cave", "undertow",
+      "cold-feet", "drifter", "front-porch", "crab-walk", "hermit-crab", "bat-cave", "undertow",
       "moonwalk", "crosswind", "picnic", "zigzag", "tightrope"
     ],
     climbsToUnlock: 8, // Amy (2026-12-30): 8 climbs from any world...

@@ -103,6 +103,19 @@
       <!-- Erases every like and statistic, after the "Are you sure?" pop-up below. -->
       <button id="reset-account">Reset account</button>
 
+      <!-- Copies your account as a long code, to use on another computer. -->
+      <div id="account-code">
+        <button id="copy-code">Copy my code</button>
+        <p id="code-message"></p>
+        <textarea id="code-text" readonly rows="4"></textarea>
+
+        <!-- Paste a code from another computer here. -->
+        <p>Have a code from another computer?</p>
+        <p id="link-message"></p>
+        <input type="text" id="link-code-box" placeholder="Paste your code here">
+        <button id="link-account">Link account</button>
+      </div>
+
       <!-- The "Are you sure?" pop-up. It starts hidden. -->
       <div id="confirm-popup">
         <div id="confirm-box">

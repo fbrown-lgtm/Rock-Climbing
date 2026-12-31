@@ -23,6 +23,8 @@ import { setUpGrader } from "./grader.js";
 import { account, recordAscent, recordHighPoint, recordFall, addClimbSecond } from "./account.js";
 // Load the Completions screen (tracker.js). It sets up its own buttons.
 import "./tracker.js";
+// Load the account code (accountcode.js): the Copy my code and Link account buttons.
+import "./accountcode.js";
 // Load the menu's helpers (menu.js).
 import { isTyping, gameKeysAreOff, showMenuScreen, whenStartClimbPressed, whenWorldShown, whenClimbHovered } from "./menu.js";
 // Load the keys (settings.js): pressedKeyIs checks if a keydown was the key
@@ -3580,18 +3582,46 @@ function updateZoom(seconds) {
 menuButton.addEventListener("click", showMenu);
 backToMenuButton.addEventListener("click", showMenu);
 
-// The M key opens the menu, like the Menu button.
+// Is this part of the page showing right now? (Give it the part's id.)
+function isShowing(id) {
+  return getComputedStyle(document.getElementById(id)).display !== "none";
+}
+
+// The M key goes back to the menu from any screen. On most screens it presses
+// that screen's own Back to menu button, so M and the button always do the same.
+const popupIds = ["confirm-popup", "maker-check-popup", "edit-popup", "maker-measuring-popup", "problem-popup"];
+const screensWithBack = [
+  { screen: "completions-screen", button: "completions-back" },
+  { screen: "account-screen", button: "account-back" },
+  { screen: "settings-screen", button: "settings-back" },
+  { screen: "maker-panel", button: "maker-back" }
+];
+
 document.addEventListener("keydown", function (event) {
   if (pressedKeyIs(event, "menu") === false) {
     return;
   }
-  if (gameKeysAreOff()) {
-    return; // already in the menu
+  if (event.repeat || event.metaKey || event.ctrlKey) {
+    return; // holding the key down, or a computer shortcut like Cmd + M
   }
-  if (event.repeat) {
-    return;
+  if (isTyping() || event.defaultPrevented) {
+    return; // typing in a box, or Settings just used this press to change a key
   }
-  showMenu();
+  if (popupIds.some(isShowing)) {
+    return; // a pop-up is open: close it first
+  }
+  if (isShowing("watch-popup")) {
+    document.getElementById("watch-stop").click(); // stop the replay first
+  }
+  for (const place of screensWithBack) {
+    if (isShowing(place.screen)) {
+      document.getElementById(place.button).click();
+      return;
+    }
+  }
+  if (game.isInMenu === false) {
+    showMenu(); // climbing, or on the finish screen
+  }
 });
 
 whenStartClimbPressed(zoomIntoClimb); // clicking a climb zooms in, then starts it

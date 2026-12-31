@@ -261,6 +261,31 @@ body {
   border-radius: 4px;
 }
 
+/* The account code: its buttons, the box that shows the code, and the box to paste one in */
+#account-code {
+  margin-top: 24px;
+}
+
+#copy-code,
+#link-account {
+  padding: 8px 16px;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+#code-text {
+  display: none; /* hidden until you press Copy my code */
+  width: 80%;
+  max-width: 600px;
+  margin: 0 auto;
+}
+
+#link-code-box {
+  width: 300px;
+  padding: 8px;
+  font-size: 16px;
+}
+
 /* The "Are you sure?" pop-up: a dark see-through layer over the Account screen,
    with a white box in the middle. */
 #confirm-popup {

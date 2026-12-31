@@ -268,6 +268,7 @@ document.getElementById("confirm-cancel").addEventListener("click", function () 
 // Share these with the other files.
 export {
   account,
+  saveAccount,
   recordAscent,
   recordHighPoint,
   recordFall,

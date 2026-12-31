@@ -40,6 +40,7 @@ import { drifter } from "../routes/route-w4-drifter.js";
 import { zigzag } from "../routes/route-w4-zigzag.js";
 import { crabWalk } from "../routes/route-w4-crab-walk.js";
 import { crosswind } from "../routes/route-w4-crosswind.js";
+import { hermitCrab } from "../routes/route-w4-hermit-crab.js";
 import { coldFeet } from "../routes/route-w4-cold-feet.js";
 import { tightrope } from "../routes/route-w4-tightrope.js";
 import { batCave } from "../routes/route-w4-bat-cave.js";
@@ -59,8 +60,9 @@ export const allRoutes = [
   // nightShift came after step 68)
   longStroll, tallWall20, sidewinder, stairMaster, nightShift, tallWall25,
   tallWall30, switchback, longHaul, skyline,
-  // World 4 (in order of their scores; the first six are from step 67, the hard ones from step 68)
-  frontPorch, drifter, picnic, zigzag, crabWalk, crosswind,
+  // World 4 (in order of their scores; the first six are from step 67, the hard ones from step 68,
+  // hermitCrab came later)
+  frontPorch, drifter, picnic, zigzag, crabWalk, crosswind, hermitCrab,
   coldFeet, tightrope, moonwalk, undertow, batCave
 ];
 

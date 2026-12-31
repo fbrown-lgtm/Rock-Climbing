@@ -6,7 +6,7 @@
 import * as THREE from "three";
 import { scene } from "./scene.js";
 import { game } from "./state.js";
-import { wallPoint, lanes, wallFacing, laneLeft, laneRight } from "./wall.js";
+import { wallPoint, lanes, wallFacing, laneLeft, laneRight, climbsOnSameWall } from "./wall.js";
 import { panelWallIsOn, isOnPanels } from "./panels.js";
 import { makeHoldShape } from "./holdshapes.js";
 import { volumeShapes, hasVolumeShape, isWedge, makeVolumeShape, isOnVolumeShape, volumeDepthAt, volumeSurfaceAt, facingOf, shapeNameOf } from "./volumes.js";
@@ -71,11 +71,21 @@ function buildHolds() {
     return;
   }
   for (const lane of lanes) {
-    if (lane.route === game.route) {
-      continue; // that's yours, already drawn
-    }
-    for (const hold of lane.route.holds) {
-      addHoldMesh(hold, lane.route.holdColor, lane.centerX, lane.panels, false, lane.route.holds);
+    for (const climb of climbsOnSameWall(lane.route)) {
+      if (climb === game.route) {
+        continue; // that's yours, already drawn
+      }
+      for (const hold of climb.holds) {
+        // Two climbs on the same part of the wall share their first holds (the ones
+        // in the same spot), and the lane's own climb already drew those.
+        const isShared = climb !== lane.route && lane.route.holds.some(function (other) {
+          return other.x === hold.x && other.y === hold.y;
+        });
+        if (isShared) {
+          continue;
+        }
+        addHoldMesh(hold, climb.holdColor, lane.centerX, lane.panels, false, climb.holds);
+      }
     }
   }
 }

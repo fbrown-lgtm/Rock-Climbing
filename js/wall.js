@@ -589,13 +589,29 @@ function stripRoutesFor(route) {
 
 // Put the climbs on a wall that came first (step 67): a section that has a climb
 // (the climb's sectionId says which section) is swapped for that climb. A
-// section without a climb stays bare.
+// section without a climb stays bare. If two climbs share a section, the one you're
+// on goes there, or else the first one. (climbsOnSameWall finds the other one.)
 function climbsOnSections(sections) {
   return sections.map(function (section) {
+    if (game.route.sectionId === section.id) {
+      return game.route;
+    }
     const climb = allRoutes.find(function (oneRoute) {
       return oneRoute.sectionId === section.id;
     });
     return climb === undefined ? section : climb;
+  });
+}
+
+// Every climb on this climb's part of the wall, also itself, always in the same
+// order. Most climbs have their part alone. Crab Walk and Hermit Crab share one:
+// they have the same start, and then the path splits (Amy).
+function climbsOnSameWall(route) {
+  if (route.sectionId === undefined) {
+    return [route];
+  }
+  return allRoutes.filter(function (oneRoute) {
+    return oneRoute.sectionId === route.sectionId;
   });
 }
 
@@ -703,8 +719,12 @@ function buildWall() {
     // Every lane gets a tag, also a climb you made that stands alone. (Not while
     // you're editing in the route maker: it would be in the way. And not on a
     // section without a climb: it has no name or grade to show.)
+    // Two climbs on the same part of the wall get a tag each.
     if (game.isInMaker === false && lane.route.isBareSection !== true) {
-      addSign(lane);
+      lane.tagSpots = []; // where this lane's tags are, so they don't overlap
+      for (const climb of climbsOnSameWall(lane.route)) {
+        addSign(lane, climb);
+      }
     }
   }
 
@@ -1097,7 +1117,8 @@ function flatPiecesOf(lane) {
   return pieces;
 }
 
-// Does a tag this big fit here: all 4 corners on the same flat piece, and no hold in the way?
+// Does a tag this big fit here: all 4 corners on the same flat piece, and no hold or
+// other tag in the way?
 function tagFits(lane, pieces, spot, size) {
   const halfWidth = tagWidth * size / 2;
   const halfHeight = tagHeight * size / 2;
@@ -1111,7 +1132,18 @@ function tagFits(lane, pieces, spot, size) {
   if (isOnOnePiece === false) {
     return false;
   }
-  return lane.route.holds.every(function (hold) {
+  const isOnOtherTag = lane.tagSpots.some(function (other) {
+    const sizes = (size + other.size) / 2;
+    return Math.abs(spot.x - other.x) < tagWidth * sizes + tagHoldGap &&
+           Math.abs(spot.y - other.y) < tagHeight * sizes + tagHoldGap;
+  });
+  if (isOnOtherTag) {
+    return false;
+  }
+  const holdsHere = climbsOnSameWall(lane.route).flatMap(function (climb) {
+    return climb.holds; // flatMap puts all the climbs' holds in one list
+  });
+  return holdsHere.every(function (hold) {
     // How far the hold is from the closest part of the tag (0: its middle is on the tag).
     const sideways = Math.max(0, Math.abs(lane.centerX + hold.x - spot.x) - halfWidth);
     const upDown = Math.max(0, Math.abs(hold.y - spot.y) - halfHeight);
@@ -1150,7 +1182,8 @@ function findTagSpot(lane, usualSpot) {
   return null;
 }
 
-function addSign(lane) {
+// The tag of one climb on this lane.
+function addSign(lane, climb) {
   const canvas = document.createElement("canvas");
   canvas.width = 320 * tagScale;
   canvas.height = 200 * tagScale;
@@ -1166,16 +1199,16 @@ function addSign(lane) {
   // The name, made smaller if it's too wide to fit.
   let nameSize = 44 * tagScale;
   pen.font = "bold " + nameSize + "px sans-serif";
-  while (pen.measureText(lane.route.name).width > canvas.width - 24 * tagScale && nameSize > 16 * tagScale) {
+  while (pen.measureText(climb.name).width > canvas.width - 24 * tagScale && nameSize > 16 * tagScale) {
     nameSize = nameSize - 2 * tagScale;
     pen.font = "bold " + nameSize + "px sans-serif";
   }
-  pen.fillText(lane.route.name, canvas.width / 2, 50 * tagScale);
+  pen.fillText(climb.name, canvas.width / 2, 50 * tagScale);
   pen.font = "bold " + 56 * tagScale + "px sans-serif";
-  pen.fillText(lane.route.grade || "?", canvas.width / 2, 115 * tagScale);
-  if (lane.route.difficulty !== undefined) {
+  pen.fillText(climb.grade || "?", canvas.width / 2, 115 * tagScale);
+  if (climb.difficulty !== undefined) {
     pen.font = 30 * tagScale + "px sans-serif";
-    pen.fillText("Score " + lane.route.difficulty, canvas.width / 2, 168 * tagScale);
+    pen.fillText("Score " + climb.difficulty, canvas.width / 2, 168 * tagScale);
   }
 
   const picture = new THREE.CanvasTexture(canvas);
@@ -1187,15 +1220,21 @@ function addSign(lane) {
 
   // Just left of the left-most start hold, stuck flat on the wall.
   let leftMostX = 0;
+  let rightMostX = 0;
   for (const limb of ["leftHand", "rightHand", "leftFoot", "rightFoot"]) {
-    const hold = lane.route.holds.find(function (oneHold) {
-      return oneHold.id === lane.route.startPositions[limb];
+    const hold = climb.holds.find(function (oneHold) {
+      return oneHold.id === climb.startPositions[limb];
     });
     if (hold !== undefined) {
       leftMostX = Math.min(leftMostX, hold.x);
+      rightMostX = Math.max(rightMostX, hold.x);
     }
   }
   let tagSpot = { x: lane.centerX + leftMostX - 0.25 - tagWidth / 2, y: tagHeightUp };
+  if (lane.tagSpots.length > 0) {
+    // The second climb on this part of the wall: its tag goes on the right instead.
+    tagSpot.x = lane.centerX + rightMostX + 0.25 + tagWidth / 2;
+  }
   // Your own climbs: the closest clear spot to that.
   // On one whole wall (step 58) the climbs are so close that they need one too.
   const needsClearSpot = lane.route.madeByYou || lane.route.isMakerTest || isOnOneWall(lane.route);
@@ -1212,6 +1251,7 @@ function addSign(lane) {
     // Never hanging off the wall's edge.
     tagSpot.x = Math.max(tagSpot.x, lane.centerX + lane.left + tagWidth / 2 + 0.05);
   }
+  lane.tagSpots.push({ x: tagSpot.x, y: tagSpot.y, size: sign.scale.x });
   sign.position.copy(wallPoint(tagSpot.x, tagSpot.y, 0.16, lane.panels));
   // Facing out from the wall right there (even past a fold, step 49).
   sign.quaternion.copy(wallFacing(tagSpot.x, tagSpot.y, 0.16, lane.panels));
@@ -1240,4 +1280,4 @@ function pushOutOfWall(spot, room) {
   return pushOutOfBoards(spot, room, frontDepth, wallThickness);
 }
 
-export { wallDistanceOnRay, cameraFacingAt, pushFromWall, pushOutOfWall, buildWall, wallPoint, tiltAt, flatSpotFromRay, lanes, laneLeft, laneRight, lightUpLane, panels, panelDirections, sheetAmounts, wallFacing, cornersAt, cornerWallLength, cornerAngleBetween, sideGap, reachBetween, wallAngleAt };
+export { climbsOnSameWall, wallDistanceOnRay, cameraFacingAt, pushFromWall, pushOutOfWall, buildWall, wallPoint, tiltAt, flatSpotFromRay, lanes, laneLeft, laneRight, lightUpLane, panels, panelDirections, sheetAmounts, wallFacing, cornersAt, cornerWallLength, cornerAngleBetween, sideGap, reachBetween, wallAngleAt };

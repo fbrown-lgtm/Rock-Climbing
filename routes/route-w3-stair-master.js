@@ -1,12 +1,13 @@
 // Route data for "Stair Master" (step 58), in World 3.
-// Edges and horns, about 26 m.
+// 9 types of holds, with edges and horns the most. About 26 m.
+// (side = which way the flat side of a gaston faces.)
 // (What each part of a hold means is explained in route-5-6.js.)
 
 export const stairMaster = {
   id: "stair-master",
   name: "Stair Master",
   grade: "5.10",
-  difficulty: 482, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  difficulty: 484, // the grading score, from the test climber in js/grader.js (2026-12-31)
   holdColor: "purple",
 
   // This wall fills the gap between Sidewinder and Tall Wall 30, so it's made
@@ -51,41 +52,41 @@ export const stairMaster = {
     { id: "h3", kind: "start", type: "horn", x: -0.3, y: 1.3 },
     { id: "h4", kind: "start", type: "horn", x: 0.3, y: 1.6 },
     { id: "h5", kind: "normal", type: "edge", x: -0.3, y: 2.0 },
-    { id: "h6", kind: "normal", type: "horn", x: 0.3, y: 2.8 },
-    { id: "h7", kind: "normal", type: "edge", x: -0.2, y: 3.2 },
-    { id: "h8", kind: "normal", type: "horn", x: 0.2, y: 4.2 },
+    { id: "h6", kind: "normal", type: "jug", x: 0.3, y: 2.8 },
+    { id: "h7", kind: "normal", type: "pinch", x: -0.2, y: 3.2 },
+    { id: "h8", kind: "normal", type: "undercling", x: 0.2, y: 4.2 },
     { id: "h9", kind: "normal", type: "edge", x: -0.2, y: 4.5 },
-    { id: "h10", kind: "normal", type: "edge", x: 0.2, y: 5.5 },
-    { id: "h11", kind: "normal", type: "horn", x: -0.2, y: 5.8 },
+    { id: "h10", kind: "normal", type: "jug", x: 0.2, y: 5.5 },
+    { id: "h11", kind: "normal", type: "gaston", x: -0.2, y: 5.8, side: "right" },
     { id: "h12", kind: "normal", type: "edge", x: 0.2, y: 6.8 },
-    { id: "h13", kind: "normal", type: "horn", x: -0.2, y: 7.1 },
-    { id: "h14", kind: "normal", type: "edge", x: 0.2, y: 8.2 },
-    { id: "h15", kind: "normal", type: "edge", x: -0.2, y: 8.1 },
-    { id: "h16", kind: "normal", type: "horn", x: 0.1, y: 9.5 },
+    { id: "h13", kind: "normal", type: "jug", x: -0.2, y: 7.1 },
+    { id: "h14", kind: "normal", type: "horn", x: 0.2, y: 8.2 },
+    { id: "h15", kind: "normal", type: "gaston", x: -0.2, y: 8.1, side: "right" },
+    { id: "h16", kind: "normal", type: "rail", x: 0.1, y: 9.5 },
     { id: "h17", kind: "normal", type: "edge", x: -0.2, y: 10.0 },
-    { id: "h18", kind: "normal", type: "horn", x: 0.0, y: 10.8 },
+    { id: "h18", kind: "normal", type: "jug", x: 0.0, y: 10.8 },
     { id: "h19", kind: "normal", type: "edge", x: -0.3, y: 11.0 },
-    { id: "h20", kind: "normal", type: "edge", x: 0.0, y: 12.1 },
+    { id: "h20", kind: "normal", type: "sloper", x: 0.0, y: 12.1 },
     { id: "h21", kind: "normal", type: "horn", x: -0.3, y: 12.4 },
-    { id: "h22", kind: "normal", type: "edge", x: -0.1, y: 13.4 },
+    { id: "h22", kind: "normal", type: "pinch", x: -0.1, y: 13.4 },
     { id: "h23", kind: "normal", type: "horn", x: -0.5, y: 13.5 },
-    { id: "h24", kind: "normal", type: "edge", x: -0.4, y: 14.7 },
-    { id: "h25", kind: "normal", type: "edge", x: -0.8, y: 15.1 },
+    { id: "h24", kind: "normal", type: "pocket", x: -0.4, y: 14.7 },
+    { id: "h25", kind: "normal", type: "gaston", x: -0.8, y: 15.1, side: "right" },
     { id: "h26", kind: "normal", type: "horn", x: -0.7, y: 15.9 },
-    { id: "h27", kind: "normal", type: "edge", x: -0.9, y: 15.6 },
+    { id: "h27", kind: "normal", type: "undercling", x: -0.9, y: 15.6 },
     { id: "h28", kind: "normal", type: "horn", x: -0.9, y: 17.2 },
-    { id: "h29", kind: "normal", type: "edge", x: -1.1, y: 16.9 },
-    { id: "h30", kind: "normal", type: "edge", x: -1.1, y: 18.5 },
+    { id: "h29", kind: "normal", type: "sloper", x: -1.1, y: 16.9 },
+    { id: "h30", kind: "normal", type: "jug", x: -1.1, y: 18.5 },
     { id: "h31", kind: "normal", type: "horn", x: -1.4, y: 18.8 },
     { id: "h32", kind: "normal", type: "edge", x: -1.4, y: 19.7 },
-    { id: "h33", kind: "normal", type: "horn", x: -1.6, y: 19.4 },
-    { id: "h34", kind: "normal", type: "edge", x: -1.6, y: 21.0 },
+    { id: "h33", kind: "normal", type: "pinch", x: -1.6, y: 19.4 },
+    { id: "h34", kind: "normal", type: "jug", x: -1.6, y: 21.0 },
     { id: "h35", kind: "normal", type: "edge", x: -1.6, y: 21.5 },
     { id: "h36", kind: "normal", type: "horn", x: -1.7, y: 22.3 },
     { id: "h37", kind: "normal", type: "edge", x: -1.9, y: 22.6 },
-    { id: "h38", kind: "normal", type: "horn", x: -1.9, y: 23.6 },
-    { id: "h39", kind: "normal", type: "edge", x: -2.1, y: 23.9 },
-    { id: "h40", kind: "normal", type: "edge", x: -2.0, y: 24.9 },
+    { id: "h38", kind: "normal", type: "pocket", x: -1.9, y: 23.6 },
+    { id: "h39", kind: "normal", type: "horn", x: -2.1, y: 23.9 },
+    { id: "h40", kind: "normal", type: "pocket", x: -2.0, y: 24.9 },
     { id: "h41", kind: "finish", type: "jug", x: -2.2, y: 24.6 }
   ]
 };
