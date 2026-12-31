@@ -13,7 +13,7 @@ export const coldFeet = {
   id: "cold-feet",
   name: "Cold Feet",
   grade: "5.12",
-  difficulty: 591, // the grading score, from the test climber in js/grader.js (2026-12-30)
+  difficulty: 595, // the grading score, from the test climber in js/grader.js (2026-12-31)
   holdColor: "white",
 
   // Which section it stands on (see stripRoutesFor in js/wall.js), and that

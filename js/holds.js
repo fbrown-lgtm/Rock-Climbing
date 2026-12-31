@@ -452,7 +452,7 @@ function holdReach(hold) {
   const reach = {
     jug: [1.2, 1.2, 1.2], crimp: [1.2, 0.2, 0.6], sloper: [1.5, 1.2, 0.75],
     pocket: [1.45, 1.45, 0.45], pinch: [0.3, 1.1, 0.5], undercling: [1.2, 1.2, 1.2],
-    volume: [3, 3, 1.25], edge: [1.3, 1.3, 0.6], sidepull: [1.3, 1.3, 0.6],
+    volume: [3, 3, 1.25], edge: [1.3, 1.3, 0.96], sidepull: [1.3, 1.3, 0.6],
     gaston: [0.9, 1.95, 0.6], footchip: [0.5, 0.5, 0.5], rail: [1.75, 0.25, 0.4],
     horn: [1.05, 1.8, 1.5]
   };

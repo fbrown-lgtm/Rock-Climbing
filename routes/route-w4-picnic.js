@@ -13,7 +13,7 @@ export const picnic = {
   id: "picnic",
   name: "Picnic",
   grade: "5.7",
-  difficulty: 354, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  difficulty: 356, // the grading score, from the test climber in js/grader.js (2026-12-31)
   holdColor: "orange",
 
   // Which section it stands on (see stripRoutesFor in js/wall.js), and that

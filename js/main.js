@@ -61,6 +61,7 @@ import {
   keepInLane,
   keepAboveFloor,
   setClimberVisible,
+  setClimberRedness,
   stretchToward,
   stretchPairToward,
   liveBodySpot,
@@ -577,7 +578,6 @@ function updateDrainText() {
     text = text + " (" + position.reasons.join(", ") + ")";
   }
   drainText.textContent = text;
-  updatePositionText(); // the position value changes at the same times (after moves)
 }
 
 // Start the timer, but only the first time this is called.
@@ -645,14 +645,12 @@ function liftedLimbs() {
 
 // Holding on with a limb in the air: if the position (without that limb) is
 // below fallScore for liftedFallTime, you can't hold on and fall.
-const liftedFallTime = 1000; // milliseconds (1 second)
+const liftedFallTime = 1500; // milliseconds (1.5 seconds: enough to put the limb back, Amy)
 const instantFallScore = -7; // below this (-8 or worse), you fall right away
 let tooLowSince = null;      // when the position got too low (null = it's fine)
 
 // Called every frame by the animation loop.
 function checkLiftedPosition() {
-  updatePositionText(); // the number changes when a limb is picked up or put down
-
   if (isFalling || isFinished) {
     tooLowSince = null;
     return;
@@ -698,30 +696,16 @@ function checkLiftedPosition() {
   }
 }
 
-// Show the position value on the HUD, like "Position: +3".
-const positionText = document.getElementById("position-text");
-
-function updatePositionText() {
-  if (isFlying) {
-    positionText.textContent = "Position: jumping!";
-    positionText.style.color = "";
+// Turn the climber red while the position is too low (Amy): not red at all when
+// the slipping starts, and completely red when liftedFallTime is over.
+// Called every frame, right after checkLiftedPosition.
+function updateSlipWarning() {
+  if (tooLowSince === null) {
+    setClimberRedness(0); // holding on fine: the normal colors
     return;
   }
-  const score = restScore(climber, liftedLimbs());
-  let sign = "";
-  if (score > 0) {
-    sign = "+"; // show +3 for positive scores (negative ones already have a -)
-  }
-  let note = "";
-  if (feetAreStemming()) {
-    note = " (stemming)"; // step 50
-  }
-  positionText.textContent = "Position: " + sign + score + note;
-  if (score < fallScore + 1) {
-    positionText.style.color = "red"; // one point from falling (or worse)
-  } else {
-    positionText.style.color = "";    // back to the normal color
-  }
+  const timeSlipping = Date.now() - tooLowSince;
+  setClimberRedness(Math.min(timeSlipping / liftedFallTime, 1));
 }
 
 // Is this a long move? (The limb travels farther than longMoveDistance.)
@@ -1940,7 +1924,7 @@ const stemScores = [
 ];
 
 // How many points does each foot get for stemming? 0 means not stemming.
-// (This doesn't check if a foot is in the air: see feetAreStemming.)
+// (This doesn't check if a foot is in the air: restScore does that.)
 function stemFootScore(limbHolds, bodySpot) {
   if (isFree(limbHolds.leftFoot) || isFree(limbHolds.rightFoot)) {
     return 0; // a foot that let go can't push
@@ -1966,19 +1950,6 @@ function stemFootScore(limbHolds, bodySpot) {
     }
   }
   return 0; // too flat to push against
-}
-
-// Is the climber stemming right now (for the HUD)? Both feet must be on.
-function feetAreStemming() {
-  const lifted = liftedLimbs();
-  if (lifted.includes("leftFoot") || lifted.includes("rightFoot")) {
-    return false;
-  }
-  let bodySpot = findBodySpot(climber);
-  if (lifted.length > 0) {
-    bodySpot = liveBodySpot; // the same spot restScore uses while a limb is lifted
-  }
-  return stemFootScore(climber, bodySpot) > 0;
 }
 
 // Score a position (four limb holds, like "climber"). Can be below 0, and
@@ -2205,7 +2176,7 @@ function whyCantRest(score) {
     return "You don't need a rest yet: your stamina is full.";
   }
   if (score < lowestRestScore) {
-    return "Not a good enough rest spot (position " + score + ", you need +" + lowestRestScore + ").";
+    return "Not a good enough rest spot.";
   }
   if (restedPositions.includes(positionName())) {
     return "You already rested in this position.";
@@ -2670,7 +2641,7 @@ function startJump() {
   // Look at the position now, while all four limbs still hold on.
   const score = restScore(climber);
   if (score < lowestJumpScore) {
-    statusText.textContent = "Your position is too low to jump (" + score + ", you need " + lowestJumpScore + " or more).";
+    statusText.textContent = "Your position is not good enough to jump.";
     return;
   }
   if (stamina < jumpCost) {
@@ -3702,6 +3673,7 @@ function animate(time) {
   updateCostLabel(); // the move cost on a dragged cube (part 14)
   if (game.isInMaker === false) {
     checkLiftedPosition(); // a limb in the air: the position might be too low to hold
+    updateSlipWarning();   // and then the climber turns red
   }
 
   if (settleTarget !== null) {

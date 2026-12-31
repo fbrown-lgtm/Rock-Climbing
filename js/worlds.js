@@ -55,10 +55,13 @@ export const worlds = [
     // Step 58: neighbors have similar shapes, so 30 comes before 25. Every second
     // climb is a new one with turned panels, like in World 2, so the new climbs
     // only fit this order.
+    // Night Shift came later (2026-12-31, Amy). Its turned panels start at the edge of
+    // The Long Haul, and nothing comes after it.
     isOneWall: true,
     routeIds: [
       "tall-wall-20", "long-stroll", "sidewinder", "stair-master", "tall-wall-30",
-      "switchback", "tall-wall-25", "skyline", "long-haul"
+      "switchback", "tall-wall-25", "skyline", "long-haul",
+      "night-shift"
     ],
     climbsToUnlock: 4, // Amy (2026-12-27): was 0 while testing
     countsAnyWorld: true // Amy (2026-12-27): 4 climbs from any world

@@ -13,7 +13,7 @@ export const tightrope = {
   id: "tightrope",
   name: "Tightrope",
   grade: "5.12",
-  difficulty: 595, // the grading score, from the test climber in js/grader.js (2026-12-30)
+  difficulty: 598, // the grading score, from the test climber in js/grader.js (2026-12-31)
   holdColor: "black",
 
   // Which section it stands on (see stripRoutesFor in js/wall.js), and that

@@ -1,10 +1,12 @@
 // grader.js: grades a climb with Amy's formula.
 //
 //   score = stamina used + 20 x (10 - average position) + angle points
+//           + height points
 //
 // The angle points are 1 for each degree of overhang, or -3 for each degree of
 // slab (see anglePointsFor).
 // On a climb longer than 14 m, the stamina counts less (see staminaForGrade).
+// A climb taller than 15 m gets height points (see heightPointsFor).
 //
 // To know the stamina and the positions, someone has to climb it. So a "test
 // climber" looks for the way to the finish that uses the least stamina. It uses
@@ -31,6 +33,12 @@ const fullLength = 14;          // meters of a climb that count fully for the gr
 const extraLengthCounts = 1 / 2; // each meter after that counts as half (Amy)
 const pointsPerOverhangDegree = 1; // the score goes up this much for each degree of overhang (Amy: was 3)
 const pointsPerSlabDegree = 3;     // and down this much for each degree of slab
+// Height points (Amy): what each meter adds to the score, from this height up.
+const heightSteps = [
+  { from: 15, to: 25, pointsPerMeter: 1 },
+  { from: 25, to: 55, pointsPerMeter: 3 },
+  { from: 55, to: Infinity, pointsPerMeter: 5 } // only a secret climb may be this tall
+];
 const grabGap = 0.3;            // a cube this close to a hold grabs it (the same as in the game)
 const farthestHold = 2.2;       // holds farther than this from the body are never in reach
 const longestSearch = 120000;   // milliseconds: after 2 minutes the test climber gives up
@@ -794,6 +802,21 @@ function anglePointsFor(averageAngle) {
   return averageAngle * pointsPerSlabDegree; // the angle is below 0, so this is below 0 too
 }
 
+// The height part of the score. "height" is how high the finish hold is, in meters.
+// Every meter only gets the points of its own step.
+// Example: 30 m has 10 meters in the first step and 5 in the second one, so
+// that's 10 x 1 + 5 x 3 = 25 points.
+function heightPointsFor(height) {
+  let points = 0;
+  for (const step of heightSteps) {
+    if (height > step.from) {
+      const metersInStep = Math.min(height, step.to) - step.from;
+      points = points + metersInStep * step.pointsPerMeter;
+    }
+  }
+  return points;
+}
+
 // Grade game.route (its wall and holds must be the ones that are built).
 // isCancelled is a function: when it gives back true, the search stops.
 // isLong: a long grade, with 10 minutes and every move the game allows.
@@ -840,7 +863,12 @@ async function workOutGrade(isCancelled, isLong, showTime, whenShown) {
   const averagePosition = average(facts.slice(1).map(function (one) { return one.score; }));
   const averageAngle = average(facts.map(function (one) { return one.wallAngle; }));
   const staminaPart = staminaForGrade(wayUp.stamina, rules.climbLength());
-  const score = Math.round(staminaPart + 20 * (10 - averagePosition) + anglePointsFor(averageAngle));
+  const finish = game.route.holds.find(function (hold) {
+    return hold.kind === "finish";
+  });
+  const score = Math.round(
+    staminaPart + 20 * (10 - averagePosition) + anglePointsFor(averageAngle) + heightPointsFor(finish.y)
+  );
   return { grade: gradeForScore(score), score: score, usedSpecialMoves: usedSpecialMoves, ranOutOfTime: false, wayUp: wayUp.positions };
 }
 

@@ -48,9 +48,11 @@ function bowlShape(size) {
 // A half circle, as thick as a hold, for edges, side pulls and gastons (Amy).
 // We draw half a circle and give it a thickness, with a "bevel": a rounded
 // edge all the way round. turn spins it (0 = flat side down, Math.PI = flat side up).
-function halfCircleShape(size, turn) {
+// sticksOut is how far its front is from the wall, in hold sizes.
+function halfCircleShape(size, turn, sticksOut) {
   const radius = size * 1.3;
-  const thickness = size * 1.2;
+  const insideWall = size * 0.6; // the back part, hidden inside the wall
+  const thickness = insideWall + size * sticksOut;
   const bevel = size * 0.18; // how big the curve on the edges is
 
   // The bevel makes the shape bigger on every side, so start that much smaller.
@@ -63,7 +65,7 @@ function halfCircleShape(size, turn) {
     depth: thickness - 2 * bevel, curveSegments: 14,
     bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 3
   });
-  block.translate(0, 0, bevel - thickness / 2); // its middle at 0
+  block.translate(0, 0, bevel - insideWall); // the wall's front is at 0
   block.rotateZ(turn);
   // Shade the curves smoothly: only edges sharper than 0.7 (40 degrees) show.
   return toCreasedNormals(block, 0.7);
@@ -111,22 +113,25 @@ function makeHoldShape(type, size, side) {
     return underclingShape;
   } else if (type === "edge") {
     // Step 45 (Amy): a half circle sticking out of the wall, flat side UP,
-    // so you can stand or pull on the flat top.
-    return halfCircleShape(size, Math.PI);
+    // so you can stand or pull on the flat top. Amy: it sticks out 1.6 times as
+    // far as a side pull (0.6 * 1.6 = 0.96). Only the look grew: your hand still
+    // goes to the same spot. (The edge's last number in holdReach, in holds.js,
+    // matches this.)
+    return halfCircleShape(size, Math.PI, 0.96);
   } else if (type === "sidepull") {
     // The same half circle turned on its side: the flat side faces sideways,
     // so you pull on it from the side. Step 47: it faces right unless the
     // hold says side: "left".
     if (side === "left") {
-      return halfCircleShape(size, -Math.PI / 2);
+      return halfCircleShape(size, -Math.PI / 2, 0.6);
     }
-    return halfCircleShape(size, Math.PI / 2);
+    return halfCircleShape(size, Math.PI / 2, 0.6);
   } else if (type === "gaston") {
     // Step 48: like a side pull, but taller and thinner, and you push it
     // away from you. Its flat side faces the way the hold says (right
     // unless side: "left"), and your body goes on that same side.
     const turn = side === "left" ? -Math.PI / 2 : Math.PI / 2;
-    const gastonShape = halfCircleShape(size, turn);
+    const gastonShape = halfCircleShape(size, turn, 0.6);
     gastonShape.scale(0.7, 1.5, 1);
     return gastonShape;
   } else if (type === "rail") {

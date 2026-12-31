@@ -13,7 +13,7 @@ export const drifter = {
   id: "drifter",
   name: "Drifter",
   grade: "5.7",
-  difficulty: 352, // the grading score, from the test climber in js/grader.js (2026-12-30)
+  difficulty: 353, // the grading score, from the test climber in js/grader.js (2026-12-31)
   holdColor: "turquoise",
 
   // Which section it stands on (see stripRoutesFor in js/wall.js), and that

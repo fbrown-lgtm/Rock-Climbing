@@ -52,6 +52,23 @@ const body = new THREE.Mesh(makeShirtShape(climberSize), shirtMaterial);
 scene.add(body);
 body.add(new THREE.Mesh(makeShortsShape(climberSize), shortsMaterial));
 
+// Turning red when you're about to fall (Amy). Each material keeps its normal
+// color here, so we can always go back to it.
+const warningRed = new THREE.Color("red");
+const normalColors = [
+  { material: bodyMaterial, color: bodyMaterial.color.clone() },
+  { material: shirtMaterial, color: shirtMaterial.color.clone() },
+  { material: shortsMaterial, color: shortsMaterial.color.clone() }
+];
+
+// amount goes from 0 (the normal colors) to 1 (all red). 0.5 is halfway.
+// The hands and shoes keep their own colors, so you can tell them apart.
+function setClimberRedness(amount) {
+  for (const { material, color } of normalColors) {
+    material.color.lerpColors(color, warningRed, amount);
+  }
+}
+
 // The head: a ball sitting on top of the torso. body.add() makes it part of
 // the body, so it moves whenever the body moves (we never move it ourselves).
 const headRadius = 0.13 * climberSize;
@@ -139,8 +156,7 @@ for (const limb of limbNames) {
 
   // A small gray ball for the elbow (hands) or knee (feet).
   const jointShape = new THREE.SphereGeometry(0.06 * climberSize);
-  const jointMaterial = new THREE.MeshStandardMaterial({ color: "gray" });
-  const joint = new THREE.Mesh(jointShape, jointMaterial);
+  const joint = new THREE.Mesh(jointShape, bodyMaterial); // the same gray as the arms and legs
   scene.add(joint);
   limbJoints[limb] = joint;
   // For drawing the limb straight across a corner (see drawLimbAcross in bend.js).
@@ -1263,6 +1279,7 @@ function setClimberVisible(isVisible) {
 
 export {
   climber,
+  setClimberRedness,
   limbNames,
   limbColors,
   climberSize,

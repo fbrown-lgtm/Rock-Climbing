@@ -14,7 +14,7 @@ export const undertow = {
   id: "undertow",
   name: "Undertow",
   grade: "5.13",
-  difficulty: 693, // the grading score, from the test climber in js/grader.js (2026-12-30)
+  difficulty: 696, // the grading score, from the test climber in js/grader.js (2026-12-31)
   holdColor: "mediumpurple",
 
   // Which section it stands on (see stripRoutesFor in js/wall.js), and that

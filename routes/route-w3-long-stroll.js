@@ -7,7 +7,7 @@ export const longStroll = {
   id: "long-stroll",
   name: "Long Stroll",
   grade: "5.8",
-  difficulty: 379, // the grading score, from the test climber in js/grader.js (2026-12-27)
+  difficulty: 384, // the grading score, from the test climber in js/grader.js (2026-12-31)
   holdColor: "hotpink",
 
   // This wall fills the gap between Tall Wall 20 and Sidewinder, so it's made

@@ -33,6 +33,7 @@ import { longStroll } from "../routes/route-w3-long-stroll.js";
 import { stairMaster } from "../routes/route-w3-stair-master.js";
 import { switchback } from "../routes/route-w3-switchback.js";
 import { skyline } from "../routes/route-w3-skyline.js";
+import { nightShift } from "../routes/route-w3-night-shift.js";
 import { frontPorch } from "../routes/route-w4-front-porch.js";
 import { picnic } from "../routes/route-w4-picnic.js";
 import { drifter } from "../routes/route-w4-drifter.js";
@@ -54,8 +55,9 @@ export const allRoutes = [
   // World 2 (in order of their scores; leanBack, halfwayRoof and underdog are from step 58,
   // coolDown and pinball came after step 68)
   coolDown, angleTest, leanBack, slabDance, halfwayRoof, underdog, theProw, caveRoof, pinball,
-  // World 3 (in order of their scores; longStroll, stairMaster, switchback and skyline are from step 58)
-  longStroll, tallWall20, sidewinder, stairMaster, tallWall25,
+  // World 3 (in order of their scores; longStroll, stairMaster, switchback and skyline are from step 58,
+  // nightShift came after step 68)
+  longStroll, tallWall20, sidewinder, stairMaster, nightShift, tallWall25,
   tallWall30, switchback, longHaul, skyline,
   // World 4 (in order of their scores; the first six are from step 67, the hard ones from step 68)
   frontPorch, drifter, picnic, zigzag, crabWalk, crosswind,
