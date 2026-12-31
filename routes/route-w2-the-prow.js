@@ -1,4 +1,4 @@
-// Graded 5.10 on 2026-12-27 by the test climber (js/grader.js), so all climbs are graded the same way.
+// Graded 5.11 on 2026-12-31 by the test climber (js/grader.js), so all climbs are graded the same way.
 // Regraded to 5.10 on 2026-12-22 (Amy): difficulty = stamina + 20 x (10 - average position score) + 3 x average wall angle.
 // Route data for "The Prow", graded 5.11 (was 5.10; Amy regraded after the climbs got longer) (step 39), in World 2.
 // Straight, then a 25 degree overhang, then straight again, then (Amy: 5
@@ -8,8 +8,8 @@
 export const theProw = {
   id: "the-prow",
   name: "The Prow",
-  grade: "5.10",
-  difficulty: 488, // the grading score, from the test climber in js/grader.js (2026-12-27)
+  grade: "5.11",
+  difficulty: 505, // the grading score, from the test climber in js/grader.js (2026-12-31)
   holdColor: "darkorange",
 
   // The wall's panels, from the bottom up (see js/wall.js).

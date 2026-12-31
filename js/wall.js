@@ -35,9 +35,10 @@
 // A route saved with the first version's "corner" gets it as a rightCorner.)
 
 import * as THREE from "three";
-import { scene } from "./scene.js";
+import { hasVolumeShape, volumeReach } from "./volumes.js";
+import { scene, floor, floorWidth } from "./scene.js";
 import { game, allRoutes } from "./state.js";
-import { worlds } from "./worlds.js";
+import { worlds, isPartOfWorld } from "./worlds.js";
 import { wallPicture, wallPictureForLane } from "./walltexture.js";
 import {
   makePanelMeshes, usePanelWall, panelWallIsOn, panelPointAt, panelReachBetween, panelCornerAngle, panelLeanAt,
@@ -567,7 +568,10 @@ function stripRoutesFor(route) {
     });
   }
   for (const world of worlds) {
-    if (world.routeIds.includes(route.id)) {
+    if (isPartOfWorld(route, world)) {
+      if (world.wallSections !== undefined) {
+        return climbsOnSections(world.wallSections); // this wall came before its climbs (step 66)
+      }
       const stripRoutes = [];
       for (const routeId of world.routeIds) {
         const found = allRoutes.find(function (oneRoute) {
@@ -583,11 +587,23 @@ function stripRoutesFor(route) {
   return [route];
 }
 
+// Put the climbs on a wall that came first (step 67): a section that has a climb
+// (the climb's sectionId says which section) is swapped for that climb. A
+// section without a climb stays bare.
+function climbsOnSections(sections) {
+  return sections.map(function (section) {
+    const climb = allRoutes.find(function (oneRoute) {
+      return oneRoute.sectionId === section.id;
+    });
+    return climb === undefined ? section : climb;
+  });
+}
+
 // Is this route in a world that's one whole wall of climbs (step 58)? Then
 // there are no joins between the lanes.
 function isOnOneWall(route) {
   return worlds.some(function (world) {
-    return world.isOneWall === true && world.routeIds.includes(route.id);
+    return world.isOneWall === true && isPartOfWorld(route, world);
   });
 }
 
@@ -599,6 +615,9 @@ function isOnOneWall(route) {
 const roomPastHolds = 0.25;
 
 function laneEdgesFor(route) {
+  if (route.edges !== undefined) {
+    return route.edges; // a section of World 4's wall says it itself (step 66)
+  }
   if (route.panelWall !== undefined) {
     const floorXs = [];
     for (const point of Object.values(route.panelWall.points)) {
@@ -682,8 +701,9 @@ function buildWall() {
       }
     }
     // Every lane gets a tag, also a climb you made that stands alone. (Not while
-    // you're editing in the route maker: it would be in the way.)
-    if (game.isInMaker === false) {
+    // you're editing in the route maker: it would be in the way. And not on a
+    // section without a climb: it has no name or grade to show.)
+    if (game.isInMaker === false && lane.route.isBareSection !== true) {
       addSign(lane);
     }
   }
@@ -694,6 +714,30 @@ function buildWall() {
     part.castShadow = part.isMesh === true && part.userData.isSign !== true;
     part.receiveShadow = true;
   }
+
+  placeFloor();
+}
+
+// Put the mat under the middle of the whole wall. Your climb is always at x = 0,
+// so picking another climb slides the whole wall sideways. The mat has to slide
+// along with it, or it looks like the mat is the thing that moves (Amy).
+// This only changes how the mat looks: falling uses the height 0, not the mat.
+const floorPastWall = 3; // how far the mat goes past each end of the wall, at least
+
+function placeFloor() {
+  if (lanes.length === 1) {
+    // One wall on its own (like in the route maker): the mat stays in the middle.
+    floor.position.x = 0;
+    floor.scale.x = 1;
+    return;
+  }
+  const firstLane = lanes[0];
+  const lastLane = lanes[lanes.length - 1];
+  const wallLeft = firstLane.centerX + firstLane.room.left;
+  const wallRight = lastLane.centerX + lastLane.room.right;
+  const widthNeeded = wallRight - wallLeft + 2 * floorPastWall;
+  floor.position.x = (wallLeft + wallRight) / 2;
+  floor.scale.x = Math.max(1, widthNeeded / floorWidth); // 1 is its normal width
 }
 
 // Work out where each lane goes: your lane at 0, and the others side by side
@@ -1073,7 +1117,11 @@ function tagFits(lane, pieces, spot, size) {
     const upDown = Math.max(0, Math.abs(hold.y - spot.y) - halfHeight);
     // About how far the hold's shape reaches from its middle (see holdshapes.js).
     const holdSize = (hold.kind === "finish" ? 0.22 : 0.15) * (hold.scale || 1);
-    const holdReach = holdSize * (hold.type === "volume" ? 3 : 1.8);
+    let reachInSizes = hold.type === "volume" ? 3 : 1.8;
+    if (hasVolumeShape(hold)) {
+      reachInSizes = volumeReach(hold.shape); // step 64
+    }
+    const holdReach = holdSize * reachInSizes;
     return Math.hypot(sideways, upDown) >= holdReach + tagHoldGap;
   });
 }

@@ -29,6 +29,11 @@
           <!-- data-grade is our own label on each button, so the code knows which grade it means.
                menu.js hides the grades that the world you're looking at doesn't have. -->
           <button class="grade-button selected" data-grade="all">All</button>
+          <button class="grade-button" data-grade="5.0">5.0</button>
+          <button class="grade-button" data-grade="5.1">5.1</button>
+          <button class="grade-button" data-grade="5.2">5.2</button>
+          <button class="grade-button" data-grade="5.3">5.3</button>
+          <button class="grade-button" data-grade="5.4">5.4</button>
           <button class="grade-button" data-grade="5.5">5.5</button>
           <button class="grade-button" data-grade="5.6">5.6</button>
           <button class="grade-button" data-grade="5.7">5.7</button>
@@ -200,6 +205,11 @@
     <div id="maker-panel-right" class="maker-side-panel">
       <h3>Hold type</h3>
       <div id="maker-types"></div>
+      <!-- Only while "volume" is the chosen type (step 64). -->
+      <div id="maker-volume-tools">
+        <h3>Volume shape</h3>
+        <div id="maker-volume-shapes"></div>
+      </div>
       <label title="New holds are turned this much. It only changes how they look.">Rotation <input type="number" id="maker-rotation" value="0" min="-20" max="20" step="5"> degrees</label>
       <label title="New holds are this many times bigger. Bigger holds are easier up to 3x, then get harder again. You grab the top of a big hold.">Scale <input type="number" id="maker-scale" value="1" min="0.5" max="5" step="0.5">x</label>
       <button id="maker-side" title="Which way new side pulls and gastons face. Side pull: your body goes on the other side. Gaston: your body goes on the same side.">Side pulls and gastons face: right</button>
@@ -210,7 +220,7 @@
       <h3>Place starts and finish</h3>
       <div id="maker-set-modes"></div>
       <p id="maker-count"></p>
-      <p id="maker-hint">Fly: W/S forward and back, up/down arrows up and down, A/D or left/right sideways. Drag to turn, scroll to zoom. Drag a hold to move it.</p>
+      <p id="maker-hint">Fly: W/S forward and back, up/down arrows up and down, A/D or left/right sideways. Drag to turn, scroll to zoom. Drag a hold to move it. Click a volume to put a hold on it.</p>
       <!-- How fast the fly keys move the camera. -->
       <label>Fly speed <input type="range" id="maker-speed" min="0.5" max="10" step="0.5" value="3"> <span id="maker-speed-text">3</span></label>
     </div>

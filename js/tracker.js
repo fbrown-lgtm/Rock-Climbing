@@ -7,7 +7,7 @@
 
 import { allRoutes } from "./state.js";
 import { isCompleted } from "./account.js";
-import { worlds } from "./worlds.js";
+import { worlds, hasClimbs } from "./worlds.js";
 import { playBackToMenu, playSwitchWorld } from "./sounds.js";
 
 const completionsScreen = document.getElementById("completions-screen");
@@ -21,12 +21,13 @@ const gradeBox = document.getElementById("grade-box");
 let sortBy = "World";
 
 // Every grade, from easiest to hardest.
-const grades = ["5.5", "5.6", "5.7", "5.8", "5.9", "5.10", "5.11", "5.12", "5.13", "5.14", "5.15"];
+const grades = ["5.0", "5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8", "5.9", "5.10", "5.11", "5.12", "5.13", "5.14", "5.15"];
 
 // --- The color of a climb's name (step 62) ---
 // Each of these scores has its own color, written as [red, green, blue], from
 // 0 to 255 each. A score between two of them gets a mix of their colors.
 const colorStops = [
+  { score: 50, color: [255, 160, 205] },  // pink
   { score: 300, color: [111, 220, 90] },  // green
   { score: 390, color: [255, 225, 53] },  // yellow
   { score: 475, color: [255, 154, 46] },  // orange
@@ -174,6 +175,9 @@ function showColumns() {
 
   if (sortBy === "World") {
     for (const world of worlds) {
+      if (hasClimbs(world) === false) {
+        continue; // only a wall so far, so there's nothing to finish (step 66)
+      }
       addColumn(world.name, climbs.filter(function (climb) {
         return worldOf(climb) === world;
       }));
@@ -183,7 +187,7 @@ function showColumns() {
       const climbsOfGrade = climbs.filter(function (climb) {
         return climb.grade === grade;
       });
-      // Skip a grade that has no climbs yet (5.5, 5.14 and 5.15 right now).
+      // Skip a grade that has no climbs yet (like 5.0 right now).
       if (climbsOfGrade.length > 0) {
         addColumn(grade, climbsOfGrade);
       }

@@ -9,7 +9,7 @@ import * as THREE from "three";
 import { scene } from "./scene.js";
 import { wallPoint, tiltAt, panels, panelDirections, sheetAmounts, wallFacing, cornerWallLength, sideGap, reachBetween, pushFromWall } from "./wall.js";
 import { panelWallIsOn } from "./panels.js";
-import { scaledHoldFrontAt } from "./holds.js";
+import { scaledHoldFrontAt, limbOnVolumeHold } from "./holds.js";
 
 // Big holds (Amy): every part is drawn at least this far in front of a
 // scaled hold it's in front of. The body is thick, so it needs more room.
@@ -18,12 +18,29 @@ const holdGapForParts = 0.06; // cubes, elbows, knees and the limb lines
 
 // How far out (flat z) this part should be drawn: where it already is, or
 // in front of a big hold, whichever is further out.
-function outInFrontOfHolds(x, y, z, gap) {
-  const holdFront = scaledHoldFrontAt(x, y);
+function outInFrontOfHolds(x, y, z, gap, standsOnTop = false) {
+  const holdFront = scaledHoldFrontAt(x, y, standsOnTop);
   if (holdFront === 0) {
     return z; // no big hold here
   }
   return Math.max(z, holdFront + gap);
+}
+
+// Which feet can stand on the middle of a volume's top? The ones with their
+// knee above them. With the knee lower than the foot, the leg would go down
+// through the volume, so that foot goes on the front edge, like a hand.
+function findStandingFeet() {
+  const standingFeet = [];
+  for (const pair of bentPairs) {
+    const limb = pair.flat.userData.lineLimb;
+    const isLeg = limb === "leftFoot" || limb === "rightFoot";
+    const points = isLeg ? pair.flat.geometry.attributes.position : undefined;
+    // Point 1 is the knee and point 2 is the foot.
+    if (points !== undefined && points.count === 3 && points.getY(1) > points.getY(2)) {
+      standingFeet.push(limb);
+    }
+  }
+  return standingFeet;
 }
 
 // The body is long, so we check spots along it (bottom of the torso to the
@@ -89,6 +106,7 @@ function bendEverything() {
   if (bending.isOn === false) {
     return;
   }
+  const standingFeet = findStandingFeet();
   for (const pair of bentPairs) {
     const flat = pair.flat;
     const shown = pair.shown;
@@ -104,7 +122,8 @@ function bendEverything() {
       for (let i = 0; i < flatPoints.count; i = i + 1) {
         const x = flatPoints.getX(i);
         const y = flatPoints.getY(i);
-        const z = outInFrontOfHolds(x, y, flatPoints.getZ(i), holdGapForParts);
+        const standsOnTop = i === flatPoints.count - 1 && standingFeet.includes(flat.userData.lineLimb); // a leg's last point
+        const z = outInFrontOfHolds(x, y, flatPoints.getZ(i), holdGapForParts, standsOnTop);
         points.push(wallPoint(x, y, z));
       }
       shown.geometry.setFromPoints(points);
@@ -117,7 +136,7 @@ function bendEverything() {
       if (pair.keepsOffWall) {
         z = bodyOutInFrontOfHolds(p); // the body
       } else {
-        z = outInFrontOfHolds(p.x, p.y, p.z, holdGapForParts);
+        z = outInFrontOfHolds(p.x, p.y, p.z, holdGapForParts, standingFeet.includes(flat.userData.limb));
       }
       shown.position.copy(wallPoint(p.x, p.y, z));
       // It faces out from the wall where it is (tipped with the panel, and
@@ -126,12 +145,25 @@ function bendEverything() {
       const ownTurn = new THREE.Quaternion().setFromEuler(flat.rotation);
       shown.quaternion.copy(wallFacing(p.x, p.y, z)).multiply(ownTurn);
       shown.scale.copy(flat.scale);
+      if (flat.userData.limb !== undefined) {
+        // A hand or foot on a hold that's on a volume (step 65).
+        const place = limbOnVolumeHold(p.x, p.y);
+        if (place !== null) {
+          shown.position.lerp(place.position, place.amount);
+          shown.quaternion.slerp(place.quaternion, place.amount);
+        }
+      }
       if (pair.keepsOffWall) {
         keepOffWall(shown, p.y);
       }
     }
   }
   spreadMatchedCubes();
+  for (const pair of bentPairs) {
+    if (pair.flat.userData.shownJoint !== undefined) {
+      bendOverHolds(pair.flat, pair.shown, standingFeet);
+    }
+  }
   // Arms and legs that go across a corner (after the loop, so their elbows
   // and knees have been placed already).
   for (const pair of bentPairs) {
@@ -140,6 +172,69 @@ function bendEverything() {
     }
   }
   drawStandingUp();
+}
+
+// Arms and legs go over big holds and volumes, not through them (Amy). Both
+// ends of a limb are already in front of them, but the part in between could
+// still cut through an edge. So we check spots along the limb, and if one is
+// inside a hold, the elbow or knee moves out from the wall until the limb
+// fits. Looks only: the flat line, which the rules use, doesn't change.
+const spotsPerHalf = 10;  // how many spots we check on each half of a limb
+const mostExtraOut = 0.35; // the joint never goes further than this in front of the hold
+const jointSpeed = 0.3;   // how much of the way it moves each frame, so it doesn't jump
+
+function bendOverHolds(flatLine, shownLine, standingFeet) {
+  const flatPoints = flatLine.geometry.attributes.position;
+  if (flatPoints === undefined || flatPoints.count !== 3) {
+    return;
+  }
+  // The shoulder or hip (0), the elbow or knee (1) and the hand or foot (2).
+  const spots = [0, 1, 2].map(function (i) {
+    const x = flatPoints.getX(i);
+    const y = flatPoints.getY(i);
+    const standsOnTop = i === 2 && standingFeet.includes(flatLine.userData.lineLimb);
+    return { x: x, y: y, z: outInFrontOfHolds(x, y, flatPoints.getZ(i), holdGapForParts, standsOnTop) };
+  });
+  // On a hold that's on a volume, the hand or foot isn't right in front of its
+  // flat spot (step 65). On a big hold it isn't as far out either, so the arm
+  // or leg has to bend more to get around the hold.
+  const place = limbOnVolumeHold(spots[2].x, spots[2].y);
+  if (place !== null) {
+    for (const axis of place.isBig ? ["x", "y", "z"] : ["x", "y"]) {
+      spots[2][axis] = spots[2][axis] + (place.flatSpot[axis] - spots[2][axis]) * place.amount;
+    }
+  }
+  const joint = spots[1];
+  let wantedZ = joint.z;
+  for (const end of [spots[0], spots[2]]) {
+    // Go from this end (0) to the joint (1).
+    for (let i = 1; i <= spotsPerHalf; i = i + 1) {
+      const part = i / spotsPerHalf;
+      const front = scaledHoldFrontAt(end.x + (joint.x - end.x) * part, end.y + (joint.y - end.y) * part, true);
+      if (front === 0) {
+        continue; // no big hold here
+      }
+      // How far out must the joint be, so that the limb is in front of the hold
+      // at this spot? Moving the joint out by 1 moves this spot out by "part".
+      const needed = front + holdGapForParts;
+      const jointZ = end.z + (needed - end.z) / part;
+      wantedZ = Math.max(wantedZ, Math.min(jointZ, needed + mostExtraOut));
+    }
+  }
+
+  // Move there a bit at a time. (extraOut is remembered from the last frame.)
+  const memory = flatLine.userData;
+  const before = memory.extraOut || 0;
+  memory.extraOut = before + (wantedZ - joint.z - before) * jointSpeed;
+  if (memory.extraOut < 0.001) {
+    memory.extraOut = 0;
+    return; // it's drawn right already
+  }
+  const shownSpot = wallPoint(joint.x, joint.y, joint.z + memory.extraOut);
+  memory.shownJoint.position.copy(shownSpot);
+  shownLine.geometry.attributes.position.setXYZ(1, shownSpot.x, shownSpot.y, shownSpot.z);
+  shownLine.geometry.attributes.position.needsUpdate = true;
+  shownLine.geometry.computeBoundingSphere();
 }
 
 // Standing up on a slab (Amy). On the flat map the climber is always flat

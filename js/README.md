@@ -5,11 +5,12 @@ JavaScript game logic goes here. index.html loads main.js, and main.js loads the
 - `main.js`: the game itself: choosing limbs, dragging, stamina, resting, falling, practice mode, finishing, starting a climb, and the animation loop.
 - `scene.js`: the 3D world: scene, camera, renderer, lights, and floor.
 - `holdshapes.js`: the 3D shape of every type of hold (rounded in step 60). Looks only.
+- `volumes.js`: the volume shapes from step 64 (triangle, wedge, hexagon, ridge), each a list of corners, which spots are on them, where on top hands and feet go, and which way each side faces (for holds on volumes, step 65).
 - `outfit.js`: the shapes and colors of the climber's shirt, shorts, hands and climbing shoes (step 60). Looks only.
 - `limbs.js`: the solid arms and legs you see (step 60), drawn on the climber's lines every frame. Looks only.
 - `shadows.js`: the shadows (step 59): the lamp makes shadows near the climber while you climb. Looks only.
 - `state.js`: values more than one file changes (`game.route`, `game.practiceMode`, `game.isInMenu`) and the list of every route.
-- `wall.js`: building the wall's panels (straight, slab, or overhang) for the route, and the world strip (step 38: every climb of a world in its own lane, side by side, joined by smooth bent strips, with name signs; your own climbs on connected panels stand in the My climbs row the same way), and `wallPoint`, which turns a spot on the flat (unfolded) wall into its real 3D spot.
+- `wall.js`: placing the mat under the wall (`placeFloor`), and building the wall's panels (straight, slab, or overhang) for the route, and the world strip (step 38: every climb of a world in its own lane, side by side, joined by smooth bent strips, with name signs; your own climbs on connected panels stand in the My climbs row the same way), and `wallPoint`, which turns a spot on the flat (unfolded) wall into its real 3D spot.
 - `walltexture.js`: the picture on the wall (step 59): speckled tan paint and bolt holes, repeated like tiles. Looks only.
 - `panels.js`: walls made of connected panels, where a panel can be attached to any side of another one. It folds them from a flat map into 3D, and works out which panel a spot is on, where the wall's edges are, and where a click lands. Every climb you make in the route maker uses these.
 - `shaper.js`: changing a wall of connected panels in the route maker: attaching and deleting panels, moving, adding and removing their corners, finding problems, and drawing the yellow picked panel, the + buttons, the corner dots, the purple and blue rings and the red.
@@ -19,7 +20,7 @@ JavaScript game logic goes here. index.html loads main.js, and main.js loads the
 - `olddrafts.js`: turning route maker drafts from before connected panels (rows with a height, an angle and corners) into connected panels.
 - `bend.js`: the shown copies of the climber's parts, moved onto the bent wall every frame (`bendEverything`).
 - `fall.js`: falling off a wall of connected panels: the climber you see drops straight down in the real 3D world and stays out of the panels.
-- `holds.js`: building the holds, finding a hold by id, where you grab each hold (big wide holds have a left, middle and right spot), and each hold type's extra stamina cost.
+- `holds.js`: building the holds, finding a hold by id, where you grab each hold (big wide holds have a left, middle and right spot), and each hold type's extra stamina cost. It also puts holds on volumes, and finds where a hand or foot on one of those is drawn (step 65).
 - `climber.js`: the climber's data and 3D parts, drawing limbs (lean and sag too), and the reach math.
 - `account.js`: saving the account in localStorage, recording climbs, likes, and the Account screen.
 - `tracker.js`: the Completions screen (steps 61 and 62): a column of climbs for each world or each grade (the Sort button) with a progress bar, the grade when you point at a climb, your total progress, and the hardest climb you've finished.
@@ -27,6 +28,6 @@ JavaScript game logic goes here. index.html loads main.js, and main.js loads the
 - `maker.js`: the route maker: placing, moving and deleting holds, picking starts and the finish, shaping the wall, keeping your drafts, Try it, Save to menu, and opening a saved climb again (the Edit button).
 - `grader.js`: grading a climb with Amy's formula. A test climber finds the way up that uses the least stamina, with the game's own rules (and jumps or cuts feet if there's no other way). On a climb longer than 14 m, each extra meter counts as half. A long grade tries every move the game allows, for up to 10 minutes. If there's no way up, it says where it got stuck (the Show problem button).
 - `replay.js`: the Watch button: the climber goes up a climb the way the grader found, one move a second.
-- `worlds.js`: the worlds (step 37): which routes are in each world, and how many finished climbs unlock the next one.
+- `worlds.js`: the worlds (step 37): which routes are in each world, and how many finished climbs unlock the next one. World 4 also needs a finished climb of exactly 5.10. World 4's wall came before its climbs (step 66): its sections are in `routes/world-4-wall.js`, and each climb names the section it stands on (step 67).
 - `settings.js`: the Settings screen and the list of every key (`keyBindings`).
 - `sounds.js`: sound effects made with Web Audio (grab, fall, landing, finish, checkpoint, rest, sliders, likes, menu scrolling and world switching, starting a climb) and the "Sound on" checkbox.

@@ -9,6 +9,7 @@ import { gameArea, scene, camera, renderer } from "./scene.js";
 // Load the shared values (game.route) and the list of every route (state.js).
 import { game, allRoutes } from "./state.js";
 // Load the holds: building them, finding one by id, and their extra costs (holds.js).
+import { isWedge } from "./volumes.js";
 import { buildHolds, fadeOtherHolds, findHold, holdExtraCost, wallSpotFor, freeSpotId, isFree, goodSizeOf, sizeRestBonus, grabSpotsOf, isOnBigHold, isSameHold } from "./holds.js";
 import { buildWall, wallPoint, flatSpotFromRay, wallAngleAt, lanes, lightUpLane, panels, panelDirections, sheetAmounts, cornersAt, cornerWallLength, cornerAngleBetween, sideGap, reachBetween, cameraFacingAt, pushFromWall } from "./wall.js";
 import { panelWallIsOn, isOnPanels } from "./panels.js";
@@ -621,12 +622,13 @@ function fallAndCount(startMessage) {
   }
 }
 
-// The position value: a position scoring fallScore or lower can't be held.
-const fallScore = -4;
+// The position value: you can hold a position that scores fallScore, but not a
+// lower one (Amy: was -3, so you fell at -4).
+const fallScore = -2;
 
 // Is this position (four limb holds) too bad to hold on?
 function positionTooLow(limbHolds) {
-  return restScore(limbHolds) <= fallScore;
+  return restScore(limbHolds) < fallScore;
 }
 
 // The limbs in the air right now (picked up, being dragged), as a list.
@@ -642,7 +644,7 @@ function liftedLimbs() {
 }
 
 // Holding on with a limb in the air: if the position (without that limb) is
-// at fallScore or worse for liftedFallTime, you can't hold on and fall.
+// below fallScore for liftedFallTime, you can't hold on and fall.
 const liftedFallTime = 1000; // milliseconds (1 second)
 const instantFallScore = -7; // below this (-8 or worse), you fall right away
 let tooLowSince = null;      // when the position got too low (null = it's fine)
@@ -677,7 +679,7 @@ function checkLiftedPosition() {
     return;
   }
 
-  if (score > fallScore) {
+  if (score >= fallScore) {
     if (tooLowSince !== null) {
       statusText.textContent = "Holding on again.";
     }
@@ -715,7 +717,7 @@ function updatePositionText() {
     note = " (stemming)"; // step 50
   }
   positionText.textContent = "Position: " + sign + score + note;
-  if (score <= fallScore + 1) {
+  if (score < fallScore + 1) {
     positionText.style.color = "red"; // one point from falling (or worse)
   } else {
     positionText.style.color = "";    // back to the normal color
@@ -1903,7 +1905,8 @@ let restedPositions = [];   // the positions you already rested in on this climb
 const restButton = document.getElementById("rest-button");
 
 // How good is each hold type for a hand, and for a foot?
-// (A hand on a volume isn't in this list: it counts as a hand in the air.)
+// (A hand on a volume isn't in this list: it counts as a hand in the air. But
+// a hand on a wedge scores like one on an edge: see handTypeOf.)
 // Step 45 (Amy): edge is better than the planned numbers in every way; side
 // pull is good for a hand but the worst for a foot; foot chip is feet only.
 const handRestScore = { jug: 6, pocket: 2, sloper: 0, crimp: 0, pinch: -1, undercling: 0, edge: 3, sidepull: 2,
@@ -1981,7 +1984,7 @@ function feetAreStemming() {
 // Score a position (four limb holds, like "climber"). Can be below 0, and
 // there's no maximum. It decides if you can rest here, and how much stamina
 // you get.
-// It's also the "position value": a score of fallScore or lower makes the
+// It's also the "position value": a score below fallScore makes the
 // climber fall (see positionTooLow).
 // liftedLimbs (optional) is a list of limbs in the air right now, like
 // ["leftHand"]. They aren't holding anything, so they don't count.
@@ -2059,7 +2062,7 @@ function restScore(limbHolds, liftedLimbs = []) {
     } else if (hand.y < bodySpot.y) {
       score = score + handBelowMiddleScore;
     } else {
-      score = score + handRestScore[hand.type] + sizeRestBonus(hand); // size: Amy
+      score = score + handRestScore[handTypeOf(hand)] + sizeRestBonus(hand); // size: Amy
     }
   }
 
@@ -2119,9 +2122,18 @@ function restScore(limbHolds, liftedLimbs = []) {
 // liftedPenalty has for three limbs in the air, or it would be too hard.
 const campusHandPenalty = -5;
 
-// Can a hand hold on to this? Not a volume, not a foot chip (step 45, it's
-// too small), not the bare wall, and not a hand that let go.
+// Which hold type's numbers a hand uses. The wedge's flat top is just like an
+// edge for a hand (Amy): the same score, and the same chance to slip in a jump.
+function handTypeOf(hold) {
+  return isWedge(hold) ? "edge" : hold.type;
+}
+
+// Can a hand hold on to this? Not a volume (only the wedge), not a foot chip
+// (step 45, it's too small), not the bare wall, and not a hand that let go.
 function handCantHold(hold) {
+  if (isWedge(hold)) {
+    return false;
+  }
   return hold.type === "volume" || hold.type === "footchip" || hold.type === "wall" || hold.type === "free";
 }
 
@@ -2470,7 +2482,8 @@ const jumpCatchGraceTime = 1000;  // ms after the first catch with no position c
 // The chance a hand slips off when it catches each kind of hold (1 = always).
 // Amy (2026-12-21): every chance lowered by 5% (was jug 0.15, sloper 0.65,
 // pocket 0.8, crimp 0.8, pinch 0.5, undercling 0.8).
-// Amy: a hand can't hold a volume in a jump, so it always slips (1).
+// Amy: a hand can't hold a volume in a jump, so it always slips (1). (On a
+// wedge it's the same as on an edge: see handTypeOf.)
 const handSlipChance = { jug: 0.1, sloper: 0.6, pocket: 0.75, crimp: 0.75, pinch: 0.45, undercling: 0.75, volume: 1,
   edge: 0.4, sidepull: 0.5, footchip: 1, // step 45
   gaston: 0.5, rail: 0.2, horn: 0.3 };    // step 48
@@ -2871,7 +2884,7 @@ function catchHold() {
   const catchMove = { limb: limb, hold: hold };
   // Amy: a bigger hold slips less (a 2x hold half as often), a smaller one
   // more (see goodSizeOf in holds.js).
-  if (isHand && Math.random() < handSlipChance[hold.type] / goodSizeOf(hold)) {
+  if (isHand && Math.random() < handSlipChance[handTypeOf(hold)] / goodSizeOf(hold)) {
     slipText = "Your hand slipped off the " + hold.type;
   } else if (isHand === false && Math.random() < footSlipChance[hold.type] / goodSizeOf(hold)) {
     slipText = "Your foot slipped off the " + hold.type;
@@ -3637,11 +3650,13 @@ setUpGrader({
   whyCantLetGo: whyCantLetGo,
   jumpCost: jumpCost,
   lowestJumpScore: lowestJumpScore,
+  findClosestHold: findClosestHold,
+  fallScore: fallScore, // moving a limb, the test climber never goes below this
   jumpHeightFor: jumpHeightFor, // depends on the position score (step 63)
   hangSpotFor: hangSpotFor,
   landingSpotFor: landingSpotFor,
   canCatch: function (hold) {
-    return handSlipChance[hold.type] < 1; // a hand always slips off a volume
+    return handSlipChance[handTypeOf(hold)] < 1; // a hand always slips off most volumes
   }
 });
 setUpMaker({

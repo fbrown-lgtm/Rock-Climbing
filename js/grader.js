@@ -1,7 +1,9 @@
 // grader.js: grades a climb with Amy's formula.
 //
-//   score = stamina used + 20 x (10 - average position) + 3 x average wall angle
+//   score = stamina used + 20 x (10 - average position) + angle points
 //
+// The angle points are 1 for each degree of overhang, or -3 for each degree of
+// slab (see anglePointsFor).
 // On a climb longer than 14 m, the stamina counts less (see staminaForGrade).
 //
 // To know the stamina and the positions, someone has to climb it. So a "test
@@ -27,8 +29,9 @@ import {
 const secondsPerMove = 3;       // the test climber takes this long for each move
 const fullLength = 14;          // meters of a climb that count fully for the grade
 const extraLengthCounts = 1 / 2; // each meter after that counts as half (Amy)
+const pointsPerOverhangDegree = 1; // the score goes up this much for each degree of overhang (Amy: was 3)
+const pointsPerSlabDegree = 3;     // and down this much for each degree of slab
 const grabGap = 0.3;            // a cube this close to a hold grabs it (the same as in the game)
-const lowestLiftScore = -3;     // moving a limb, the position has to stay above this (you slip at -4)
 const farthestHold = 2.2;       // holds farther than this from the body are never in reach
 const longestSearch = 120000;   // milliseconds: after 2 minutes the test climber gives up
 const longestLongGrade = 600000; // but a long grade gets 10 minutes
@@ -40,8 +43,14 @@ const showEvery = 500;          // live view: show a position after every so man
 
 // Every grade, with the score where the NEXT grade starts. These are Amy's
 // numbers. She split 300 to 400 between 5.6, 5.7 and 5.8, and the grader uses
-// three equal parts.
+// three equal parts. Under 300, every grade is 50 points, and 5.0 is everything
+// under 50. (Short climbs and slabs can even have a score below 0.)
 const gradeBands = [
+  { grade: "5.0", below: 50 },
+  { grade: "5.1", below: 100 },
+  { grade: "5.2", below: 150 },
+  { grade: "5.3", below: 200 },
+  { grade: "5.4", below: 250 },
   { grade: "5.5", below: 300 },
   { grade: "5.6", below: 334 },
   { grade: "5.7", below: 367 },
@@ -417,7 +426,7 @@ function whyNoHand(position, hand, hold) {
   if (problem !== "") {
     return { howFar: 1, reason: problem };
   }
-  if (rules.restScore(climber, [hand]) <= lowestLiftScore) {
+  if (rules.restScore(climber, [hand]) < rules.fallScore) {
     return { howFar: 2, reason: "The climber would slip off while reaching for it." };
   }
   climber[hand] = hold.id;
@@ -484,17 +493,25 @@ function canMove(limb, oldHold, hold) {
   if (Math.hypot(cube.x - hold.x, cube.y - hold.y) > gap) {
     return false;
   }
+  // If the cube can't get all the way there, another hold can be closer. Then the
+  // limb would grab that one, just like in the game.
+  if (hold.kind !== "wall") {
+    const grabbed = rules.findClosestHold(cube.x, cube.y);
+    if (grabbed === null || grabbed.id !== hold.id) {
+      return false;
+    }
+  }
   if (rules.whyMoveFails([{ limb: limb, hold: hold }]) !== "") {
     return false;
   }
   // Can you hang on with the limb in the air, at the end and halfway there?
   // (stretchToward also moves liveBodySpot, which restScore uses.)
-  if (rules.restScore(climber, [limb]) <= lowestLiftScore) {
+  if (rules.restScore(climber, [limb]) < rules.fallScore) {
     return false;
   }
   cube.set((oldHold.x + hold.x) / 2, (oldHold.y + hold.y) / 2, 0.35);
   stretchToward(limb, cube, true);
-  return rules.restScore(climber, [limb]) > lowestLiftScore;
+  return rules.restScore(climber, [limb]) >= rules.fallScore;
 }
 
 // --- Special moves (Amy): only when there's no way up without them ---
@@ -732,14 +749,14 @@ function canMovePair(moves) {
     limbMarkers[move.limb].position.set(move.hold.x, move.hold.y, 0.35);
   }
   const limbs = [first.limb, second.limb];
-  if (rules.restScore(climber, limbs) <= lowestLiftScore || rules.whyMoveFails(moves) !== "") {
+  if (rules.restScore(climber, limbs) < rules.fallScore || rules.whyMoveFails(moves) !== "") {
     return false;
   }
   // And when they're both just off their old holds?
   const oldA = findHold(climber[first.limb]);
   const oldB = findHold(climber[second.limb]);
   return stretchPairToward(first.limb, oldA, second.limb, oldB, true) &&
-         rules.restScore(climber, limbs) > lowestLiftScore;
+         rules.restScore(climber, limbs) >= rules.fallScore;
 }
 
 // --- The grade ---
@@ -763,6 +780,18 @@ function staminaForGrade(stamina, length) {
   const extraLength = length - fullLength;
   const countedLength = fullLength + extraLength * extraLengthCounts;
   return stamina * countedLength / length;
+}
+
+// The angle part of the score, from the climb's average wall angle in degrees
+// (below 0 = slab, above 0 = overhang). An overhang already drains more stamina
+// and lowers the position score, so its angle only counts a little extra (Amy).
+// Example: 25 degrees of overhang add 25 points, and 18 degrees of slab take
+// away 54.
+function anglePointsFor(averageAngle) {
+  if (averageAngle > 0) {
+    return averageAngle * pointsPerOverhangDegree;
+  }
+  return averageAngle * pointsPerSlabDegree; // the angle is below 0, so this is below 0 too
 }
 
 // Grade game.route (its wall and holds must be the ones that are built).
@@ -805,14 +834,13 @@ async function workOutGrade(isCancelled, isLong, showTime, whenShown) {
   }
 
   // The average position counts after each move, so without the start.
-  // (Slabs have an angle below 0, so they make the score lower.)
   const facts = wayUp.positions.map(function (position) {
     return known.facts.get(position);
   });
   const averagePosition = average(facts.slice(1).map(function (one) { return one.score; }));
   const averageAngle = average(facts.map(function (one) { return one.wallAngle; }));
   const staminaPart = staminaForGrade(wayUp.stamina, rules.climbLength());
-  const score = Math.round(staminaPart + 20 * (10 - averagePosition) + 3 * averageAngle);
+  const score = Math.round(staminaPart + 20 * (10 - averagePosition) + anglePointsFor(averageAngle));
   return { grade: gradeForScore(score), score: score, usedSpecialMoves: usedSpecialMoves, ranOutOfTime: false, wayUp: wayUp.positions };
 }
 

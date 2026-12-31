@@ -8,7 +8,7 @@ import { game, allRoutes } from "./state.js";
 import { account, isCompleted, isLiked, toggleLike, resetAccount, showAccount } from "./account.js";
 import { resetKeys } from "./settings.js";
 import { resetMakerRoute, deleteMyRoute, gradeMyRoute, watchMyRoute, showMyProblem, editMyRoute } from "./maker.js";
-import { worlds, finishedClimbsIn, climbsTowardUnlocking, worldBefore, worldIsUnlocked } from "./worlds.js";
+import { worlds, hasClimbs, finishedClimbsIn, climbsTowardUnlocking, hasGradeToUnlock, worldBefore, worldIsUnlocked } from "./worlds.js";
 import {
   playLike, playSwitchWorld, playResetAccount, playSearchType, playHoverClimb, playGradeButton, playCheckbox
 } from "./sounds.js";
@@ -115,7 +115,12 @@ function showRouteCards() {
     return;
   }
 
-  if (worldIsUnlocked(chosenWorld)) {
+  if (hasClimbs(chosenWorld) === false) {
+    // Only a wall so far (step 66), so there are no cards or filters to show.
+    worldName.textContent = chosenWorld.name;
+    worldInfo.textContent = "Climbs coming soon";
+    showNoCards();
+  } else if (worldIsUnlocked(chosenWorld)) {
     worldName.textContent = chosenWorld.name;
     worldInfo.textContent = "Finished " + finishedClimbsIn(chosenWorld) + " of " + chosenWorld.routeIds.length + " climbs";
     filters.style.display = "block";
@@ -131,12 +136,23 @@ function showRouteCards() {
     worldName.classList.add("locked");
     worldInfo.textContent = "Finish " + chosenWorld.climbsToUnlock + " climbs in " + place +
       " to unlock (" + climbsTowardUnlocking(chosenWorld) + "/" + chosenWorld.climbsToUnlock + ")";
-    filters.style.display = "none";
-    routeList.innerHTML = "";
-    myRouteList.innerHTML = "";
-    noRoutesText.style.display = "none";
-    noMyRoutesText.style.display = "none";
+    if (chosenWorld.gradeToUnlock !== undefined) {
+      // One of those climbs must have exactly this grade (step 67).
+      const gradeCount = hasGradeToUnlock(chosenWorld) ? 1 : 0;
+      worldInfo.textContent = worldInfo.textContent + ". One of them must be exactly " +
+        chosenWorld.gradeToUnlock + " (" + gradeCount + "/1)";
+    }
+    showNoCards();
   }
+}
+
+// Hide the filters and every card (for a world that's locked, or has no climbs yet).
+function showNoCards() {
+  filters.style.display = "none";
+  routeList.innerHTML = "";
+  myRouteList.innerHTML = "";
+  noRoutesText.style.display = "none";
+  noMyRoutesText.style.display = "none";
 }
 
 // What happens when the mouse goes over a climb's card, and leaves it.
@@ -176,6 +192,10 @@ function routeToShowBehind() {
       return null;
     }
     return myRoute;
+  }
+  if (hasClimbs(chosenWorld) === false) {
+    // No climbs yet: the middle section of the bare wall (step 66).
+    return chosenWorld.wallSections[Math.floor(chosenWorld.wallSections.length / 2)];
   }
   const middleId = chosenWorld.routeIds[Math.floor(chosenWorld.routeIds.length / 2)];
   const middleRoute = allRoutes.find(function (oneRoute) {

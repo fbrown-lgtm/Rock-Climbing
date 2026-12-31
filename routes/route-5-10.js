@@ -1,4 +1,4 @@
-// Graded 5.10 on 2026-12-26 by the test climber (js/grader.js), so all climbs are graded the same way.
+// Graded 5.11 on 2026-12-31 by the test climber (js/grader.js), so all climbs are graded the same way.
 // Regraded to 5.11 on 2026-12-22 (Amy): difficulty = stamina + 20 x (10 - average position score) + 3 x average wall angle.
 // Route data for "Undercling Roof", graded 5.10 (step 38), in World 1.
 // Underclings (pull UP on them while they're low), crimps, and one pocket,
@@ -8,8 +8,8 @@
 export const underclingRoof = {
   id: "undercling-roof",
   name: "Undercling Roof",
-  grade: "5.10",
-  difficulty: 494, // the grading score, from the test climber in js/grader.js (2026-12-26)
+  grade: "5.11",
+  difficulty: 500, // the grading score, from the test climber in js/grader.js (2026-12-31)
   holdColor: "red",
 
   // The wall: one straight panel, 15 tall (Amy made every climb 5 longer).

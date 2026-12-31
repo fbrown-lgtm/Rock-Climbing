@@ -2,6 +2,8 @@
 // A world unlocks once you have finished enough climbs (see climbsToUnlock below).
 
 import { isCompleted } from "./account.js";
+import { allRoutes } from "./state.js";
+import { world4Sections } from "../routes/world-4-wall.js";
 
 // Every world, in order. routeIds are the route ids from the routes/ files,
 // in the order the climbs stand on the wall, from left to right. (The cards in
@@ -12,6 +14,10 @@ import { isCompleted } from "./account.js";
 // finish (in normal mode) to open this one. 0 means it's always open.
 // countsAnyWorld: true means finished climbs from every world count, not only
 // from the world before.
+// gradeToUnlock (step 67): at least one of those finished climbs must have exactly
+// this grade. A harder climb still counts as one of the climbs, but not for this.
+// wallSections (step 66): the wall was made first, as a list of sections, and the
+// climbs go on it later. A section without a climb stays bare.
 export const worlds = [
   {
     id: "world-1",
@@ -33,8 +39,13 @@ export const worlds = [
     // Every second climb is a new one. Its panels are turned so they touch the
     // climbs on both sides. So if you change this order, or the shape of one of
     // these walls, the new climbs won't fit any more.
+    // Pinball and Cool Down came later (2026-12-31, Amy). Pinball's turned panels go
+    // from Cave Roof back to Cool Down, which is almost straight.
     isOneWall: true,
-    routeIds: ["slab-dance", "lean-back", "angle-test", "halfway-roof", "the-prow", "underdog", "cave-roof"],
+    routeIds: [
+      "slab-dance", "lean-back", "angle-test", "halfway-roof", "the-prow", "underdog", "cave-roof",
+      "pinball", "cool-down"
+    ],
     climbsToUnlock: 2 // Amy (2026-12-22): was 3
   },
   {
@@ -51,8 +62,36 @@ export const worlds = [
     ],
     climbsToUnlock: 4, // Amy (2026-12-27): was 0 while testing
     countsAnyWorld: true // Amy (2026-12-27): 4 climbs from any world
+  },
+  {
+    id: "world-4",
+    name: "World 4",
+    // Step 66: the wall came first. Step 67 put six climbs on it, and step 68
+    // put five hard ones on the sections that were still bare.
+    isOneWall: true,
+    wallSections: world4Sections,
+    routeIds: [
+      "cold-feet", "drifter", "front-porch", "crab-walk", "bat-cave", "undertow",
+      "moonwalk", "crosswind", "picnic", "zigzag", "tightrope"
+    ],
+    climbsToUnlock: 8, // Amy (2026-12-30): 8 climbs from any world...
+    countsAnyWorld: true,
+    gradeToUnlock: "5.10" // ...and one of them has to be a 5.10, not harder or easier
   }
 ];
+
+// Does this world have any climbs yet?
+export function hasClimbs(world) {
+  return world.routeIds.length > 0;
+}
+
+// Is this route a climb of this world, or a bare section of its wall?
+export function isPartOfWorld(route, world) {
+  if (world.wallSections !== undefined && world.wallSections.includes(route)) {
+    return true;
+  }
+  return world.routeIds.includes(route.id);
+}
 
 // How many of this world's routes have you finished?
 export function finishedClimbsIn(world) {
@@ -87,11 +126,26 @@ export function climbsTowardUnlocking(world) {
   return finishedClimbsIn(worldBefore(world));
 }
 
+// Have you finished a climb of the grade this world asks for (step 67)?
+// Most worlds don't ask for one, so then the answer is always yes.
+export function hasGradeToUnlock(world) {
+  if (world.gradeToUnlock === undefined) {
+    return true;
+  }
+  return allRoutes.some(function (oneRoute) {
+    // Only climbs that are in a world count, not the ones you made.
+    const isInAWorld = worlds.some(function (oneWorld) {
+      return oneWorld.routeIds.includes(oneRoute.id);
+    });
+    return isInAWorld && isCompleted(oneRoute.id) && oneRoute.grade === world.gradeToUnlock;
+  });
+}
+
 // Is this world open? The first one always is. The others need enough
-// finished climbs (climbsToUnlock).
+// finished climbs (climbsToUnlock), and some need one of a certain grade too.
 export function worldIsUnlocked(world) {
   if (worldBefore(world) === null) {
     return true;
   }
-  return climbsTowardUnlocking(world) >= world.climbsToUnlock;
+  return climbsTowardUnlocking(world) >= world.climbsToUnlock && hasGradeToUnlock(world);
 }

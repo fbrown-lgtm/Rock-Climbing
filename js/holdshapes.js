@@ -150,6 +150,7 @@ function makeHoldShape(type, size, side) {
     // A big pyramid sticking out of the wall (step 32). A cone with only 4
     // sides is a pyramid; rotateX turns its point to face out from the wall.
     // (It keeps its sharp edges in step 60: real volumes are flat boards.)
+    // The other volume shapes (step 64) are in volumes.js.
     const volumeShape = new THREE.ConeGeometry(size * 3, size * 2.5, 4);
     volumeShape.rotateX(Math.PI / 2);
     return volumeShape;

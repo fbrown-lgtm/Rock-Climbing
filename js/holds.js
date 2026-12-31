@@ -9,6 +9,7 @@ import { game } from "./state.js";
 import { wallPoint, lanes, wallFacing, laneLeft, laneRight } from "./wall.js";
 import { panelWallIsOn, isOnPanels } from "./panels.js";
 import { makeHoldShape } from "./holdshapes.js";
+import { volumeShapes, hasVolumeShape, isWedge, makeVolumeShape, isOnVolumeShape, volumeDepthAt, volumeSurfaceAt, facingOf, shapeNameOf } from "./volumes.js";
 
 // 7. The holds: one small ball for each hold in the route's list.
 //    Start holds are green, the finish hold is red and a bit bigger,
@@ -33,6 +34,15 @@ function holdShapeFor(type, size, side) {
   return savedShapes[name];
 }
 
+// The same for the volume shapes from step 64 (see volumes.js).
+function volumeShapeFor(shapeName, size) {
+  const name = "volume " + size + " " + shapeName; // like "volume 0.15 wedge"
+  if (savedShapes[name] === undefined) {
+    savedShapes[name] = makeVolumeShape(shapeName, size);
+  }
+  return savedShapes[name];
+}
+
 // Take away the old route's balls and make new ones for game.route.
 function buildHolds() {
   // Remove the old balls. dispose() frees the memory their color used. (The
@@ -48,7 +58,7 @@ function buildHolds() {
 
   // Your own route's holds, in the middle.
   for (const hold of game.route.holds) {
-    addHoldMesh(hold, game.route.holdColor, 0, undefined, true);
+    addHoldMesh(hold, game.route.holdColor, 0, undefined, true, game.route.holds);
   }
 
   // The other climbs on the world strip (step 38). These are only for looks:
@@ -65,7 +75,7 @@ function buildHolds() {
       continue; // that's yours, already drawn
     }
     for (const hold of lane.route.holds) {
-      addHoldMesh(hold, lane.route.holdColor, lane.centerX, lane.panels, false);
+      addHoldMesh(hold, lane.route.holdColor, lane.centerX, lane.panels, false, lane.route.holds);
     }
   }
 }
@@ -86,8 +96,9 @@ function fadeOtherHolds() {
 
 // Make one hold's shape and put it on the wall.
 // shiftX moves it over to its lane, and panelList is that lane's panels
-// (undefined = your own lane's). isYours: only your holds get an id.
-function addHoldMesh(hold, routeColor, shiftX, panelList, isYours) {
+// (undefined = your own lane's). isYours: only your holds get an id. routeHolds
+// is every hold of the same climb, to find the volume this one is on.
+function addHoldMesh(hold, routeColor, shiftX, panelList, isYours, routeHolds) {
   let color = routeColor;
   let size = 0.15;
 
@@ -100,7 +111,7 @@ function addHoldMesh(hold, routeColor, shiftX, panelList, isYours) {
     color = "gray"; // volumes are big gray shapes (step 32)
   }
 
-  const holdShape = holdShapeFor(hold.type, size, hold.side);
+  const holdShape = hasVolumeShape(hold) ? volumeShapeFor(hold.shape, size) : holdShapeFor(hold.type, size, hold.side);
   // DoubleSide colors both sides of each surface, so we can see inside the jug's bowl.
   const holdMaterial = new THREE.MeshStandardMaterial({ color: color, side: THREE.DoubleSide });
   const holdMesh = new THREE.Mesh(holdShape, holdMaterial);
@@ -110,6 +121,10 @@ function addHoldMesh(hold, routeColor, shiftX, panelList, isYours) {
   // and turned with the wall past a corner's fold (step 49). (panelList
   // undefined means your own lane, like wallPoint.)
   holdMesh.quaternion.copy(wallFacing(shiftX + hold.x, hold.y, 0.15, panelList));
+  const volume = volumeUnder(hold, routeHolds);
+  if (volume !== undefined) {
+    putOnVolume(holdMesh, hold, volume, shiftX, panelList); // step 65
+  }
   // Step 45 (Amy): a hold can be turned (hold.rotation, in degrees, like 45).
   // It turns around the line straight out of the wall. Only the look
   // changes: the rules never use it.
@@ -126,6 +141,102 @@ function addHoldMesh(hold, routeColor, shiftX, panelList, isYours) {
   holdMesh.userData.normalColor = holdMaterial.color.clone(); // its color when not highlighted
   scene.add(holdMesh);
   holdMeshes.push(holdMesh);
+}
+
+// Holds on volumes (step 65). A hold on a volume has onVolume: the volume's id.
+// Its x and y are still its spot on the flat map, like every hold, so the rules
+// don't change. How far out it is and which way it faces come from the volume.
+
+// What's at this flat spot on a volume? See volumeSurfaceAt (null = not on it).
+function volumeSurfaceUnder(volume, x, y) {
+  const spot = spotOnHold(volume, x, y);
+  return volumeSurfaceAt(shapeNameOf(volume), spot.x, spot.y);
+}
+
+// The volume this hold is on, or undefined if it's on the wall. (Changing the
+// wall can move a hold off its volume. Then it's on the wall too.)
+function volumeUnder(hold, routeHolds) {
+  if (hold.onVolume === undefined) {
+    return undefined;
+  }
+  return routeHolds.find(function (other) {
+    return other.id === hold.onVolume && other.type === "volume" && volumeSurfaceUnder(other, hold.x, hold.y) !== null;
+  });
+}
+
+// The arrow straight out from the side of the volume at this surface spot.
+function outFromVolume(volume, surface) {
+  const out = facingOf(surface.triangle);
+  const turn = (volume.rotation || 0) * Math.PI / 180; // the volume can be turned
+  return out.applyAxisAngle(new THREE.Vector3(0, 0, 1), turn);
+}
+
+// Move a hold's shape out onto its volume, and tip it to face the same way as
+// that side of the volume.
+function putOnVolume(holdMesh, hold, volume, shiftX = 0, panelList = undefined) {
+  const surface = volumeSurfaceUnder(volume, hold.x, hold.y);
+  const volumeFacing = wallFacing(shiftX + volume.x, volume.y, 0.15, panelList);
+  // From the volume's middle to the hold: sideways, up, and out.
+  const fromMiddle = new THREE.Vector3(hold.x - volume.x, hold.y - volume.y, surface.depth * holdSize(volume));
+  holdMesh.position.copy(wallPoint(shiftX + volume.x, volume.y, 0.15, panelList));
+  holdMesh.position.add(fromMiddle.applyQuaternion(volumeFacing));
+
+  // Three arrows for the hold: out (away from this side of the volume), side
+  // (level, so the hold isn't crooked), and up.
+  const out = outFromVolume(volume, surface);
+  const side = new THREE.Vector3(0, 1, 0).cross(out).normalize();
+  const up = new THREE.Vector3().crossVectors(out, side);
+  const tip = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, up, out));
+  holdMesh.quaternion.copy(volumeFacing).multiply(tip);
+}
+
+// Where to draw a hand or foot that's at this flat spot, if a hold on a volume
+// is there: { position, quaternion, flatSpot, isBig, amount }, or null if there's none.
+// It's right in front of the hold and tilted like it. flatSpot is the same place
+// as position, but on the flat map (z is how far out). amount goes from 0 (just close to the
+// hold) to 1 (right on it), so a hand slides into place and doesn't jump.
+const closeToGrab = 0.15; // meters
+
+function limbOnVolumeHold(x, y) {
+  let closest = null;
+  let closestDistance = closeToGrab;
+  for (const hold of game.route.holds) {
+    if (hold.onVolume === undefined) {
+      continue; // it's on the wall
+    }
+    for (const spot of grabSpotsOf(hold)) {
+      const distance = Math.hypot(spot.x - x, spot.y - y);
+      if (distance < closestDistance) {
+        closest = { hold: hold, spot: spot };
+        closestDistance = distance;
+      }
+    }
+  }
+  if (closest === null) {
+    return null;
+  }
+  const { hold, spot } = closest;
+  const volume = volumeUnder(hold, game.route.holds);
+  if (volume === undefined) {
+    return null; // it isn't really on its volume any more
+  }
+  // An invisible thing in the same place as the hold, which we move from the
+  // hold's middle to the spot you grab, and out in front of it.
+  const place = new THREE.Object3D();
+  putOnVolume(place, hold, volume);
+  place.translateX(spot.x - hold.x);
+  place.translateY(spot.y - hold.y);
+  place.translateZ(holdThickness(hold) * 0.8 + 0.05); // most of the way out, so it touches the hold
+  // The same place on the flat map: how far it is from the volume's middle,
+  // sideways, up and out.
+  const fromMiddle = place.position.clone().sub(wallPoint(volume.x, volume.y, 0.15));
+  fromMiddle.applyQuaternion(wallFacing(volume.x, volume.y, 0.15).invert());
+  const flatSpot = { x: volume.x + fromMiddle.x, y: volume.y + fromMiddle.y, z: 0.15 + fromMiddle.z };
+  return {
+    position: place.position, quaternion: place.quaternion, flatSpot: flatSpot,
+    isBig: (hold.scale || 1) > 1,
+    amount: 1 - closestDistance / closeToGrab
+  };
 }
 
 // Bare wall (Amy): a limb can be put down anywhere, not just on a hold.
@@ -153,11 +264,15 @@ function isFree(id) {
 // the middle, which doesn't move when they grow: a jug's lip and an edge's
 // flat top are there, an undercling's open bottom, a side pull's or
 // gaston's flat side, and you grab a pocket's hole or squeeze a pinch.
-// A volume isn't listed either (Amy): its tip, the point that sticks out
-// toward you, is right in its middle.
+// A pyramid volume isn't listed either (Amy): its tip, the point that sticks
+// out toward you, is right in its middle. The other volume shapes (step 64)
+// are grabbed on top, at any size: see topOfVolume.
 // The hold as the rules see it: a scaled hold gets a copy with y moved up
 // to the part you grab. (The real hold is never changed.)
 function grabSpotOf(hold) {
+  if (hasVolumeShape(hold)) {
+    return topOfVolume(hold);
+  }
   // (These numbers are inside the function because other files can ask for
   // a hold before this file has finished loading.)
   const grabTopHeight = { crimp: 0.2, sloper: 1.2, rail: 0.25, horn: 0.6, footchip: 0.5 };
@@ -169,6 +284,23 @@ function grabSpotOf(hold) {
   const size = hold.kind === "finish" ? 0.22 : 0.15; // the same sizes as addHoldMesh
   const copy = Object.assign({}, hold); // a copy, so the real hold keeps its middle
   copy.y = hold.y + (scale - 1) * top * size;
+  return copy;
+}
+
+// The volume shapes from step 64: hands and feet go on top (Amy). The spot
+// grows and turns with the volume. Gives back a copy with x and y moved there.
+function topOfVolume(hold) {
+  const shoeRoom = 0.05; // stand on the wedge's flat top, not halfway inside it
+  const [topX, topY] = volumeShapes[hold.shape].top;
+  const alongX = topX * holdSize(hold);
+  const alongY = topY * holdSize(hold) + (isWedge(hold) ? shoeRoom : 0);
+  const turn = (hold.rotation || 0) * Math.PI / 180;
+  const copy = Object.assign({}, hold);
+  copy.x = hold.x + alongX * Math.cos(turn) - alongY * Math.sin(turn);
+  copy.y = hold.y + alongX * Math.sin(turn) + alongY * Math.cos(turn);
+  if (panelWallIsOn() && isOnPanels(copy.x, copy.y) === false) {
+    return hold; // its top hangs past the wall's edge, so use its middle
+  }
   return copy;
 }
 
@@ -252,9 +384,14 @@ function spotOnHold(hold, x, y) {
 
 // Is this flat spot on a big hold's shape (Amy)? Then letting go there grabs
 // it. Only for holds bigger than 1x: around the others, close is good enough.
+// (The volume shapes from step 64 are wide, so for them it's any size.)
 const holdEdgeRoom = 0.1; // this far past the edge still counts (half a cube)
 
 function isOnBigHold(hold, x, y) {
+  if (hasVolumeShape(hold)) {
+    const volumeSpot = spotOnHold(hold, x, y);
+    return isOnVolumeShape(hold.shape, volumeSpot.x, volumeSpot.y, holdEdgeRoom / holdSize(hold));
+  }
   if ((hold.scale || 1) <= 1) {
     return false;
   }
@@ -307,15 +444,10 @@ function sizeRestBonus(hold) {
   return Math.min(goodSize - 1, 2);
 }
 
-// Big holds (Amy): the climber is drawn in front of scaled holds, not inside
-// them. How far a hold reaches from its middle, in hold sizes: sideways
-// (w), up and down (h), and out from the wall (d). These are a bit bigger
-// than each shape, so nothing pokes through.
-// Gives back how far out from the wall (flat z) the front of the biggest
-// scaled hold at this flat spot is, or 0 if no scaled hold is there.
-// Holds at normal size (or smaller) are left out: the climber already
-// sits in front of those.
-function scaledHoldFrontAt(x, y) {
+// How far a hold reaches from its middle, in hold sizes: sideways, up and down,
+// and out from the wall. These are a bit bigger than each shape, so nothing
+// pokes through.
+function holdReach(hold) {
   // (Inside the function for the same reason as grabSpotOf's numbers.)
   const reach = {
     jug: [1.2, 1.2, 1.2], crimp: [1.2, 0.2, 0.6], sloper: [1.5, 1.2, 0.75],
@@ -324,20 +456,73 @@ function scaledHoldFrontAt(x, y) {
     gaston: [0.9, 1.95, 0.6], footchip: [0.5, 0.5, 0.5], rail: [1.75, 0.25, 0.4],
     horn: [1.05, 1.8, 1.5]
   };
+  return reach[hold.type] || [1, 1, 1];
+}
+
+// How far a hold sticks out, in meters.
+function holdThickness(hold) {
+  return holdReach(hold)[2] * holdSize(hold);
+}
+
+// Big holds (Amy): the climber is drawn in front of scaled holds, not inside
+// them. The same goes for every hold on a volume (step 65).
+// Gives back how far out from the wall (flat z) the front of the biggest
+// scaled hold at this flat spot is, or 0 if no scaled hold is there.
+// Holds at normal size (or smaller) on the wall are left out: the climber
+// already sits in front of those. (But not the volume shapes from step 64: the wedge
+// sticks out far even at normal size.)
+// standsOnTop: true for a foot, so it stands on the middle of a volume's top.
+// Everything else just above a volume goes in front of it: a hand holds the
+// front edge of the top, and its arm hangs down in front.
+function scaledHoldFrontAt(x, y, standsOnTop = false) {
   let front = 0;
   if (game.route === null || game.route === undefined) {
     return front;
   }
   for (const hold of game.route.holds) {
-    const scale = hold.scale || 1;
-    if (scale <= 1) {
+    if (hasVolumeShape(hold)) {
+      // How far out the volume is right here. We also look a little to the
+      // left, to the right and up, so a hand beside or under it doesn't poke
+      // into it. A foot doesn't look down, so it can stand on top.
+      const spot = spotOnHold(hold, x, y);
+      const room = holdEdgeRoom / holdSize(hold);
+      const looks = [[0, 0], [-room, 0], [room, 0], [0, room]];
+      if (standsOnTop === false) {
+        looks.push([0, -room]);
+      }
+      for (const [besideX, aboveY] of looks) {
+        const depth = volumeDepthAt(hold.shape, spot.x + besideX, spot.y + aboveY);
+        if (depth > 0) {
+          front = Math.max(front, 0.15 + depth * holdSize(hold)); // 0.15 = the wall's front
+        }
+      }
       continue;
     }
-    const [w, h, d] = reach[hold.type] || [1, 1, 1];
-    const spot = spotOnHold(hold, x, y);
+    if ((hold.scale || 1) <= 1 && hold.onVolume === undefined) {
+      continue;
+    }
+    const [w, h] = holdReach(hold);
+    const thickness = holdThickness(hold);
+    if (Math.hypot(hold.x - x, hold.y - y) > Math.hypot(w, h) * holdSize(hold) + thickness) {
+      continue; // much too far away
+    }
+    // A hold on a volume starts further out (step 65). It's tilted too, so the
+    // middle of it isn't right in front of its spot.
+    const volume = volumeUnder(hold, game.route.holds);
+    let volumeDepth = 0;
+    let leanX = 0;
+    let leanY = 0;
+    if (volume !== undefined) {
+      const surface = volumeSurfaceUnder(volume, hold.x, hold.y);
+      const out = outFromVolume(volume, surface);
+      volumeDepth = surface.depth * holdSize(volume);
+      leanX = out.x * thickness / 2;
+      leanY = out.y * thickness / 2;
+    }
+    const spot = spotOnHold(hold, x - leanX, y - leanY);
     const isInFront = Math.abs(spot.x) <= w && Math.abs(spot.y) <= h;
     if (isInFront) {
-      front = Math.max(front, 0.15 + d * holdSize(hold)); // 0.15 = the wall's front
+      front = Math.max(front, 0.15 + volumeDepth + thickness); // 0.15 = the wall's front
     }
   }
   return front;
@@ -403,8 +588,10 @@ function markHold(id) {
     new THREE.TorusGeometry(0.35 * (hold.scale || 1), 0.03, 8, 32),
     new THREE.MeshBasicMaterial({ color: "red" })
   );
-  ring.position.copy(wallPoint(hold.x, hold.y, 0.2));
-  ring.quaternion.copy(wallFacing(hold.x, hold.y, 0.2));
+  // Just in front of the hold, facing the same way.
+  const outward = new THREE.Vector3(0, 0, 1).applyQuaternion(holdMesh.quaternion);
+  ring.position.copy(holdMesh.position).addScaledVector(outward, 0.05);
+  ring.quaternion.copy(holdMesh.quaternion);
   ring.userData.hasOwnShape = true;
   scene.add(ring);
   holdMeshes.push(ring); // so buildHolds takes it away too
@@ -423,5 +610,28 @@ function holdUnderLaser(raycaster) {
   return { id: hits[0].object.userData.holdId, distance: hits[0].distance };
 }
 
+// Which spot on a volume is the laser pointing at (step 65)? Gives back
+// { x, y, volumeId, distance }, where x and y are on the flat map. null if it
+// doesn't hit a volume. (It looks through the other holds.)
+function volumeSpotUnderLaser(raycaster) {
+  for (const hit of raycaster.intersectObjects(holdMeshes, false)) { // the closest is first
+    const volume = game.route.holds.find(function (hold) {
+      return hold.id === hit.object.userData.holdId && hold.type === "volume";
+    });
+    if (volume === undefined) {
+      continue;
+    }
+    // Where is it on the volume, before the volume was scaled and turned?
+    const spot = hit.object.worldToLocal(hit.point.clone()).multiplyScalar(volume.scale || 1);
+    const turn = (volume.rotation || 0) * Math.PI / 180;
+    return {
+      x: volume.x + spot.x * Math.cos(turn) - spot.y * Math.sin(turn),
+      y: volume.y + spot.x * Math.sin(turn) + spot.y * Math.cos(turn),
+      volumeId: volume.id, distance: hit.distance
+    };
+  }
+  return null;
+}
+
 // Share these with the other files.
-export { buildHolds, fadeOtherHolds, markHold, holdUnderLaser, findHold, holdExtraCost, wallSpotFor, freeSpotId, isFree, goodSizeOf, sizeRestBonus, scaledHoldFrontAt, grabSpotsOf, isOnBigHold, isSameHold };
+export { limbOnVolumeHold, volumeSpotUnderLaser, volumeSurfaceUnder, buildHolds, fadeOtherHolds, markHold, holdUnderLaser, findHold, holdExtraCost, wallSpotFor, freeSpotId, isFree, goodSizeOf, sizeRestBonus, scaledHoldFrontAt, grabSpotsOf, isOnBigHold, isSameHold };

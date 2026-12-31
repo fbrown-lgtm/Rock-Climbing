@@ -4,10 +4,11 @@
 // localStorage so a refresh doesn't lose it (part 2).
 
 import * as THREE from "three";
+import { volumeShapes, hasVolumeShape } from "./volumes.js";
 import { camera, renderer } from "./scene.js";
 import { game, allRoutes } from "./state.js";
 import { wallDistanceOnRay, buildWall, wallPoint, flatSpotFromRay } from "./wall.js";
-import { buildHolds, markHold, holdUnderLaser } from "./holds.js";
+import { buildHolds, markHold, holdUnderLaser, volumeSpotUnderLaser, volumeSurfaceUnder } from "./holds.js";
 import { setClimberVisible, limbsNotOverstretched, updateClimber } from "./climber.js";
 import { isTyping } from "./menu.js";
 import { gradeClimb, gradeForScore, putClimberIn, saveClimber, putClimberBack } from "./grader.js";
@@ -366,6 +367,9 @@ sideButton.addEventListener("click", function () {
   sideButton.textContent = "Side pulls and gastons face: " + chosenSide;
   sideButton.blur(); // give the keyboard back to the fly keys
 });
+// Step 64: the shape of new volumes. The pyramid is the shape from step 32.
+const volumeChoices = ["pyramid", ...Object.keys(volumeShapes)];
+let chosenVolumeShape = "pyramid";
 const minRotation = -20;
 const maxRotation = 20;
 let chosenType = "jug";
@@ -401,6 +405,8 @@ const watchButton = document.getElementById("maker-watch");
 const problemButton = document.getElementById("maker-problem");
 const colorBox = document.getElementById("maker-color");
 const typeArea = document.getElementById("maker-types");
+const volumeTools = document.getElementById("maker-volume-tools"); // only shown for volumes
+const volumeShapeArea = document.getElementById("maker-volume-shapes");
 const shapeModeArea = document.getElementById("maker-shape-mode");
 const placeModeArea = document.getElementById("maker-place-modes");
 const setModeArea = document.getElementById("maker-set-modes");
@@ -422,12 +428,12 @@ function snap(number) {
 }
 
 // The closest hold to a flat spot, if it's within "gap" (or null).
-// It skips skippedHold (a hold you're moving can't be in its own way).
-function holdNear(x, y, gap, skippedHold = null) {
+// It skips the holds in the skipped list (a hold you're moving can't be in its own way).
+function holdNear(x, y, gap, skipped = []) {
   let closest = null;
   let closestDistance = gap;
   for (const hold of makerRoute.holds) {
-    if (hold === skippedHold) {
+    if (skipped.includes(hold)) {
       continue;
     }
     const distance = Math.sqrt((hold.x - x) * (hold.x - x) + (hold.y - y) * (hold.y - y));
@@ -550,11 +556,45 @@ renderer.domElement.addEventListener("pointerup", function (event) {
     messageText.textContent = "That's a loose piece. Click it onto the wall first, then put holds on it.";
     return;
   }
-  if (flatSpotFromRay(raycaster.ray, 0.15, clickSpot) === null) {
+  const spot = spotUnderMouse(chosenType);
+  if (spot === null) {
     return; // missed the wall
   }
-  clickWall(snap(clickSpot.x), snap(clickSpot.y));
+  clickWall(snap(spot.x), snap(spot.y), spot.volumeId);
 });
+
+// The flat spot under the mouse for a hold of this type: { x, y, volumeId }, or
+// null if the mouse isn't over the wall. (The laser is already aimed.) If there's
+// a volume there, it's the spot on the volume (step 65), and volumeId says which
+// one. A volume can't go on a volume, so for those it's always the wall behind.
+function spotUnderMouse(type) {
+  if (type !== "volume") {
+    const spot = volumeSpotUnderLaser(raycaster);
+    if (spot !== null && spot.distance < wallDistanceOnRay(raycaster)) {
+      return spot;
+    }
+  }
+  if (flatSpotFromRay(raycaster.ray, 0.15, clickSpot) === null) {
+    return null;
+  }
+  return { x: clickSpot.x, y: clickSpot.y, volumeId: undefined };
+}
+
+// Every hold that's on this volume (step 65).
+function holdsOnVolume(volume) {
+  return makerRoute.holds.filter(function (hold) {
+    return hold.onVolume === volume.id;
+  });
+}
+
+// Remember which volume a hold is on. (undefined = it's on the wall.)
+function setVolume(hold, volumeId) {
+  if (volumeId === undefined) {
+    delete hold.onVolume;
+  } else {
+    hold.onVolume = volumeId;
+  }
+}
 
 // Is this spot on the wall?
 function isOnWall(x, y) {
@@ -562,21 +602,43 @@ function isOnWall(x, y) {
 }
 
 // Why can't a hold go at this spot? "" means it can. When you're moving a hold,
-// movingHold is that hold.
-function whyNotHere(x, y, movingHold = null) {
+// movingHold is that hold. volumeId is the volume the spot is on (step 65).
+function whyNotHere(x, y, movingHold = null, volumeId = undefined) {
   if (isOnWall(x, y) === false) {
     return "That's off the wall.";
   }
-  if (holdNear(x, y, tooCloseGap, movingHold) !== null) {
+  const skipped = [movingHold];
+  if (volumeId !== undefined) {
+    const volume = makerRoute.holds.find(function (hold) { return hold.id === volumeId; });
+    if (volumeSurfaceUnder(volume, x, y) === null) {
+      return "That's too close to the volume's edge. Try closer to its middle.";
+    }
+    skipped.push(volume); // it's fine to be close to the volume you're on
+  }
+  // Moving a volume moves the holds on it too, so they all have to fit.
+  const passengers = movingHold === null ? [] : holdsOnVolume(movingHold);
+  skipped.push(...passengers);
+  if (holdNear(x, y, tooCloseGap, skipped) !== null) {
     return "There's already a hold there.";
+  }
+  for (const passenger of passengers) {
+    const newX = passenger.x + x - movingHold.x;
+    const newY = passenger.y + y - movingHold.y;
+    if (isOnWall(newX, newY) === false) {
+      return "A hold on the volume would be off the wall.";
+    }
+    if (holdNear(newX, newY, tooCloseGap, skipped) !== null) {
+      return "A hold on the volume would be too close to another hold.";
+    }
   }
   return "";
 }
 
 // Put a new hold of the chosen type at this spot. Gives back the new hold,
-// or null if it can't go there (the message says why).
-function placeHoldAt(x, y) {
-  const problem = whyNotHere(x, y);
+// or null if it can't go there (the message says why). volumeId is the volume
+// it goes on, or undefined for the wall.
+function placeHoldAt(x, y, volumeId) {
+  const problem = whyNotHere(x, y, null, volumeId);
   if (problem !== "") {
     messageText.textContent = problem;
     return null;
@@ -599,8 +661,17 @@ function placeHoldAt(x, y) {
   if (chosenType === "sidepull" || chosenType === "gaston") {
     hold.side = chosenSide;
   }
+  let typeText = chosenType;
+  if (chosenType === "volume") {
+    typeText = chosenVolumeShape + " volume";
+    if (chosenVolumeShape !== "pyramid") {
+      hold.shape = chosenVolumeShape; // only saved when it isn't the pyramid
+    }
+  }
+  setVolume(hold, volumeId);
   makerRoute.holds.push(hold);
-  messageText.textContent = "Placed " + id + " (" + chosenType + ").";
+  const place = volumeId === undefined ? "" : " on the volume " + volumeId;
+  messageText.textContent = "Placed " + id + " (" + typeText + ")" + place + ".";
   playPlaceHold(); // step 40
   return hold;
 }
@@ -632,14 +703,16 @@ function startHoldDrag(event) {
   if (hold === null) {
     return; // bare wall, so the drag turns the camera
   }
+  const spot = spotUnderMouse(hold.type);
   heldHold = {
     hold: hold,
     startX: hold.x,
     startY: hold.y,
+    startVolume: hold.onVolume,
     // How far the hold's middle is from the mouse, so it doesn't jump when you
     // grab it by its side.
-    fromMouseX: hold.x - wallSpot.x,
-    fromMouseY: hold.y - wallSpot.y,
+    fromMouseX: hold.x - spot.x,
+    fromMouseY: hold.y - spot.y,
     hasMoved: false
   };
   tools.controls.enabled = false; // or the camera would turn too
@@ -656,23 +729,28 @@ function dragHold(event) {
     heldHold.hasMoved = true;
     disarmReset(); // doing something else cancels a half-done Reset climb
   }
-  const wallSpot = flatSpotFromRay(raycaster.ray, 0.15, new THREE.Vector3());
-  if (wallSpot === null) {
+  const hold = heldHold.hold;
+  const spot = spotUnderMouse(hold.type);
+  if (spot === null) {
     return; // the mouse isn't over the wall
   }
-  const hold = heldHold.hold;
   // Number(...toFixed(1)) turns 1.2000000001 into 1.2.
-  const x = Number(snap(wallSpot.x + heldHold.fromMouseX).toFixed(1));
-  const y = Number(snap(wallSpot.y + heldHold.fromMouseY).toFixed(1));
-  const problem = whyNotHere(x, y, hold);
+  const x = Number(snap(spot.x + heldHold.fromMouseX).toFixed(1));
+  const y = Number(snap(spot.y + heldHold.fromMouseY).toFixed(1));
+  const problem = whyNotHere(x, y, hold, spot.volumeId);
   if (problem !== "") {
     messageText.textContent = problem; // the hold waits at the last good spot
     return;
   }
   messageText.textContent = "Moving " + hold.id + ".";
-  if (x === hold.x && y === hold.y) {
+  if (x === hold.x && y === hold.y && spot.volumeId === hold.onVolume) {
     return; // it didn't move, so there's nothing to redraw
   }
+  for (const passenger of holdsOnVolume(hold)) { // the holds on a volume go along with it
+    passenger.x = Number((passenger.x + x - hold.x).toFixed(2));
+    passenger.y = Number((passenger.y + y - hold.y).toFixed(2));
+  }
+  setVolume(hold, spot.volumeId);
   hold.x = x;
   hold.y = y;
   buildHolds(); // (it's saved when you let go)
@@ -690,7 +768,7 @@ function endHoldDrag() {
   if (held.hasMoved === false) {
     return false;
   }
-  if (held.hold.x === held.startX && held.hold.y === held.startY) {
+  if (held.hold.x === held.startX && held.hold.y === held.startY && held.hold.onVolume === held.startVolume) {
     messageText.textContent = held.hold.id + " is back where it was.";
   } else {
     messageText.textContent = "Moved " + held.hold.id + ".";
@@ -700,17 +778,22 @@ function endHoldDrag() {
   return true;
 }
 
-// Do whatever the chosen mode does, at this spot on the (flat) wall.
-function clickWall(x, y) {
+// Do whatever the chosen mode does, at this spot on the (flat) wall. volumeId is
+// the volume that was clicked, if any.
+function clickWall(x, y, volumeId) {
   disarmReset(); // doing something else cancels a half-done Reset climb
   if (chosenMode === "place") {
-    placeHoldAt(x, y);
+    placeHoldAt(x, y, volumeId);
     refreshHolds();
     return;
   }
 
-  // Every other mode picks a hold that's already there.
-  let hold = holdNear(x, y, pickGap);
+  // Every other mode picks a hold that's already there: the one you clicked
+  // on, or else the closest one.
+  let hold = holdUnderMouse({ x: x, y: y });
+  if (hold === null) {
+    hold = holdNear(x, y, pickGap);
+  }
   if (hold === null) {
     if (chosenMode === "delete") {
       messageText.textContent = "Click on a hold.";
@@ -723,7 +806,7 @@ function clickWall(x, y) {
       messageText.textContent = "You already have " + startHoldsNeeded + " start holds. Click one to take it away first.";
       return;
     }
-    hold = placeHoldAt(x, y);
+    hold = placeHoldAt(x, y, volumeId);
     if (hold === null) {
       return; // off the wall, or too close to another hold
     }
@@ -733,6 +816,10 @@ function clickWall(x, y) {
     makerRoute.holds = makerRoute.holds.filter(function (other) {
       return other !== hold;
     });
+    // The holds on a deleted volume go back to the wall (step 65).
+    for (const passenger of holdsOnVolume(hold)) {
+      setVolume(passenger, undefined);
+    }
     // It can't be a start or the finish any more.
     startIds = startIds.filter(function (id) {
       return id !== hold.id;
@@ -837,6 +924,12 @@ function showChoices() {
     function (type) { return holdTypeLabels[type] || type; },
     function (type) { return type === chosenType; },
     function (type) { chosenType = type; chosenMode = "place"; playHoldType(type); });
+  // The volume shapes only matter while "volume" is the chosen type (step 64).
+  volumeTools.style.display = chosenType === "volume" ? "block" : "none";
+  makeChoiceButtons(volumeShapeArea, volumeChoices,
+    function (shape) { return shape; },
+    function (shape) { return shape === chosenVolumeShape; },
+    function (shape) { chosenVolumeShape = shape; chosenMode = "place"; playHoldType("volume"); });
   makeChoiceButtons(placeModeArea, placeModes,
     function (mode) { return mode.label; },
     function (mode) { return mode.id === chosenMode; },
@@ -2006,7 +2099,8 @@ document.getElementById("maker-try").addEventListener("click", function () {
 
 // Everything the grade depends on, as one piece of text. If the text is the
 // same as last time, the grade is still right. (The name and the color don't
-// matter, and a hold's rotation is only for looks.)
+// matter, and a hold's rotation is only for looks. But a volume with one of the
+// shapes from step 64 is grabbed on top, so its shape and rotation do matter.)
 function gradedParts() {
   return partsOfGrade(currentWork());
 }
@@ -2014,7 +2108,11 @@ function gradedParts() {
 // The same, for any draft.
 function partsOfGrade(work) {
   const holds = work.holds.map(function (hold) {
-    return [hold.id, hold.type, hold.x, hold.y, hold.side, hold.scale];
+    const parts = [hold.id, hold.type, hold.x, hold.y, hold.side, hold.scale];
+    if (hasVolumeShape(hold)) {
+      parts.push(hold.shape, hold.rotation, "top");
+    }
+    return parts;
   });
   return JSON.stringify([work.panelWall, holds, work.startIds, work.finishId]);
 }
@@ -2339,7 +2437,8 @@ function finishedRoute() {
     newIds[hold.id] = "h" + (index + 1);
   });
   const holds = sorted.map(function (hold) {
-    return { id: newIds[hold.id], kind: hold.kind, type: hold.type, x: hold.x, y: hold.y, rotation: hold.rotation, side: hold.side, scale: hold.scale };
+    return { id: newIds[hold.id], kind: hold.kind, type: hold.type, x: hold.x, y: hold.y, rotation: hold.rotation, side: hold.side, scale: hold.scale, shape: hold.shape,
+      onVolume: newIds[hold.onVolume] }; // (undefined if it's on the wall)
   });
   const starts = makerRoute.startPositions;
   return {
@@ -2579,7 +2678,7 @@ function climbParts(work) {
   });
   const holds = sorted.map(function (hold) {
     return [
-      hold.type, hold.x, hold.y, hold.rotation || 0, hold.side, hold.scale || 1,
+      hold.type, hold.x, hold.y, hold.rotation || 0, hold.side, hold.scale || 1, hold.shape, hold.onVolume !== undefined,
       starts.includes(hold.id), hold.id === work.finishId
     ];
   });

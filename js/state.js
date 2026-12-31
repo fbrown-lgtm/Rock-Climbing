@@ -22,6 +22,8 @@ import { caveRoof } from "../routes/route-w2-cave-roof.js";
 import { leanBack } from "../routes/route-w2-lean-back.js";
 import { halfwayRoof } from "../routes/route-w2-halfway-roof.js";
 import { underdog } from "../routes/route-w2-underdog.js";
+import { pinball } from "../routes/route-w2-pinball.js";
+import { coolDown } from "../routes/route-w2-cool-down.js";
 import { tallWall20 } from "../routes/route-w3-tall-20.js";
 import { tallWall25 } from "../routes/route-w3-tall-25.js";
 import { tallWall30 } from "../routes/route-w3-tall-30.js";
@@ -31,18 +33,33 @@ import { longStroll } from "../routes/route-w3-long-stroll.js";
 import { stairMaster } from "../routes/route-w3-stair-master.js";
 import { switchback } from "../routes/route-w3-switchback.js";
 import { skyline } from "../routes/route-w3-skyline.js";
+import { frontPorch } from "../routes/route-w4-front-porch.js";
+import { picnic } from "../routes/route-w4-picnic.js";
+import { drifter } from "../routes/route-w4-drifter.js";
+import { zigzag } from "../routes/route-w4-zigzag.js";
+import { crabWalk } from "../routes/route-w4-crab-walk.js";
+import { crosswind } from "../routes/route-w4-crosswind.js";
+import { coldFeet } from "../routes/route-w4-cold-feet.js";
+import { tightrope } from "../routes/route-w4-tightrope.js";
+import { batCave } from "../routes/route-w4-bat-cave.js";
+import { undertow } from "../routes/route-w4-undertow.js";
+import { moonwalk } from "../routes/route-w4-moonwalk.js";
 
 // Every route in the game. The menu shows one card for each.
 // New routes get imported above and added to this list.
 export const allRoutes = [
   // World 1 (in order of their grading scores; five of them are from step 58)
-  warmUpWall, firstSteps, hornSection, edgeWalk, holdSampler, pocketLine,
+  warmUpWall, firstSteps, edgeWalk, hornSection, holdSampler, pocketLine,
   sloperSlab, underclingRoof, sideStreet, tightSqueeze, crimpTower,
-  // World 2 (in order of their scores; leanBack, halfwayRoof and underdog are from step 58)
-  angleTest, leanBack, slabDance, halfwayRoof, theProw, underdog, caveRoof,
+  // World 2 (in order of their scores; leanBack, halfwayRoof and underdog are from step 58,
+  // coolDown and pinball came after step 68)
+  coolDown, angleTest, leanBack, slabDance, halfwayRoof, underdog, theProw, caveRoof, pinball,
   // World 3 (in order of their scores; longStroll, stairMaster, switchback and skyline are from step 58)
   longStroll, tallWall20, sidewinder, stairMaster, tallWall25,
-  tallWall30, switchback, longHaul, skyline
+  tallWall30, switchback, longHaul, skyline,
+  // World 4 (in order of their scores; the first six are from step 67, the hard ones from step 68)
+  frontPorch, drifter, picnic, zigzag, crabWalk, crosswind,
+  coldFeet, tightrope, moonwalk, undertow, batCave
 ];
 
 export const game = {

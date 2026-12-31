@@ -66,14 +66,16 @@ scene.add(lamp);
 
 // 6. The floor: a flat 40 by 12 mat, like the padded mats in a gym.
 //    A plane starts out standing up, so we tip it back 90 degrees to lie flat.
-// (40 wide, so it reaches under every lane of a world strip, step 38.)
-const floorShape = new THREE.PlaneGeometry(40, 12);
+// wall.js moves it to the middle of the wall, and makes it wider for a very
+// wide wall (see placeFloor there).
+const floorWidth = 40;
+const floorShape = new THREE.PlaneGeometry(floorWidth, 12);
 const floorMaterial = new THREE.MeshStandardMaterial({ color: "dimgray" });
 const floor = new THREE.Mesh(floorShape, floorMaterial);
 floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true; // shadows can fall on it (see shadows.js)
 scene.add(floor);
 
-// Share these with the other files. (The soft light and floor are already
-// in the scene, so no other file needs them. shadows.js needs the lamp.)
-export { gameArea, scene, camera, renderer, lamp };
+// Share these with the other files. (The soft light is already in the scene,
+// so no other file needs it. shadows.js needs the lamp, and wall.js the floor.)
+export { gameArea, scene, camera, renderer, lamp, floor, floorWidth };
