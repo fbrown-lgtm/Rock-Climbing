@@ -12,7 +12,7 @@ export const pocketLine = {
   id: "pocket-line",
   name: "Pocket Line",
   grade: "5.9",
-  difficulty: 446, // the grading score, from the test climber in js/grader.js (2026-12-27)
+  difficulty: 434, // the grading score, from the test climber in js/grader.js (2026-12-31)
   holdColor: "blue",
 
   // The wall: one straight panel, 15 tall (Amy made every climb 5 longer).

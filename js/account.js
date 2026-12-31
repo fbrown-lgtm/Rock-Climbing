@@ -27,6 +27,8 @@ function makeNewAccount() {
     completedRoutes: {},  // per route: ascents and fastest time (part 2)
     highPoints: {},       // per route: highest height reached, in meters (part 2)
     totalAscents: 0,
+    lostStamina: 0,       // stamina you lost by hitting the ground, that isn't back yet (stamina.js)
+    topropeAscents: {},   // per route: how many times you finished it on a toprope (step 69)
     ascentsByDifficulty: {},  // per grade, filled in as you climb
     totalFalls: 0,
     timeClimbed: 0        // in seconds
@@ -53,6 +55,14 @@ function loadAccount() {
       localStorage.setItem(saveKey, JSON.stringify(fresh));
       return fresh;
     }
+    // Accounts from before the toprope don't have this list yet.
+    if (saved.topropeAscents === undefined) {
+      saved.topropeAscents = {};
+    }
+    // And accounts from before lead climbing don't have this number.
+    if (saved.lostStamina === undefined) {
+      saved.lostStamina = 0;
+    }
     return saved;
   } catch (error) {
     menuMessage.textContent = "Your saved data couldn't be read, so a fresh account was started.";
@@ -75,13 +85,17 @@ function resetAccount() {
   saveAccount();
 }
 
-// --- Recording climbs. Practice mode counts for nothing, so each of
-//     these stops right away in practice mode. ---
+// --- Recording climbs. Trying a climb in the route maker counts for nothing, and
+//     so does a boulder, so each of these stops right away then. ---
+
+function countsForNothing() {
+  return game.route.isMakerTest === true || game.route.isBoulder === true;
+}
 
 // A climb reached the top: count the ascent and maybe a new fastest time.
 function recordAscent(seconds) {
-  if (game.practiceMode || game.route.isMakerTest) {
-    return; // practice and route-maker tries count for nothing
+  if (countsForNothing()) {
+    return;
   }
 
   // The first ascent of a route needs a new record for it.
@@ -104,11 +118,22 @@ function recordAscent(seconds) {
   saveAccount();
 }
 
+// A climb reached the top on a toprope: a half ascent (step 69, Amy).
+// They have their own list, so your normal ascents don't change.
+function recordTopropeAscent() {
+  if (countsForNothing()) {
+    return;
+  }
+  const id = game.route.id;
+  account.topropeAscents[id] = (account.topropeAscents[id] || 0) + 1; // (|| 0: use 0 if there's none yet)
+  saveAccount();
+}
+
 // After a move: if either hand is higher than ever before on this route, save it.
 // A hold's y is its height in meters (the floor is at 0).
 function recordHighPoint() {
-  if (game.practiceMode || game.route.isMakerTest) {
-    return; // practice and route-maker tries count for nothing
+  if (countsForNothing() || game.rope === "toprope") {
+    return; // these climbs count for nothing, and high points are for climbing without a rope
   }
   // The real height of the higher hand. On an angled wall (step 34) a hold's
   // y is how far up the wall's surface it is, so wallPoint gives its height.
@@ -129,8 +154,8 @@ function recordHighPoint() {
 
 // Ran out of stamina (Reset player doesn't count as a fall).
 function recordFall() {
-  if (game.practiceMode || game.route.isMakerTest) {
-    return; // practice and route-maker tries count for nothing
+  if (countsForNothing()) {
+    return;
   }
   account.totalFalls = account.totalFalls + 1;
   saveAccount();
@@ -138,16 +163,22 @@ function recordFall() {
 
 // Called once a second by the stamina timer while you climb.
 function addClimbSecond() {
-  if (game.practiceMode || game.route.isMakerTest) {
-    return; // practice and route-maker tries count for nothing
+  if (countsForNothing()) {
+    return;
   }
   account.timeClimbed = account.timeClimbed + 1;
   saveAccount();
 }
 
-// Has this route been climbed at least once (in normal mode)?
+// Has this route been climbed at least once?
 function isCompleted(routeId) {
   return account.completedRoutes[routeId] !== undefined;
+}
+
+// Is this route only half done? That means finished on a toprope, but never
+// without one. (A full ascent always wins.)
+function isOnlyToproped(routeId) {
+  return account.topropeAscents[routeId] !== undefined && isCompleted(routeId) === false;
 }
 
 // Is this route liked? includes() checks if the id is in the list.
@@ -210,6 +241,11 @@ function showAccount() {
     return grade + ": " + (account.ascentsByDifficulty[grade] || 0);
   });
   addStatLine(gradeCounts.join(" | "));
+  let topropeTotal = 0;
+  for (const times of Object.values(account.topropeAscents)) {
+    topropeTotal = topropeTotal + times;
+  }
+  addStatLine("Toprope ascents: " + topropeTotal);
   addStatLine("Total falls: " + account.totalFalls);
   addStatLine("Time climbed: " + formatTime(account.timeClimbed));
 
@@ -228,7 +264,7 @@ function showAccount() {
 
   // A table with one row per route: high point, ascents, fastest time.
   const table = document.createElement("table");
-  addTableRow(table, "th", ["Route", "High point", "Ascents", "Fastest"]);
+  addTableRow(table, "th", ["Route", "High point", "Ascents", "Toprope", "Fastest"]);
   for (const oneRoute of allRoutes) {
     let highPoint = "-";
     if (account.highPoints[oneRoute.id] !== undefined) {
@@ -240,7 +276,7 @@ function showAccount() {
       ascents = account.completedRoutes[oneRoute.id].ascents;
       fastest = account.completedRoutes[oneRoute.id].fastestTime + " s";
     }
-    addTableRow(table, "td", [oneRoute.name + " (" + oneRoute.grade + ")", highPoint, ascents, fastest]);
+    addTableRow(table, "td", [oneRoute.name + " (" + oneRoute.grade + ")", highPoint, ascents, account.topropeAscents[oneRoute.id] || 0, fastest]);
   }
   accountStats.appendChild(table);
 
@@ -267,13 +303,16 @@ document.getElementById("confirm-cancel").addEventListener("click", function () 
 
 // Share these with the other files.
 export {
+  countsForNothing,
   account,
   saveAccount,
   recordAscent,
+  recordTopropeAscent,
   recordHighPoint,
   recordFall,
   addClimbSecond,
   isCompleted,
+  isOnlyToproped,
   isLiked,
   toggleLike,
   resetAccount,

@@ -1,4 +1,4 @@
-// Sound effects (step 40): grab, fall, finish, and (Amy) checkpoint, menu
+// Sound effects (step 40): grab, fall, finish, and (Amy) menu
 // scrolling, resting, sliders, liking and starting a climb, then going back
 // to the menu, the menu's bottom buttons and the route maker.
 // There are no sound files. The browser's Web Audio makes each sound from
@@ -132,15 +132,6 @@ function playFinish() {
     }
     playTone(notes[i], notes[i], length, "triangle", 0.3, i * 0.13);
   }
-}
-
-// Saving a checkpoint: two quick bright "ding-ding" notes.
-function playCheckpoint() {
-  if (soundIsOn === false) {
-    return;
-  }
-  playTone(880, 880, 0.12, "sine", 0.3, 0);
-  playTone(1320, 1320, 0.25, "sine", 0.3, 0.1);
 }
 
 // Starting a rest: a slow breath (soft noise), then a calm low note for a
@@ -601,6 +592,6 @@ export {
   playHoverClimb, playGradeButton, playCheckbox, playNotReady, playColorChange, setFlyWind,
   playDeleteHold, playRemovePanel, playKeyChanged, playResetKeys, playTargetHit, playResetAccount, playSearchType,
   playBackToMenu, playPlaceHold, playAddPanel, playSetHold,
-  playGrab, playFall, playLanding, playFinish, playCheckpoint, playRest, playRestTick,
+  playGrab, playFall, playLanding, playFinish, playRest, playRestTick,
   playLike, playSwitchWorld, playStartClimb
 };

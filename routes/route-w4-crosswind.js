@@ -13,7 +13,7 @@ export const crosswind = {
   id: "crosswind",
   name: "Crosswind",
   grade: "5.10",
-  difficulty: 492, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  difficulty: 468, // the grading score, from the test climber in js/grader.js (2026-12-31)
   holdColor: "royalblue",
 
   // Which section it stands on (see stripRoutesFor in js/wall.js), and that

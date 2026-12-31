@@ -1,6 +1,6 @@
 // Route data for "Drifter" (step 67), in World 4.
-// It drifts from left to right. It starts on a slab, with slopers and rails. Halfway up,
-// the wall turns, and the climb goes on around the corner.
+// It drifts from side to side. It starts on a slab. Then the wall turns, and the climb goes on
+// around the corner. The volumes and most of the holds are bigger than normal (Amy).
 // (What each part of a hold means is explained in route-5-6.js.)
 
 import { world4Sections } from "./world-4-wall.js";
@@ -13,7 +13,7 @@ export const drifter = {
   id: "drifter",
   name: "Drifter",
   grade: "5.7",
-  difficulty: 353, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  difficulty: 359, // the grading score, from the test climber in js/grader.js (2026-12-31)
   holdColor: "turquoise",
 
   // Which section it stands on (see stripRoutesFor in js/wall.js), and that
@@ -31,32 +31,38 @@ export const drifter = {
   },
 
   // x and y are spots on the wall's flat map (the wall unfolded).
+  // scale: how many times bigger than normal a hold or a volume is.
+  // onVolume: this hold is on the volume with that id, not on the wall (step 65).
   holds: [
-    { id: "h1", kind: "start", type: "jug", x: -1.57, y: 0.42 },
-    { id: "h2", kind: "start", type: "jug", x: -0.96, y: 0.52 },
-    { id: "h3", kind: "start", type: "jug", x: -1.5, y: 1.48 },
-    { id: "h4", kind: "start", type: "jug", x: -0.89, y: 1.55 },
-    { id: "h5", kind: "normal", type: "sloper", x: -1.43, y: 2.32 },
-    { id: "h6", kind: "normal", type: "rail", x: -0.58, y: 2.97 },
-    { id: "h7", kind: "normal", type: "sloper", x: -1.04, y: 3.64 },
-    { id: "h8", kind: "normal", type: "rail", x: -0.29, y: 4.26 },
-    { id: "h9", kind: "normal", type: "sloper", x: -0.73, y: 5.06 },
-    { id: "h10", kind: "normal", type: "rail", x: 0.1, y: 5.52 },
-    { id: "h11", kind: "normal", type: "sloper", x: -0.33, y: 6.43 },
-    { id: "h12", kind: "normal", type: "rail", x: 0.49, y: 6.76 },
-    { id: "h13", kind: "normal", type: "sloper", x: 0.24, y: 7.33 },
-    { id: "h14", kind: "normal", type: "rail", x: 0.8, y: 8.2 },
-    { id: "h15", kind: "normal", type: "sloper", x: 0.36, y: 9.03 },
-    { id: "h16", kind: "normal", type: "rail", x: 1.1, y: 9.73 },
-    { id: "h17", kind: "normal", type: "sloper", x: 0.65, y: 10.27 },
-    { id: "h18", kind: "normal", type: "rail", x: 1.27, y: 10.68 },
-    { id: "h19", kind: "normal", type: "rail", x: 1.04, y: 11.57 },
-    { id: "h20", kind: "normal", type: "rail", x: 1.75, y: 12.02 },
-    { id: "h21", kind: "normal", type: "sloper", x: 1.42, y: 12.85 },
-    { id: "h22", kind: "normal", type: "rail", x: 2.11, y: 13.19 },
-    { id: "h23", kind: "normal", type: "sloper", x: 1.7, y: 14.06 },
-    { id: "h24", kind: "normal", type: "rail", x: 2.41, y: 14.48 },
-    { id: "h25", kind: "normal", type: "sloper", x: 2.09, y: 15.31 },
-    { id: "h26", kind: "finish", type: "jug", x: 2.46, y: 16.27 }
+    { id: "h1", kind: "start", type: "jug", x: -1.5, y: 0.4 },
+    { id: "h2", kind: "start", type: "jug", x: -0.9, y: 0.5 },
+    { id: "h3", kind: "start", type: "jug", x: -1.5, y: 1.4 },
+    { id: "h4", kind: "start", type: "jug", x: -0.9, y: 1.5 },
+    { id: "h5", kind: "normal", type: "volume", x: -0.7, y: 2.5, shape: "hexagon", scale: 1.3 },
+    { id: "h6", kind: "normal", type: "sloper", x: -1.8, y: 2.1, scale: 2.5 },
+    { id: "h7", kind: "normal", type: "rail", x: -1.6, y: 3.6, scale: 1.5 },
+    { id: "h8", kind: "normal", type: "volume", x: 0.2, y: 4.3, shape: "ridge", scale: 1.6 },
+    { id: "h9", kind: "normal", type: "edge", x: 0.2, y: 4.3, scale: 1.5, onVolume: "h8" },
+    { id: "h10", kind: "normal", type: "rail", x: -0.7, y: 5.1 },
+    { id: "h11", kind: "normal", type: "horn", x: 1.3, y: 6.4, scale: 1.5 },
+    { id: "h12", kind: "normal", type: "jug", x: 1.4, y: 7 },
+    { id: "h13", kind: "normal", type: "edge", x: 0.8, y: 6.8, scale: 2 },
+    { id: "h14", kind: "normal", type: "volume", x: 0.8, y: 7.8, shape: "hexagon", scale: 1.5 },
+    { id: "h15", kind: "normal", type: "jug", x: 0.8, y: 7.8, onVolume: "h14" },
+    { id: "h16", kind: "normal", type: "sloper", x: -1, y: 8.7, scale: 2 },
+    { id: "h17", kind: "normal", type: "rail", x: 0.1, y: 9 },
+    { id: "h18", kind: "normal", type: "jug", x: -0.4, y: 9.9, scale: 1.5 },
+    { id: "h19", kind: "normal", type: "edge", x: 0.8, y: 10.6, scale: 2 },
+    { id: "h20", kind: "normal", type: "pinch", x: 1.5, y: 10.5, scale: 2 },
+    { id: "h21", kind: "normal", type: "jug", x: 2, y: 11.5, scale: 1.5 },
+    { id: "h22", kind: "normal", type: "rail", x: 1.2, y: 11.9, scale: 1.5 },
+    { id: "h23", kind: "normal", type: "sloper", x: 2.8, y: 12.7, scale: 2.5 },
+    { id: "h24", kind: "normal", type: "volume", x: 1.7, y: 13.2, shape: "hexagon", scale: 1.3 },
+    { id: "h25", kind: "normal", type: "horn", x: 3.3, y: 13.8, scale: 1.5 },
+    { id: "h26", kind: "normal", type: "volume", x: 2.5, y: 14.2, shape: "triangle", scale: 1.5 },
+    { id: "h27", kind: "normal", type: "pinch", x: 2.5, y: 14.2, onVolume: "h26" },
+    { id: "h28", kind: "normal", type: "jug", x: 1.7, y: 14.7, scale: 1.5 },
+    { id: "h29", kind: "normal", type: "horn", x: 2.6, y: 15.2, scale: 1.5 },
+    { id: "h30", kind: "finish", type: "jug", x: 1.8, y: 16.3 }
   ]
 };

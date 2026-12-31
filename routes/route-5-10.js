@@ -9,7 +9,7 @@ export const underclingRoof = {
   id: "undercling-roof",
   name: "Undercling Roof",
   grade: "5.11",
-  difficulty: 500, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  difficulty: 505, // the grading score, from the test climber in js/grader.js (2026-12-31)
   holdColor: "red",
 
   // The wall: one straight panel, 15 tall (Amy made every climb 5 longer).

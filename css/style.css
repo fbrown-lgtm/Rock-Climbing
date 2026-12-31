@@ -393,6 +393,16 @@ body {
   cursor: pointer;
 }
 
+/* A climb you've only finished on a toprope: a yellow Start Climb button (step 69) */
+.route-card button.toproped {
+  background-color: #ffd83d;
+}
+
+/* A climb you've fully sent (without a rope): a green Start Climb button */
+.route-card button.sent {
+  background-color: #6fdc5a;
+}
+
 /* The Like and Edit buttons sit next to Start Climb */
 .like-button,
 .edit-climb {
@@ -410,11 +420,25 @@ body {
   color: #555555;
 }
 
-#menu-message {
+#menu-message,
+#lost-stamina {
   color: #ffcc66;
 }
 
+/* The rows of buttons in the Pick a boulder pop-up */
+#boulder-list p {
+  text-transform: capitalize; /* "easy" shows as "Easy" */
+}
+
+#boulder-list button {
+  margin-left: 6px;
+  padding: 8px 14px;
+  font-size: 16px;
+  cursor: pointer;
+}
+
 #climb-again,
+#boulder-button,
 #back-to-menu {
   margin-top: 12px;
   padding: 10px 20px;
@@ -469,18 +493,11 @@ body {
   cursor: pointer;
 }
 
-/* Practice mode checkbox and Save checkpoint button */
-#practice-area {
+/* The rope buttons: No rope, Toprope or Lead */
+#rope-choice {
   display: inline-block;
   margin: 12px 4px 0 12px;
   font-size: 16px;
-}
-
-#save-checkpoint {
-  margin-left: 12px;
-  padding: 8px 16px;
-  font-size: 16px;
-  cursor: pointer;
 }
 
 /* The status line, floating at the top middle.
@@ -652,6 +669,7 @@ body {
 
 /* The route maker's check screen, like the "Are you sure?" pop-up. */
 #maker-check-popup,
+#boulder-popup,
 #maker-measuring-popup,
 #edit-popup,
 #watch-popup,
@@ -667,6 +685,7 @@ body {
 }
 
 #maker-check-box,
+#boulder-box,
 #edit-box,
 #maker-measuring-box,
 #watch-box,
@@ -948,6 +967,11 @@ body {
 
 .climb-row.finished {
   background-color: #1d4a22;
+}
+
+/* Only finished on a toprope (step 69): dark yellow, so the name is easy to read */
+.climb-row.toproped {
+  background-color: #6b5600;
 }
 
 /* The small box by the mouse that shows a climb's grade. */

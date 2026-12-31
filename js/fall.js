@@ -42,15 +42,23 @@ function startRealFall(speed) {
   for (const cube of markerList) {
     falling.parts.push({ mesh: cube, velocity: new THREE.Vector3(0, -speed, 0) });
 
-    // Which way does this elbow or knee stick out? It keeps pointing that way.
-    const limb = cube.userData.limb;
-    const { shownJoint, shownLine } = limbLines[limb].userData;
-    const middle = shoulderSpot(limb).lerp(cube.position, 0.5);
-    falling.limbs.push({
-      limb: limb, cube: cube, velocity: falling.parts[falling.parts.length - 1].velocity, joint: shownJoint, line: shownLine,
-      side: shownJoint.position.clone().sub(middle)
-    });
+    const limb = fallingLimbFor(cube);
+    limb.velocity = falling.parts[falling.parts.length - 1].velocity;
+    falling.limbs.push(limb);
   }
+}
+
+// Everything drawFallingLimb needs to know about the arm or leg that ends at
+// this cube. (rope.js uses it too, for a climber hanging on the rope.)
+function fallingLimbFor(cube) {
+  const limb = cube.userData.limb;
+  const { shownJoint, shownLine } = limbLines[limb].userData;
+  // Which way does this elbow or knee stick out? It keeps pointing that way.
+  const middle = shoulderSpot(limb).lerp(cube.position, 0.5);
+  return {
+    limb: limb, cube: cube, joint: shownJoint, line: shownLine,
+    side: shownJoint.position.clone().sub(middle)
+  };
 }
 
 // Put bendEverything back in charge (when the climber starts again).
@@ -189,4 +197,4 @@ function drawFallingLimb(limb) {
   limb.line.geometry.computeBoundingSphere();
 }
 
-export { isFallingForReal, startRealFall, moveRealFall, stopRealFall };
+export { fallingLimbFor, drawFallingLimb, isFallingForReal, startRealFall, moveRealFall, stopRealFall };

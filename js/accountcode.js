@@ -84,6 +84,12 @@ function combineClimb(oneRoute, otherAccount) {
     account.highPoints[id] = Math.max(account.highPoints[id] || 0, otherAccount.highPoints[id]);
   }
 
+  // Toprope ascents: keep the bigger number. (Codes from before the toprope don't have any.)
+  const theirTopropes = (otherAccount.topropeAscents || {})[id];
+  if (theirTopropes !== undefined) {
+    account.topropeAscents[id] = Math.max(account.topropeAscents[id] || 0, theirTopropes);
+  }
+
   const theirs = otherAccount.completedRoutes[id];
   if (theirs === undefined) {
     return; // the other account hasn't finished this climb

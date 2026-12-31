@@ -5,7 +5,8 @@
 // of the Reset account pop-up, because that redraws the cards.
 
 import { game, allRoutes } from "./state.js";
-import { account, isCompleted, isLiked, toggleLike, resetAccount, showAccount } from "./account.js";
+import { account, isCompleted, isOnlyToproped, isLiked, toggleLike, resetAccount, showAccount } from "./account.js";
+import { startClimbText, showLostStamina } from "./stamina.js";
 import { resetKeys } from "./settings.js";
 import { resetMakerRoute, deleteMyRoute, gradeMyRoute, watchMyRoute, showMyProblem, editMyRoute } from "./maker.js";
 import { worlds, hasClimbs, finishedClimbsIn, climbsTowardUnlocking, hasGradeToUnlock, worldBefore, worldIsUnlocked } from "./worlds.js";
@@ -140,7 +141,7 @@ function showRouteCards() {
       // One of those climbs must have exactly this grade (step 67).
       const gradeCount = hasGradeToUnlock(chosenWorld) ? 1 : 0;
       worldInfo.textContent = worldInfo.textContent + ". One of them must be exactly " +
-        chosenWorld.gradeToUnlock + " (" + gradeCount + "/1)";
+        chosenWorld.gradeToUnlock + ", without toprope (" + gradeCount + "/1)";
     }
     showNoCards();
   }
@@ -188,6 +189,9 @@ function routeToShowBehind() {
     const myRoute = allRoutes.find(function (oneRoute) {
       return oneRoute.madeByYou;
     });
+    if (myRoute === undefined && game.route.isBoulder) {
+      return allRoutes[0]; // you just did a boulder, so show a real wall again
+    }
     if (myRoute === undefined) {
       return null;
     }
@@ -318,6 +322,8 @@ function makeRouteCard(oneRoute) {
   if (record !== undefined) {
     // toFixed(1) shows one number after the dot, like 9.5
     results.textContent = "\u2713 Completed | Ascents: " + record.ascents + " | Fastest: " + record.fastestTime + " s";
+  } else if (isOnlyToproped(oneRoute.id)) {
+    results.textContent = "\u00BD Toproped | Times: " + account.topropeAscents[oneRoute.id]; // \u00BD is a half sign
   } else if (highPoint !== undefined) {
     results.textContent = "High point: " + highPoint.toFixed(1) + " m";
   } else {
@@ -327,7 +333,13 @@ function makeRouteCard(oneRoute) {
   // Clicking anywhere on the card (the Start Climb button too) starts the
   // climb: main.js zooms in, then starts it (see whenStartClimbPressed).
   const startButton = document.createElement("button");
-  startButton.textContent = "Start Climb";
+  startButton.textContent = startClimbText(); // "Start Climb", or how long to wait
+  startButton.classList.add("start-climb");   // (stamina.js finds the buttons with this)
+  if (isCompleted(oneRoute.id)) {
+    startButton.classList.add("sent"); // green: a full ascent (style.css)
+  } else if (isOnlyToproped(oneRoute.id)) {
+    startButton.classList.add("toproped"); // yellow: only half done (style.css)
+  }
   card.addEventListener("click", function () {
     startClimbFunction(oneRoute);
   });
@@ -502,6 +514,7 @@ document.getElementById("confirm-yes").addEventListener("click", function () {
   // Start a brand-new account, save it, and redraw.
   playResetAccount(); // step 40
   resetAccount();
+  showLostStamina(); // a new account has all its stamina
   resetKeys(); // the keys go back to the starting keys too
   resetMakerRoute(); // and the route in the route maker is erased
   confirmPopup.style.display = "none";

@@ -35,9 +35,10 @@ const pointsPerOverhangDegree = 1; // the score goes up this much for each degre
 const pointsPerSlabDegree = 3;     // and down this much for each degree of slab
 // Height points (Amy): what each meter adds to the score, from this height up.
 const heightSteps = [
-  { from: 15, to: 25, pointsPerMeter: 1 },
-  { from: 25, to: 55, pointsPerMeter: 3 },
-  { from: 55, to: Infinity, pointsPerMeter: 5 } // only a secret climb may be this tall
+  { from: 15, to: 20, pointsPerMeter: 1 },
+  { from: 20, to: 25, pointsPerMeter: 2 },
+  { from: 25, to: 55, pointsPerMeter: 6 },
+  { from: 55, to: Infinity, pointsPerMeter: 8 } // only a secret climb may be this tall
 ];
 const grabGap = 0.3;            // a cube this close to a hold grabs it (the same as in the game)
 const farthestHold = 2.2;       // holds farther than this from the body are never in reach
@@ -804,8 +805,8 @@ function anglePointsFor(averageAngle) {
 
 // The height part of the score. "height" is how high the finish hold is, in meters.
 // Every meter only gets the points of its own step.
-// Example: 30 m has 10 meters in the first step and 5 in the second one, so
-// that's 10 x 1 + 5 x 3 = 25 points.
+// Example: 30 m has 5 meters in each of the first three steps, so
+// that's 5 x 1 + 5 x 2 + 5 x 6 = 45 points.
 function heightPointsFor(height) {
   let points = 0;
   for (const step of heightSteps) {

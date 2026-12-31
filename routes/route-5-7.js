@@ -13,7 +13,7 @@ export const holdSampler = {
   id: "hold-sampler",
   name: "Mixed Bag",
   grade: "5.9",
-  difficulty: 407, // the grading score, from the test climber in js/grader.js (2026-12-27)
+  difficulty: 413, // the grading score, from the test climber in js/grader.js (2026-12-31)
   holdColor: "purple",
 
   // The wall: one straight panel, 15 tall (Amy made every climb 5 longer).

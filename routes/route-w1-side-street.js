@@ -8,7 +8,7 @@ export const sideStreet = {
   id: "side-street",
   name: "Side Street",
   grade: "5.11",
-  difficulty: 520, // the grading score, from the test climber in js/grader.js (2026-12-27)
+  difficulty: 519, // the grading score, from the test climber in js/grader.js (2026-12-31)
   holdColor: "white",
 
   // The wall's panels, from the bottom up (see js/wall.js).

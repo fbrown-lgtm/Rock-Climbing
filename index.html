@@ -51,6 +51,10 @@
 
         <!-- Messages about the saved account (empty most of the time). -->
         <p id="menu-message"></p>
+        <!-- How much stamina is missing after you hit the ground (js/stamina.js). -->
+        <p id="lost-stamina"></p>
+        <!-- Really short climbs that give stamina back. stamina.js changes the words. -->
+        <button id="boulder-button">Boulders</button>
 
         <!-- A world's routes go here... -->
         <div id="route-list"></div>
@@ -272,6 +276,14 @@
     </div>
 
     <!-- Shows where the grader got stuck on a "?" climb (the Show problem button). It starts hidden. -->
+    <div id="boulder-popup">
+      <div id="boulder-box">
+        <h2>Pick a boulder</h2>
+        <div id="boulder-list"></div>
+        <button id="boulder-cancel">Cancel</button>
+      </div>
+    </div>
+
     <div id="problem-popup">
       <div id="problem-box">
         <h2>Stuck here</h2>
@@ -343,13 +355,11 @@
         <button id="rest-button">Rest (R)</button>
       </span>
 
-      <!-- Practice mode: save checkpoints, and falls go back to the latest one. -->
-      <span id="practice-area" class="hud-box">
-        <label>
-          <input type="checkbox" id="practice-mode">
-          Practice mode
-        </label>
-        <button id="save-checkpoint" disabled>Save checkpoint (T)</button>
+      <!-- Which rope: none, a toprope that catches you (step 69), or lead with clips (step 70). -->
+      <span id="rope-choice" class="hud-box">
+        <label><input type="radio" name="rope" value="none" checked> No rope</label>
+        <label><input type="radio" name="rope" value="toprope"> Toprope</label>
+        <label><input type="radio" name="rope" value="lead"> Lead</label>
       </span>
 
       <!-- Reminders for the keys that have no button. -->

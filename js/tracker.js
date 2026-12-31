@@ -1,12 +1,13 @@
 // tracker.js: the Completions screen (steps 61 and 62). It shows the climbs in
 // columns, one for each world or one for each grade (the Sort button switches).
 // Every column has a progress bar, and its climbs go from easiest to hardest.
-// The finished ones are green. At the top are your total progress and the
+// The finished ones are green, and the ones you only finished on a toprope are
+// yellow and count as half (step 69). At the top are your total progress and the
 // hardest climb you've finished. Pointing at a climb shows its grade.
 // It only reads the saved account (account.js). It never changes it.
 
 import { allRoutes } from "./state.js";
-import { isCompleted } from "./account.js";
+import { isCompleted, isOnlyToproped } from "./account.js";
 import { worlds, hasClimbs } from "./worlds.js";
 import { playBackToMenu, playSwitchWorld } from "./sounds.js";
 
@@ -90,11 +91,20 @@ function finishedOnly(climbs) {
   });
 }
 
+// How many climbs from a list are done? A climb you only finished on a toprope
+// counts as half, so this can be a number like 5.5.
+function countDone(climbs) {
+  const toproped = climbs.filter(function (climb) {
+    return isOnlyToproped(climb.id);
+  });
+  return finishedOnly(climbs).length + toproped.length / 2;
+}
+
 // --- Building the screen ---
 
 // Make a progress bar for a list of climbs, with text like "5/11 (45.5%)", and give it back.
 function makeProgressBar(climbs) {
-  const finished = finishedOnly(climbs).length;
+  const finished = countDone(climbs);
   const percent = finished / climbs.length * 100;
 
   const bar = document.createElement("div");
@@ -136,6 +146,9 @@ function makeClimbRow(climb) {
   if (isCompleted(climb.id)) {
     row.classList.add("finished"); // the green background (style.css)
     row.textContent = "\u2713 " + climb.name; // \u2713 is a check mark
+  } else if (isOnlyToproped(climb.id)) {
+    row.classList.add("toproped"); // the yellow background
+    row.textContent = "\u00BD " + climb.name; // \u00BD is a half sign
   }
 
   // Pointing at the row shows its grade in a small box that follows the mouse.

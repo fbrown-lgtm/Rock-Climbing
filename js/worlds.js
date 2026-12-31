@@ -1,7 +1,7 @@
 // worlds.js: the worlds (step 37). Each world is a group of routes.
 // A world unlocks once you have finished enough climbs (see climbsToUnlock below).
 
-import { isCompleted } from "./account.js";
+import { isCompleted, isOnlyToproped } from "./account.js";
 import { allRoutes } from "./state.js";
 import { world4Sections } from "../routes/world-4-wall.js";
 
@@ -11,7 +11,7 @@ import { world4Sections } from "../routes/world-4-wall.js";
 // isOneWall: true (step 58) means the climbs fill the whole wall, side by side,
 // with no filler strips between them (see laneEdgesFor in wall.js).
 // climbsToUnlock: how many routes of the world BEFORE this one you must
-// finish (in normal mode) to open this one. 0 means it's always open.
+// finish to open this one. 0 means it's always open.
 // countsAnyWorld: true means finished climbs from every world count, not only
 // from the world before.
 // gradeToUnlock (step 67): at least one of those finished climbs must have exactly
@@ -98,12 +98,15 @@ export function isPartOfWorld(route, world) {
   return world.routeIds.includes(route.id);
 }
 
-// How many of this world's routes have you finished?
+// How many of this world's routes have you finished? A climb you only finished
+// on a toprope counts as half (step 69), so this can be a number like 5.5.
 export function finishedClimbsIn(world) {
   let count = 0;
   for (const routeId of world.routeIds) {
     if (isCompleted(routeId)) {
       count = count + 1;
+    } else if (isOnlyToproped(routeId)) {
+      count = count + 0.5;
     }
   }
   return count;
@@ -132,6 +135,7 @@ export function climbsTowardUnlocking(world) {
 }
 
 // Have you finished a climb of the grade this world asks for (step 67)?
+// (Not on a toprope: this one has to be a full ascent.)
 // Most worlds don't ask for one, so then the answer is always yes.
 export function hasGradeToUnlock(world) {
   if (world.gradeToUnlock === undefined) {

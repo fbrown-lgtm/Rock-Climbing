@@ -13,7 +13,7 @@ export const zigzag = {
   id: "zigzag",
   name: "Zigzag",
   grade: "5.8",
-  difficulty: 379, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  difficulty: 382, // the grading score, from the test climber in js/grader.js (2026-12-31)
   holdColor: "orchid",
 
   // Which section it stands on (see stripRoutesFor in js/wall.js), and that

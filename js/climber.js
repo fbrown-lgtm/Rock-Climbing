@@ -122,6 +122,15 @@ const limbJoinHeight = {
   rightFoot: -0.3 * climberSize
 };
 
+// Where you SEE each limb join the body: at its sides, compared to the body's middle.
+// (x is to the right, y is up.) Looks only: the rules use limbJoinHeight.
+const limbJoinSpot = {
+  leftHand: new THREE.Vector3(-0.15, 0.34, 0).multiplyScalar(climberSize),
+  rightHand: new THREE.Vector3(0.15, 0.34, 0).multiplyScalar(climberSize),
+  leftFoot: new THREE.Vector3(-0.09, -0.33, 0).multiplyScalar(climberSize),
+  rightFoot: new THREE.Vector3(0.09, -0.33, 0).multiplyScalar(climberSize)
+};
+
 // The longest each limb can stretch, from its shoulder or hip.
 // Legs are longer than arms, like real people. At climberSize 0.8:
 // arms 1.375 x 0.8 = 1.1, legs 1.5 x 0.8 = 1.2.
@@ -167,7 +176,8 @@ for (const limb of limbNames) {
   // The solid arm or leg you see is drawn on the line (step 60, see limbs.js).
   // Arms get a sleeve of the shirt, and legs get a leg of the shorts.
   const clothMaterial = limb === "leftHand" || limb === "rightHand" ? shirtMaterial : shortsMaterial;
-  const pieces = addSolidLimb(line.userData.shownLine, markerList[markerList.length - 1], limb, bodyMaterial, clothMaterial);
+  const join = { body: shownBody, spot: limbJoinSpot[limb], joint: line.userData.shownJoint, partLength: maxLimbStretch[limb] / 2 };
+  const pieces = addSolidLimb(line.userData.shownLine, markerList[markerList.length - 1], limb, bodyMaterial, clothMaterial, join);
 
   // The limb you see makes shadows (step 59).
   for (const piece of pieces) {
@@ -255,7 +265,7 @@ function limbStretchAt(bodyMesh, bodyY, spots, limb) {
   return reachBetween(spots[limb].x, spots[limb].y, bodyMesh.position.x, joinY);
 }
 
-// Move a body (or the ghost's body) down if it leans too far.
+// Move a body down if it leans too far.
 // "spots" has the four limb spots: { leftHand: {x, y}, rightHand: ... }
 function sagBody(bodyMesh, spots) {
   if (spots.leftHand.kind === "free" || spots.rightHand.kind === "free") {

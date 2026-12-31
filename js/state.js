@@ -52,26 +52,28 @@ import { moonwalk } from "../routes/route-w4-moonwalk.js";
 // New routes get imported above and added to this list.
 export const allRoutes = [
   // World 1 (in order of their grading scores; five of them are from step 58)
-  warmUpWall, firstSteps, edgeWalk, hornSection, holdSampler, pocketLine,
-  sloperSlab, underclingRoof, sideStreet, tightSqueeze, crimpTower,
+  warmUpWall, firstSteps, hornSection, edgeWalk, holdSampler, sloperSlab, pocketLine,
+  underclingRoof, sideStreet, tightSqueeze, crimpTower,
   // World 2 (in order of their scores; leanBack, halfwayRoof and underdog are from step 58,
   // slowDance, coolDown and pinball came after step 68)
-  slowDance, coolDown, angleTest, leanBack, slabDance, halfwayRoof, underdog, theProw, caveRoof, pinball,
+  slowDance, coolDown, angleTest, leanBack, halfwayRoof, slabDance, underdog, theProw,
+  caveRoof, pinball,
   // World 3 (in order of their scores; longStroll, stairMaster, switchback and skyline are from step 58,
   // nightShift came after step 68)
-  longStroll, tallWall20, sidewinder, stairMaster, nightShift, tallWall25,
-  tallWall30, switchback, longHaul, skyline,
+  longStroll, tallWall20, sidewinder, nightShift, stairMaster, tallWall25, tallWall30,
+  longHaul, switchback, skyline,
   // World 4 (in order of their scores; the first six are from step 67, the hard ones from step 68,
   // hermitCrab came later)
-  frontPorch, drifter, picnic, zigzag, crabWalk, crosswind, hermitCrab,
-  coldFeet, tightrope, moonwalk, undertow, batCave
+  frontPorch, drifter, zigzag, picnic, crabWalk, crosswind, hermitCrab, coldFeet,
+  tightrope, moonwalk, undertow, batCave
 ];
 
 export const game = {
   // The route being climbed. It changes when you pick one in the menu.
   route: allRoutes[0],
-  // Is practice mode on? (The practice checkbox in main.js changes it.)
-  practiceMode: false,
+  // Which rope are you using? "none", "toprope" (step 69) or "lead" (step 70).
+  // (The rope buttons in main.js change it.)
+  rope: "none",
   // Is the menu showing? The page starts on the menu.
   isInMenu: true,
   // Is the route maker open? (Step 36, maker.js.)

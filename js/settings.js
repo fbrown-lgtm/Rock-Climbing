@@ -14,7 +14,8 @@ const keyBindings = [
   { id: "rightFoot", action: "Pick up right foot", key: "4" },
   { id: "rest", action: "Rest", key: "r" },
   { id: "resetPlayer", action: "Reset player", key: "x" },
-  { id: "saveCheckpoint", action: "Save checkpoint (practice mode)", key: "t" },
+  { id: "lower", action: "Get lowered on toprope (hold the key)", key: "t" },
+  { id: "clip", action: "Clip the rope on lead (then drag a hand to a clip)", key: "c" },
   { id: "menu", action: "Menu", key: "m" },
   { id: "fullscreen", action: "Fullscreen on / off", key: "f" },
   { id: "jump", action: "Jump (dyno)", key: "j" },
@@ -123,11 +124,12 @@ function updateKeyLabels() {
   labelButton("button-rightFoot", "Right foot", "rightFoot");
   labelButton("rest-button", "Rest", "rest");
   labelButton("reset-player", "Reset player", "resetPlayer");
-  labelButton("save-checkpoint", "Save checkpoint", "saveCheckpoint");
   labelButton("menu-button", "Menu", "menu");
   document.getElementById("key-hints").textContent =
     keyName(keyFor("jump")) + " = jump | " +
     keyName(keyFor("letGo")) + " = let go | " +
+    keyName(keyFor("lower")) + " = get lowered (toprope) | " +
+    keyName(keyFor("clip")) + " = clip (lead) | " +
     keyName(keyFor("fullscreen")) + " = fullscreen | Esc = get your mouse back";
 }
 

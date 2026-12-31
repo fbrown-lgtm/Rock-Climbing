@@ -13,14 +13,13 @@ import { isWedge } from "./volumes.js";
 import { buildHolds, fadeOtherHolds, findHold, holdExtraCost, wallSpotFor, freeSpotId, isFree, goodSizeOf, sizeRestBonus, grabSpotsOf, isOnBigHold, isSameHold } from "./holds.js";
 import { buildWall, wallPoint, flatSpotFromRay, wallAngleAt, lanes, lightUpLane, panels, panelDirections, sheetAmounts, cornersAt, cornerWallLength, cornerAngleBetween, sideGap, reachBetween, cameraFacingAt, pushFromWall } from "./wall.js";
 import { panelWallIsOn, isOnPanels } from "./panels.js";
-import { addBentCopy, bendEverything } from "./bend.js";
+import { bendEverything } from "./bend.js";
 import { updateShadows } from "./shadows.js";
-import { addSolidLimb, updateSolidLimbs } from "./limbs.js";
-import { makeShirtShape, makeShortsShape, makeLimbEndShape } from "./outfit.js";
+import { updateSolidLimbs } from "./limbs.js";
 import { setUpMaker } from "./maker.js";
 import { setUpGrader } from "./grader.js";
 // Load the account: saving, recording climbs, and the Account screen (account.js).
-import { account, recordAscent, recordHighPoint, recordFall, addClimbSecond } from "./account.js";
+import { account, countsForNothing, recordAscent, recordTopropeAscent, isCompleted, recordHighPoint, recordFall, addClimbSecond } from "./account.js";
 // Load the Completions screen (tracker.js). It sets up its own buttons.
 import "./tracker.js";
 // Load the account code (accountcode.js): the Copy my code and Link account buttons.
@@ -31,25 +30,19 @@ import { isTyping, gameKeysAreOff, showMenuScreen, whenStartClimbPressed, whenWo
 // for an action, since the player can change keys on the Settings screen.
 import { pressedKeyIs, isChoosingKey, mouseSensitivity } from "./settings.js";
 // Sound effects (step 40).
-import { playGrab, playFall, playLanding, playFinish, playCheckpoint, playRest, playRestTick, playStartClimb, playBackToMenu } from "./sounds.js";
+import { playGrab, playFall, playLanding, playFinish, playRest, playRestTick, playStartClimb, playBackToMenu } from "./sounds.js";
 // Load the climber: its data, 3D parts, drawing, and reach math (climber.js).
 import {
   climber,
   limbNames,
-  limbColors,
   climberSize,
-  torsoRadius,
-  torsoMiddle,
   torsoHalfHeight,
   body,
   shownBody,
-  headRadius,
   limbMarkers,
   resetJointSides,
   markerList,
   bodyLeanFor,
-  joinSpot,
-  sagBody,
   holdSpotsFor,
   redrawLine,
   findBodySpot,
@@ -57,7 +50,6 @@ import {
   limbsNotOverstretched,
   cubeNotCrossedTooFar,
   aLimbIsInBody,
-  bodyDepthFor,
   limbJoinHeight,
   maxLimbStretch,
   keepInLane,
@@ -78,6 +70,11 @@ import {
 } from "./climber.js";
 import { moveReplay } from "./replay.js"; // the Watch button
 import { isFallingForReal, startRealFall, moveRealFall, stopRealFall } from "./fall.js";
+import { fallLength, lowestBody, leadFallLength, updateRope, startHanging, moveHanging, lowerToGround, hangingSpotFor, hangingSpotNow, lowerToward, stopHanging } from "./rope.js"; // the toprope (step 69)
+import { boulders } from "../routes/boulders.js"; // short climbs that give stamina back (Amy)
+import { makeBoulderButtons, showBoulderPicker } from "./boulderpicker.js";
+import { mostStamina, winStaminaBack, hitTheGround, startingStamina, canStartClimbing } from "./stamina.js"; // losing stamina when you hit the ground (step 71)
+import { updateClips, clippedClips, closestClip, whyCantClip, clipRope, unclipAll, breakClips, setClipsGlow } from "./clips.js"; // the clips for lead climbing (step 70)
 
 // The F key turns true fullscreen on or off (hides the browser's tabs too).
 // document.fullscreenElement is null when we're NOT fullscreen.
@@ -343,6 +340,10 @@ function selectLimb(limb) {
 for (const limb of limbNames) {
   const button = document.getElementById("button-" + limb);
   button.addEventListener("click", function () {
+    if (isHanging) {
+      getBackOn(); // hanging on the rope (part 17c)
+      return;
+    }
     selectLimb(limb);
   });
 }
@@ -373,6 +374,10 @@ document.addEventListener("keydown", function (event) {
   if (event.repeat) {
     return; // holding the key down sends it again and again, so ignore the extras
   }
+  if (isHanging) {
+    getBackOn(); // hanging on the rope: any limb's key puts you back on the wall (part 17c)
+    return;
+  }
   if (isFalling || isFinished) {
     return; // no choosing limbs while falling or on the finish screen
   }
@@ -391,8 +396,8 @@ document.addEventListener("keydown", function (event) {
 
 // 13. Stamina. The climber starts with full stamina and loses some
 //     every second and with every move.
-const maxStamina = 500; // Amy: was 375, raised in step 51 because rests are limited now
-let stamina = maxStamina;
+//     (mostStamina, the most you can have on this climb, is in stamina.js.)
+let stamina = mostStamina();
 const normalMoveCost = 4;    // stamina used by a normal move
 const longMoveCost = 6;      // stamina used by a long move
 const longMoveDistance = 1.1; // a move is "long" if the limb travels farther than this
@@ -404,18 +409,17 @@ const staminaFill = document.getElementById("stamina-fill");
 
 // Redraw the stamina bar so it matches the stamina number.
 function updateStaminaBar() {
-  const percent = (stamina / maxStamina) * 100;
+  const percent = (stamina / mostStamina()) * 100; // how full the bar is
   staminaFill.style.width = percent + "%";
   // Stamina can have a half (from the 0.5 "leaned out" drain), so round it
   // up for the screen: 0.5 shows as 1, so it only shows 0 when you are out.
   staminaText.textContent = "Stamina: " + Math.ceil(stamina);
 
   // Change the bar's color when stamina gets low.
-  // Red is checked first, because 15 is also "200 or less".
-  // (These go up with maxStamina: red is the last 20% and orange the last 40%.)
-  if (stamina <= 100) {
+  // Red is checked first, because 15% is also "40 or less".
+  if (percent <= 20) {
     staminaFill.style.backgroundColor = "red";
-  } else if (stamina <= 200) {
+  } else if (percent <= 40) {
     staminaFill.style.backgroundColor = "orange";
   } else {
     staminaFill.style.backgroundColor = "green";
@@ -436,17 +440,7 @@ let isFinished = false;
 // For the climb-complete screen: how many moves, and when the climb started.
 let moveCount = 0;
 let climbStartTime = null;
-
-// Practice mode totals: every move and the whole time since your first move,
-// even across falls and trips back to a checkpoint. They only go back to zero
-// when you really start over (see clearPracticeTotals below).
-let practiceMoves = 0;
-let practiceStartTime = null;
-
-function clearPracticeTotals() {
-  practiceMoves = 0;
-  practiceStartTime = null;
-}
+let drainStartTime = null; // when the drain last started slow (after a toprope fall it starts slow again)
 
 // How much stamina the timer takes each second right now (the base drain):
 // 1 for the first 75 seconds, 2 for the next 75, then 3, and so on.
@@ -454,10 +448,10 @@ function clearPracticeTotals() {
 const drainText = document.getElementById("drain-text");
 
 function baseDrain() {
-  if (climbStartTime === null) {
+  if (drainStartTime === null) {
     return 1; // the climb hasn't started yet
   }
-  const secondsClimbing = (Date.now() - climbStartTime) / 1000;
+  const secondsClimbing = (Date.now() - drainStartTime) / 1000;
   return 1 + Math.floor(secondsClimbing / drainSpeedUpTime);
 }
 
@@ -587,7 +581,10 @@ function startStaminaTimer() {
   if (staminaTimer !== null) {
     return; // already running
   }
-  climbStartTime = Date.now(); // the climb starts with the first move
+  drainStartTime = Date.now();
+  if (climbStartTime === null) {
+    climbStartTime = Date.now(); // the climb starts with the first move
+  }
   staminaTimer = setInterval(function () {
     addClimbSecond(); // one more second of climbing for the account (part 20)
     updateDrainText();
@@ -611,16 +608,36 @@ function loseStamina(amount) {
   updateStaminaBar();
 }
 
+let brokenText = ""; // what to say if clips broke in this fall
+
 // A real fall (out of stamina, or a position too bad to hold): count it in
-// the account, then fall. In practice mode with a checkpoint, go back to
-// it. Otherwise, back to the start.
+// the account, then fall and start again from the ground. On a toprope, or on lead
+// above a clip, the rope catches you instead (part 17c).
 function fallAndCount(startMessage) {
   clearInterval(staminaTimer); // no more draining while falling
   recordFall(); // count it in the account (part 20)
-  if (game.practiceMode && checkpoint !== null) {
-    fall(startMessage, "You fell! Back to your checkpoint.", checkpoint);
+
+  // On lead, the clip that should catch you can break (clips.js). Then the next one
+  // down has to catch you, so you fall farther, or even to the ground.
+  brokenText = "";
+  if (game.rope === "lead" && isFalling === false && ropeWillCatch()) {
+    const broken = breakClips();
+    if (broken === 1) {
+      brokenText = "Your highest clip broke! ";
+    } else if (broken === 2) {
+      brokenText = "Your 2 highest clips broke! ";
+    }
+  }
+
+  if (ropeWillCatch()) {
+    fallOnRope(brokenText + startMessage);
+  } else if (brokenText !== "") {
+    fall(brokenText + startMessage, "You hit the ground!");
+    fallEndMessage = brokenText + fallEndMessage;
+  } else if (clippedClips.length > 0) {
+    fall(startMessage, "You hit the ground! Your last clip was too far down.");
   } else {
-    fall(startMessage, "You fell! Starting again from the ground.", game.route.startPositions);
+    fall(startMessage, "You fell! Starting again from the ground.");
   }
 }
 
@@ -1071,8 +1088,9 @@ function feetAreLowEnough(limbHolds) {
 }
 
 // Feet and the lower hand (step 44, Amy): a foot can't go higher than your
-// LOWER hand. It CAN share a hand's hold, but only while the body is close
-// to straight up (the feet-to-hands line leans matchLeanLimit or less).
+// LOWER hand, also when it shares a hold with your other hand (Amy, 2026-12-31).
+// It CAN share the lower hand's hold, but only while the body is close to
+// straight up (the feet-to-hands line leans matchLeanLimit or less).
 // Gives back "" if the feet are OK, or the message that says why not.
 const matchLeanLimit = 15; // degrees
 
@@ -1082,6 +1100,12 @@ function whyFeetTooHigh(limbHolds) {
   // Step 46 (Amy): a hand on an undercling doesn't count as the lower hand,
   // so the feet can step up under it (see lowerHandForFeet).
   const lowerHandY = lowerHandForFeet([leftHandHold, rightHandHold], findBodySpot(limbHolds));
+  const handHeights = [leftHandHold, rightHandHold].filter(function (hand) {
+    return hand.type !== "free"; // a hand that let go doesn't count
+  }).map(function (hand) {
+    return hand.y;
+  });
+  const lowestHandY = Math.min(...handHeights);
   const leanDegrees = Math.abs(bodyLeanFor(holdSpotsFor(limbHolds))) * 180 / Math.PI;
 
   for (const foot of [limbHolds.leftFoot, limbHolds.rightFoot]) {
@@ -1089,14 +1113,19 @@ function whyFeetTooHigh(limbHolds) {
       continue; // not on the wall
     }
     const footHold = findHold(foot);
+    if (footHold.y > lowerHandY + 0.001) {
+      return "Feet can't go above your lower hand (or your hips, under two underclings).";
+    }
     const onHandHold = isSameHold(foot, limbHolds.leftHand) || isSameHold(foot, limbHolds.rightHand);
+    // For sharing a hold, a hand on an undercling counts too.
+    if (onHandHold && footHold.y > lowestHandY + 0.001) {
+      return "Feet can't share your higher hand's hold.";
+    }
     // A rail (step 48) is wide enough to share at any lean.
     if (onHandHold && footHold.type !== "rail") {
       if (leanDegrees > matchLeanLimit) {
         return "Your body is leaning too much to put a foot on a hand's hold.";
       }
-    } else if (footHold.y > lowerHandY + 0.001) {
-      return "Feet can't go above your lower hand (or your hips, under two underclings).";
     }
   }
   return "";
@@ -1222,7 +1251,7 @@ renderer.domElement.addEventListener("pointerdown", function (event) {
     renderer.domElement.requestPointerLock();
   }
 
-  // Our dot is over a button or the practice switch: click that instead.
+  // Our dot is over a button or a checkbox: click that instead.
   if (cursorIsOn) {
     const thing = clickableUnderDot();
     if (thing !== null) {
@@ -1232,6 +1261,15 @@ renderer.domElement.addEventListener("pointerdown", function (event) {
         refreshClimber();
       }
       thing.click(); // the same as clicking it with the real mouse
+      return;
+    }
+  }
+
+  // Hanging on the rope: a click on any hand or foot puts you back on the wall.
+  if (isHanging) {
+    aimLaser(event);
+    if (raycaster.intersectObjects(markerList, false).length > 0) {
+      getBackOn(); // (part 17c)
       return;
     }
   }
@@ -1494,6 +1532,10 @@ renderer.domElement.addEventListener("pointerup", function () {
 function dropLimb() {
   if (isInJump) {
     catchHold(); // in the middle of a jump: try to catch a hold (step 31)
+    return;
+  }
+  if (isClippingWithHand()) {
+    dropOnClip(); // clipping the rope on lead (part 17d)
     return;
   }
   // Let go over a gap: the limb hangs free, if the L key could do that too (Amy).
@@ -1772,12 +1814,7 @@ function makeMove(moves) {
       climber[move.limb] = move.hold.id;
     }
   }
-  resetPressedSinceMove = false; // a move happened, so Reset counts from 1 again
   moveCount = moveCount + 1;
-  practiceMoves = practiceMoves + 1;
-  if (practiceStartTime === null) {
-    practiceStartTime = Date.now(); // the first move of the whole practice
-  }
   startStaminaTimer();
   recordHighPoint(); // a new high point? (part 20)
   updateDrainText(); // the new position might drain more or less (step 24)
@@ -1817,6 +1854,7 @@ function makeMove(moves) {
     updateStaminaBar();
     fallAndCount("Only one limb on a hold, you fell!");
   } else {
+    rememberGoodPosition(); // first, because this move can use up your stamina
     loseStamina(cost);
   }
   return null; // no hand slipped
@@ -1847,8 +1885,8 @@ function moveWillWork(moves) {
 
 // Called every frame by the animation loop: show, move, or hide the label.
 function updateCostLabel() {
-  if (draggingLimb === null || isFalling || isFinished || isInJump) {
-    costLabel.style.display = "none"; // nothing is being dragged (or jumping)
+  if (draggingLimb === null || isFalling || isFinished || isInJump || isClippingWithHand()) {
+    costLabel.style.display = "none"; // nothing is being dragged (or jumping, or clipping: that costs nothing)
     return;
   }
   const moves = movesForDrop();
@@ -2174,7 +2212,7 @@ function whyCantRest(score) {
   if (restedPositions.length >= maxRests()) {
     return "No rests left on this climb (you used all " + maxRests() + ").";
   }
-  if (stamina === maxStamina) {
+  if (stamina === mostStamina()) {
     return "You don't need a rest yet: your stamina is full.";
   }
   if (score < lowestRestScore) {
@@ -2211,7 +2249,7 @@ function rest() {
   const steps = Math.round(score);
   let stepsDone = 0;
   restTimer = setInterval(function () {
-    stamina = Math.min(stamina + 1, maxStamina); // never above full
+    stamina = Math.min(stamina + 1, mostStamina()); // never above full
     updateStaminaBar();
     stepsDone = stepsDone + 1;
     playRestTick(stepsDone, true); // step 40: a blip for each step
@@ -2247,9 +2285,10 @@ document.addEventListener("keydown", function (event) {
   rest();
 });
 
-// 16. Restarting: put the climber on a set of holds (the start holds,
-//     or a checkpoint) with full stamina.
-function restartFrom(holds) {
+// 16. Restarting: put the climber on the start holds with full stamina.
+function restartClimb() {
+  const holds = game.route.startPositions;
+
   // Starting again: the elbows and knees can pick their sides fresh.
   resetJointSides();
   endJump();
@@ -2261,8 +2300,8 @@ function restartFrom(holds) {
   climber.rightFoot = holds.rightFoot;
   updateClimber();
 
-  // Full stamina, and stop the timer. It starts again on the next move.
-  stamina = maxStamina;
+  // Full stamina (or less, if you hit the ground not long ago), and stop the timer. It starts again on the next move.
+  stamina = startingStamina();
   clearInterval(staminaTimer);
   staminaTimer = null;
   updateStaminaBar();
@@ -2272,6 +2311,18 @@ function restartFrom(holds) {
   isFalling = false;
   isDropping = false;
   stopRealFall();
+  isOnRope = false;
+  isHanging = false;
+  isGoingDown = false;
+  stopHanging();
+  ropeFalls = 0;
+  isLowerKeyDown = false;
+  goodPositions = [];
+  rememberGoodPosition(); // the start holds
+
+  // Take the rope out of the clips (lead, part 17d).
+  stopClipping();
+  unclipAll();
 
   // Stop any rest that was happening, and forget where you've rested.
   clearInterval(restTimer);
@@ -2286,45 +2337,35 @@ function restartFrom(holds) {
     limbMarkers[name].scale.set(1, 1, 1);
   }
 
-  // The mode can be switched again.
-  practiceCheckbox.disabled = false;
-
   // A fresh count of moves and time.
   moveCount = 0;
   climbStartTime = null;
+  drainStartTime = null;
   updateDrainText(); // the drain starts slow again (plus any extra for the start position)
-
-  // In normal mode every restart is a fresh start, so the practice totals go too.
-  // In practice mode they keep counting after a fall.
-  if (!game.practiceMode) {
-    clearPracticeTotals();
-  }
 }
 
-// The Reset player button makes the climber let go and fall first (part 17).
-// Normal mode: back to the start.
-// Practice mode: the first press goes back to the checkpoint. Pressing it
-// again before making a move starts over and deletes the checkpoint.
+// The Reset player button makes the climber let go and fall first (part 17),
+// then start again from the ground.
 const resetPlayerButton = document.getElementById("reset-player");
 resetPlayerButton.addEventListener("click", function () {
-  if (isFalling || isFinished) {
+  if (isFinished || (isFalling && isHanging === false)) {
     return; // presses during a fall, or after finishing, don't count
   }
-
-  if (game.practiceMode && checkpoint !== null && resetPressedSinceMove === false) {
-    resetPressedSinceMove = true;
-    fall("Letting go...", "Back to your checkpoint. Press Reset player (X) again to start over.", checkpoint);
-  } else {
-    checkpoint = null;
-    updateGhost();
-    resetPressedSinceMove = false;
-    clearPracticeTotals(); // back to the very start, so start counting again
-    fall("Letting go...", "Player reset.", game.route.startPositions);
+  if (isHanging || ropeWillCatch()) {
+    // Let go, and the rope takes you down to the ground (part 17c). It doesn't
+    // count as a fall. If you're hanging already, you just go down.
+    if (isHanging === false) {
+      letGoOnRope("Letting go...");
+    }
+    isHanging = false; // no getting back on now
+    isGoingDown = true;
+    return;
   }
+  fall("Letting go...", "Player reset.");
 });
 
 // The X key presses the Reset player button for you, so it runs the exact
-// same code (including the practice-mode double press).
+// same code.
 document.addEventListener("keydown", function (event) {
   if (pressedKeyIs(event, "resetPlayer") === false) {
     return;
@@ -2340,25 +2381,29 @@ document.addEventListener("keydown", function (event) {
 
 // 17. Falling. When stamina reaches 0 (or Reset player is pressed), the
 //     climber falls to the mat with gravity, lies there for a moment, then
-//     restarts from the start holds or a checkpoint.
+//     restarts from the start holds.
 const gravity = 9.8;           // how fast falling speeds up (Earth's gravity, in meters per second per second)
 const landedWaitTime = 1000;   // how long to lie on the mat after landing, in milliseconds
 let isDropping = false;        // true while the climber is moving down
 let fallSpeed = 0;             // how fast the climber is falling right now
 let fallTimer = null;
 let fallEndMessage = "";       // what the status line says after the restart
-let fallRestartHolds = null;   // where the climber restarts after landing
 
-// Make the climber fall, then restart from restartHolds.
+// Make the climber fall, then restart from the start holds.
 // startMessage is shown while falling, endMessage after the restart.
-function fall(startMessage, endMessage, restartHolds) {
+function fall(startMessage, endMessage) {
   if (isFalling) {
     return; // already falling, so ignore
   }
   isFalling = true;
   fallEndMessage = endMessage;
-  fallRestartHolds = restartHolds;
-  practiceCheckbox.disabled = true; // no switching modes mid-fall
+  if (game.rope !== "toprope" && countsForNothing() === false) {
+    // Hitting the ground costs stamina, on lead and with no rope: more from higher up (Amy).
+    const lossMessage = hitTheGround(shownBody.position.y - lowestBody);
+    if (lossMessage !== "") {
+      fallEndMessage = lossMessage;
+    }
+  }
 
   // Cancel anything the player was doing.
   stopDragging();
@@ -2388,7 +2433,7 @@ function moveDown(shape, drop, floorHeight) {
 
 // Called by the animation loop every frame while dropping.
 // "seconds" is how much time passed since the last frame.
-// (Only the 3D shapes move. restartFrom() fixes the climber's data later.)
+// (Only the 3D shapes move. restartClimb() fixes the climber's data later.)
 function updateFall(seconds) {
   if (panelWallIsOn()) {
     // Connected panels: fall straight down in the real world (see fall.js).
@@ -2425,10 +2470,11 @@ function landOnMat() {
   isDropping = false;
   playLanding(); // step 40: thump on the mat
   fallTimer = setTimeout(function () {
-    restartFrom(fallRestartHolds);
-    if (fallRestartHolds === checkpoint) {
-      jumpCameraToClimber(); // a checkpoint can be far above the mat (step 53)
+    if (canStartClimbing() === false && countsForNothing() === false) {
+      showMenu(); // too tired for another try: the menu says how long to wait
+      return;
     }
+    restartClimb();
     statusText.textContent = fallEndMessage;
   }, landedWaitTime);
 }
@@ -2604,7 +2650,6 @@ function letGo() {
   controls.enabled = true; // the camera can turn again
   updateClimber();
   startSettle(bodyBefore); // the body slides up instead of jumping there
-  resetPressedSinceMove = false; // the position changed, so Reset counts from 1 again
   startStaminaTimer();
   updateDrainText();
   if (isStanding(climber)) {
@@ -2616,6 +2661,8 @@ function letGo() {
   }
   if (positionTooLow(climber)) {
     fallAndCount("You couldn't hold on!"); // like after a move
+  } else {
+    rememberGoodPosition();
   }
 }
 
@@ -2638,6 +2685,10 @@ function startJump() {
   }
   if (isFree(climber.leftFoot) || isFree(climber.rightFoot)) {
     statusText.textContent = "Put both feet on holds first, then jump.";
+    return;
+  }
+  if (game.route.isBoulder) {
+    statusText.textContent = "No jumping on a boulder."; // or one jump could take you to the finish
     return;
   }
   // Look at the position now, while all four limbs still hold on.
@@ -2671,7 +2722,6 @@ function startJump() {
   isFlying = true;
   jumpSpeed = launchSpeedFor(score); // push off!
   firstCatchTime = null;
-  practiceCheckbox.disabled = true; // no switching modes mid-jump
   statusText.textContent = "Jump! " + jumpHeightFor(score).toFixed(1) + " m high. Grab a hold fast (1-4)!";
 }
 
@@ -3046,12 +3096,7 @@ function movesTouchUndercling(moves) {
 // The jump is over. It counts as one move.
 function finishJump() {
   endJump();
-  resetPressedSinceMove = false;
   moveCount = moveCount + 1;
-  practiceMoves = practiceMoves + 1;
-  if (practiceStartTime === null) {
-    practiceStartTime = Date.now();
-  }
   const bodyBeforeLanding = body.position.clone();
   updateClimber(); // the body's real spot between the four holds
   startSettle(bodyBeforeLanding); // but it slides there instead of teleporting
@@ -3064,6 +3109,7 @@ function finishJump() {
   } else if (limbsOnRealHolds(climber) <= 1) {
     fallAndCount("Only one limb on a hold, you fell!");
   } else {
+    rememberGoodPosition();
     statusText.textContent = "Dyno done! " + statusText.textContent;
   }
 }
@@ -3077,9 +3123,6 @@ function endJump() {
   for (const limb of limbNames) {
     limbInAir[limb] = false;
   }
-  if (isFalling === false) {
-    practiceCheckbox.disabled = false;
-  }
 }
 
 // Redraw the climber: normally from its data (updateClimber), but in the
@@ -3092,136 +3135,321 @@ function refreshClimber() {
   }
 }
 
-// 18. Practice mode and checkpoints.
-let checkpoint = null;               // the saved limb holds (null = no checkpoint yet)
-let resetPressedSinceMove = false;   // was Reset player pressed since the last move?
+// 17c. Falling on a rope: toprope (step 69, Amy) or lead (step 71). It catches you, and you hang
+//     on it. Your stamina fills up while you hang. Pick any limb to get back on
+//     the wall, where you last had a good position. Hold T to get lowered. (rope.js draws it all.)
+const ropeStaminaPerSecond = 50;    // how fast stamina fills up while you hang
+const leastStaminaToGetBackOn = 50; // so you can't get on with nothing and fall right away
+let isOnRope = false;     // true from the moment you fall until you're back on the wall
+let isHanging = false;    // true once the rope has caught you
+let ropeFallLength = 0;   // how far this fall goes before the rope catches you, in meters
+let ropeFallHasStarted = false; // has rope.js started moving the climber for this fall?
+let isGoingDown = false;  // true while the rope takes you down to the ground (Reset player)
+let ropeFalls = 0;         // how many times you fell on this climb
+let goodPositions = [];   // every good position of this try, from the start up to the last one
 
-const practiceCheckbox = document.getElementById("practice-mode");
-const saveCheckpointButton = document.getElementById("save-checkpoint");
-
-// The ghost: a see-through copy of the climber that shows where the
-// checkpoint is. It has its own body, cubes, and lines, and starts hidden.
-// It isn't in markerList, so the mouse can't grab it.
-const ghostOpacity = 0.35; // 0 = invisible, 1 = solid
-
-const ghostMaterial = new THREE.MeshStandardMaterial({ color: "gray", transparent: true, opacity: ghostOpacity });
-const ghostBody = new THREE.Mesh(makeShirtShape(climberSize), ghostMaterial);
-ghostBody.add(new THREE.Mesh(makeShortsShape(climberSize), ghostMaterial));
-ghostBody.visible = false;
-scene.add(ghostBody);
-
-// The ghost's head, part of the ghost body (hiding the body hides it too).
-const ghostHead = new THREE.Mesh(new THREE.SphereGeometry(headRadius), ghostMaterial);
-ghostHead.position.y = torsoHalfHeight + headRadius;
-ghostBody.add(ghostHead);
-addBentCopy(ghostBody, true); // the ghost bends onto the wall too (step 34), and stays out of it
-
-const ghostMarkers = {};
-const ghostLines = {};
-
-for (const limb of limbNames) {
-  const marker = new THREE.Mesh(
-    makeLimbEndShape(limb, climberSize), // a see-through hand or shoe (step 60)
-    new THREE.MeshStandardMaterial({ color: limbColors[limb], transparent: true, opacity: ghostOpacity })
-  );
-  marker.visible = false;
-  scene.add(marker);
-  ghostMarkers[limb] = marker;
-  const shownMarker = addBentCopy(marker);
-
-  const line = new THREE.Line(
-    new THREE.BufferGeometry(),
-    new THREE.LineBasicMaterial({ color: "black", transparent: true, opacity: ghostOpacity })
-  );
-  line.visible = false;
-  scene.add(line);
-  ghostLines[limb] = line;
-  addSolidLimb(addBentCopy(line), shownMarker, limb, ghostMaterial); // see-through arms and legs (step 60)
-}
-
-// Show or hide every part of the ghost.
-function setGhostVisible(isVisible) {
-  ghostBody.visible = isVisible;
-  for (const limb of limbNames) {
-    ghostMarkers[limb].visible = isVisible;
-    ghostLines[limb].visible = isVisible;
-  }
-}
-
-// Put the ghost on the checkpoint's holds, or hide it if there's no checkpoint.
-function updateGhost() {
-  if (checkpoint === null) {
-    setGhostVisible(false);
-    return;
-  }
-
-  const bodySpot = findBodySpot(checkpoint);
-  ghostBody.position.set(bodySpot.x, bodySpot.y, bodyDepthFor(aLimbIsInBody(checkpoint)));
-  const ghostLean = bodyLeanFor(holdSpotsFor(checkpoint));
-  sagBody(ghostBody, holdSpotsFor(checkpoint)); // the ghost sags too
-  ghostBody.rotation.z = ghostLean; // the ghost leans like the climber did
-
-  for (const limb of limbNames) {
-    const hold = findHold(checkpoint[limb]);
-    ghostMarkers[limb].position.set(hold.x, hold.y, 0.35);
-
-    const line = ghostLines[limb];
-    const start = joinSpot(ghostBody.position, ghostLean, limb); // from the shoulder or hip
-    line.geometry.setFromPoints([start, ghostMarkers[limb].position]);
-    line.geometry.computeBoundingSphere();
-  }
-
-  setGhostVisible(true);
-}
-
-// Switching to practice mode keeps you where you are.
-// Switching back to normal mode starts the climb over, so practice
-// mode can't be used to skip the hard part of a normal climb.
-practiceCheckbox.addEventListener("change", function () {
-  game.practiceMode = practiceCheckbox.checked;
-  saveCheckpointButton.disabled = !game.practiceMode; // only clickable in practice mode
-  checkpoint = null;
-  updateGhost();
-  resetPressedSinceMove = false;
-
-  if (game.practiceMode) {
-    statusText.textContent = "Practice mode: save checkpoints as you climb.";
-  } else {
-    fall("Switching to normal mode...", "Normal mode.", game.route.startPositions);
-  }
-});
-
-// Save a copy of where the four limbs are right now.
-saveCheckpointButton.addEventListener("click", function () {
-  if (isFalling || isFinished || isInJump) {
-    return;
-  }
-  checkpoint = {
+// Add the position you're in now to the list: the four limb holds, and where
+// you'd hang on the rope if you let go there.
+function rememberGoodPosition() {
+  goodPositions.push({
     leftHand: climber.leftHand,
     rightHand: climber.rightHand,
     leftFoot: climber.leftFoot,
-    rightFoot: climber.rightFoot
-  };
-  resetPressedSinceMove = false;
-  updateGhost();
-  statusText.textContent = "Checkpoint saved.";
-  playCheckpoint(); // step 40
-});
+    rightFoot: climber.rightFoot,
+    hangingSpot: hangingSpotFor(findBodySpot(climber))
+  });
+}
 
-// The T key presses the Save checkpoint button for you. A greyed-out
-// (disabled) button ignores click(), so T does nothing in normal mode.
+// Getting lowered part of the way (Amy): hold T, and the rope takes you down along
+// the way you climbed up, until you let go of the key.
+const loweringSpeed = 1;    // meters per second
+let isLowerKeyDown = false;
+let isLoweredNow = false;   // have you been lowered since you let go of the wall?
+
 document.addEventListener("keydown", function (event) {
-  if (pressedKeyIs(event, "saveCheckpoint") === false) {
+  if (pressedKeyIs(event, "lower") === false || gameKeysAreOff() || event.repeat) {
     return;
   }
-  if (gameKeysAreOff()) {
-    return; // the menu is open (see part 20)
+  if (game.rope !== "toprope") {
+    statusText.textContent = "You can only get lowered on a toprope.";
+    return;
   }
-  if (event.repeat) {
-    return; // ignore the extra presses from holding the key down
+  if (isFinished || isGoingDown || isInJump) {
+    return;
   }
-  saveCheckpointButton.click();
+  isLowerKeyDown = true;
+  if (isFalling === false) {
+    letGoOnRope("Letting go..."); // (not a fall, so it isn't counted)
+  }
 });
+
+document.addEventListener("keyup", function (event) {
+  if (pressedKeyIs(event, "lower") && isLowerKeyDown) {
+    isLowerKeyDown = false;
+    if (isHanging) {
+      statusText.textContent = "Pick any limb to get back on the wall.";
+    }
+  }
+});
+
+// Leaving the window while holding the key: the game never hears you let go of it.
+window.addEventListener("blur", function () {
+  isLowerKeyDown = false;
+});
+
+// Called every frame while you hang and hold the key.
+function lowerABit(seconds) {
+  // The next spot to go to: the latest good position that's lower than you are now.
+  const height = hangingSpotNow().y;
+  const next = goodPositions.findLast(function (position) {
+    return position.hangingSpot.y < height - 0.03; // (0.03: don't stop for a spot you're already at)
+  });
+  if (next === undefined) {
+    statusText.textContent = "You can't go any lower. Pick any limb to get back on the wall.";
+    return;
+  }
+  lowerToward(next.hangingSpot, loweringSpeed * seconds);
+  isLoweredNow = true;
+  statusText.textContent = "Going down... Let go of the key to stop.";
+}
+
+// The distance between two real spots, up and sideways only. How far out from the wall
+// they are doesn't count: under a big overhang you hang far out, so the closest spot
+// would be one high up on the overhang, and falling would hardly cost you anything.
+function howFarSeenFromFront(spotA, spotB) {
+  return Math.hypot(spotA.x - spotB.x, spotA.y - spotB.y);
+}
+
+// Which good position do you get back on? Normally the last one. After getting
+// lowered, it's the one closest to where you hang. The later ones are forgotten,
+// so the list is still the way you climbed up.
+function positionToGetBackOn() {
+  if (isLoweredNow) {
+    const here = hangingSpotNow();
+    let closest = 0;
+    for (let i = 1; i < goodPositions.length; i = i + 1) {
+      if (howFarSeenFromFront(goodPositions[i].hangingSpot, here) < howFarSeenFromFront(goodPositions[closest].hangingSpot, here)) {
+        closest = i;
+      }
+    }
+    goodPositions = goodPositions.slice(0, closest + 1);
+  }
+  return goodPositions[goodPositions.length - 1];
+}
+
+// How far would you fall right now before the rope catches you? null = it won't: you
+// have no rope, nothing is clipped yet, or you'd hit the ground first.
+function ropeFallLengthNow() {
+  if (game.rope === "toprope") {
+    return fallLength;
+  }
+  if (clippedClips.length === 0) { // (always 0 with no rope)
+    return null;
+  }
+  return leadFallLength(clippedClips[clippedClips.length - 1].ropeSpot);
+}
+
+function ropeWillCatch() {
+  return ropeFallLengthNow() !== null;
+}
+
+// A real fall on the rope: count it, then let go.
+function fallOnRope(startMessage) {
+  if (isFalling) {
+    return; // already falling, so ignore
+  }
+  ropeFalls = ropeFalls + 1;
+  letGoOnRope(startMessage);
+}
+
+// Come off the wall, onto the rope. isFalling stays true until you're back on the wall, so
+// you can't move, rest or jump while you hang.
+function letGoOnRope(startMessage) {
+  ropeFallLength = ropeFallLengthNow(); // (first, because the next lines can move the body)
+  isFalling = true;
+  isOnRope = true;
+  isHanging = false;
+  // On lead you fall farther, so you get back on lower down, like after getting lowered.
+  isLoweredNow = game.rope === "lead";
+  ropeFallHasStarted = false;
+  stopClipping();
+
+  // Cancel anything the player was doing.
+  stopDragging();
+  endJump();
+  controls.enabled = true;
+  clearInterval(restTimer);
+  isResting = false;
+  restButton.disabled = false;
+
+  statusText.textContent = startMessage;
+  playFall();
+  fallSpeed = 0; // (fallFromJump changes this, right after)
+}
+
+// Called by the animation loop every frame while you're on the rope.
+function updateRopeFall(seconds) {
+  if (ropeFallHasStarted === false) {
+    const lastClip = clippedClips[clippedClips.length - 1];
+    startHanging(fallSpeed, ropeFallLength, lastClip === undefined ? undefined : lastClip.ropeSpot);
+    ropeFallHasStarted = true;
+  }
+  const isCaught = moveHanging(seconds, gravity);
+  if (isGoingDown) {
+    if (isCaught === false) {
+      return; // still dropping
+    }
+    statusText.textContent = "Going down...";
+    if (lowerToGround(seconds, findBodySpot(game.route.startPositions))) {
+      restartClimb();
+      statusText.textContent = "Back on the ground.";
+    }
+    return;
+  }
+  if (isCaught && isHanging === false) {
+    isHanging = true;
+    let howFar = "";
+    if (game.rope === "lead") {
+      howFar = " after " + ropeFallLength.toFixed(1) + " m"; // toFixed(1): one number after the dot
+    }
+    statusText.textContent = brokenText + "The rope caught you" + howFar + "! Pick any limb to get back on the wall.";
+  }
+  if (isHanging && isLowerKeyDown) {
+    lowerABit(seconds);
+  }
+  if (isHanging) {
+    const wasTooTired = stamina < leastStaminaToGetBackOn;
+    stamina = Math.min(stamina + ropeStaminaPerSecond * seconds, mostStamina()); // never above full
+    updateStaminaBar();
+    if (wasTooTired && stamina >= leastStaminaToGetBackOn && isLowerKeyDown === false) {
+      statusText.textContent = "Ready! Pick any limb to get back on the wall.";
+    }
+  }
+}
+
+// Go from hanging on the rope back to your last good position.
+function getBackOn() {
+  if (stamina < leastStaminaToGetBackOn) {
+    statusText.textContent = "Hang on the rope a little longer first.";
+    return;
+  }
+  const position = positionToGetBackOn();
+  isFalling = false;
+  isOnRope = false;
+  isHanging = false;
+  isLowerKeyDown = false;
+  stopHanging();
+
+  for (const limb of limbNames) {
+    climber[limb] = position[limb];
+  }
+  resetJointSides();
+  updateClimber();
+  // The body slides up from about where it was hanging, instead of jumping there.
+  const hangingSpot = body.position.clone();
+  hangingSpot.y = hangingSpot.y - fallLength;
+  startSettle(hangingSpot);
+
+  // Start the timer again. The drain starts slow again too.
+  staminaTimer = null;
+  startStaminaTimer();
+  updateDrainText();
+  statusText.textContent = "Back on the wall. Choose a limb to move.";
+}
+
+// The rope buttons (step 70): No rope, Toprope or Lead. Changing the rope starts the
+// climb again, so you can't fall on a rope and then finish without it.
+const ropeMessages = {
+  none: "No rope: a fall takes you back to the ground.",
+  toprope: "Toprope on: the rope catches you when you fall.",
+  lead: "Lead: press C, then drag a hand to a clip. The rope catches you below your last clip."
+};
+for (const button of document.querySelectorAll("input[name=rope]")) {
+  button.addEventListener("change", function () {
+    game.rope = button.value;
+    button.blur(); // or the arrow keys would change the rope later
+    stopDragging();
+    controls.enabled = true;
+    restartClimb();
+    jumpCameraToClimber();
+    statusText.textContent = ropeMessages[game.rope];
+  });
+}
+
+// 17d. Clipping on lead (step 70, Amy). Press C and the clips glow. Then drag a hand
+//      to one and let go: the rope is in the clip, and the hand goes back to its hold.
+//      It costs no stamina itself, but the drain goes on while you do it.
+let isClipping = false; // did you press C?
+
+function stopClipping() {
+  isClipping = false;
+  setClipsGlow(false);
+}
+
+// Is the limb you're dragging a hand that's going to clip? (Feet still move normally,
+// and so do two limbs at once.)
+function isClippingWithHand() {
+  return isClipping && draggingLimb !== null && isHandLimb(draggingLimb) && secondLimb === null;
+}
+
+document.addEventListener("keydown", function (event) {
+  if (pressedKeyIs(event, "clip") === false || gameKeysAreOff() || event.repeat) {
+    return;
+  }
+  if (game.rope !== "lead") {
+    statusText.textContent = "You can only clip on lead. Pick Lead at the bottom of the screen.";
+    return;
+  }
+  if (isFinished || isFalling || isInJump || isResting) {
+    return;
+  }
+  if (isClipping) {
+    stopClipping(); // C again: you don't want to clip after all
+    statusText.textContent = "Not clipping any more.";
+    return;
+  }
+  isClipping = true;
+  setClipsGlow(true);
+  statusText.textContent = "Clipping: drag a hand to a clip that glows.";
+});
+
+// The hand was let go while clipping. Is it at a clip? Either way it goes back to its hold.
+function dropOnClip() {
+  const hand = draggingLimb;
+  const spot = limbMarkers[hand].position;
+  const clip = closestClip(spot.x, spot.y);
+  const problem = clip === null ? "There's no clip there. Drag your hand to one that glows." : whyHandCantClip(hand, clip);
+
+  if (problem === "") {
+    clipRope(clip);
+    stopClipping();
+    startStaminaTimer(); // (clipping can be the first thing you do on a climb)
+    updateDrainText();
+    playGrab();
+    statusText.textContent = "Clipped! The rope goes through " + clippedClips.length + (clippedClips.length === 1 ? " clip." : " clips.");
+  } else {
+    statusText.textContent = problem; // you're still clipping, so you can try again
+  }
+
+  stopDragging();
+  updateClimber(); // the hand goes back to its hold
+  controls.enabled = true; // the camera can turn again
+}
+
+// Why can't this hand clip this clip? Gives back "" if it can.
+function whyHandCantClip(hand, clip) {
+  const problem = whyCantClip(clip);
+  if (problem !== "") {
+    return problem;
+  }
+  if (isAcrossACrack(climber, [{ limb: hand, hold: clip }])) {
+    return "That's too far across the gap in the wall.";
+  }
+  if (restScore(climber, [hand]) < fallScore) {
+    return "You can't hold on well enough with your other hand to clip here.";
+  }
+  return "";
+}
 
 // 19. Finishing the climb: either hand on the finish hold.
 const finishScreen = document.getElementById("finish-screen");
@@ -3240,7 +3468,6 @@ function handOnFinish() {
 function finishClimb() {
   isFinished = true;
   clearInterval(staminaTimer); // stop losing stamina
-  practiceCheckbox.disabled = true;
 
   // How long the climb took, in whole seconds.
   const seconds = Math.round((Date.now() - climbStartTime) / 1000);
@@ -3248,16 +3475,25 @@ function finishClimb() {
   finishRoute.textContent = game.route.name + " (" + game.route.grade + ")";
   finishStats.textContent = "Time: " + seconds + " seconds | Moves: " + moveCount + " | Stamina left: " + Math.ceil(stamina);
 
-  // Only normal-mode climbs count as real ascents.
-  if (game.practiceMode) {
-    // Show the whole practice instead of just the last try.
-    const practiceSeconds = Math.round((Date.now() - practiceStartTime) / 1000);
-    finishStats.textContent = "Total practice time: " + practiceSeconds + " seconds | Total moves: " + practiceMoves + " | Stamina left: " + Math.ceil(stamina);
-    finishNote.textContent = "Practice climb (doesn't count as an ascent)";
+  climbAgainButton.textContent = "Climb again";
+  if (game.route.isBoulder) {
+    finishNote.textContent = winStaminaBack();
+    climbAgainButton.textContent = account.lostStamina === 0 ? "Pick a boulder" : "Next boulder";
   } else if (game.route.isMakerTest) {
     finishNote.textContent = "Route maker try (doesn't count as an ascent)";
+  } else if (ropeFalls > 0) {
+    // Any fall means this finish counts for nothing (Amy).
+    const falls = ropeFalls === 1 ? "1 fall" : ropeFalls + " falls";
+    finishNote.textContent = "You had " + falls + ", so this one doesn't count. Finish with no falls to get an ascent.";
+  } else if (game.rope === "toprope") {
+    recordTopropeAscent(); // a half ascent
+    if (isCompleted(game.route.id)) {
+      finishNote.textContent = "Toprope, no falls. You already have a full ascent of this climb.";
+    } else {
+      finishNote.textContent = "Toprope, no falls. Half ascent recorded!";
+    }
   } else {
-    recordAscent(seconds); // save it in the account (part 20)
+    recordAscent(seconds); // on lead or with no rope: a full ascent. Save it in the account (part 20)
     finishNote.textContent = "Ascent recorded! Ascents on this route: " + account.completedRoutes[game.route.id].ascents;
   }
 
@@ -3267,7 +3503,15 @@ function finishClimb() {
 }
 
 // Climb again: hide the screen and start over from the ground.
+// (After a boulder it says "Next boulder", or "Pick a boulder" with full stamina.)
 climbAgainButton.addEventListener("click", function () {
+  if (game.route.isBoulder) {
+    if (account.lostStamina === 0) {
+      showMenu(); // the pop-up opens on top of the menu
+    }
+    chooseBoulder();
+    return;
+  }
   resetClimb(); // hides the screen and starts over (see part 20)
   statusText.textContent = "Choose a limb to move.";
 });
@@ -3293,7 +3537,7 @@ function followClimber(seconds) {
   // A long fall gets faster than the glide (step 53). So if this step would leave
   // the camera too far behind, take a bigger one that leaves exactly
   // farthestBehindFall. After the landing, it glides the rest of the way.
-  if (isDropping) {
+  if (isDropping || isGoingDown || (isOnRope && isHanging === false)) {
     const gap = shownBody.position.distanceTo(controls.target);
     if (gap * (1 - amount) > farthestBehindFall) {
       amount = 1 - farthestBehindFall / gap;
@@ -3312,7 +3556,7 @@ function followClimber(seconds) {
   controls.update();
 }
 
-// Move the camera to the climber all at once, with no glide (step 53). Like in
+// Move the camera to the climber all at once, with no glide. Like in
 // followClimber, the camera and its target move by the same amount, so your angle
 // and zoom stay the same.
 function jumpCameraToClimber() {
@@ -3365,24 +3609,67 @@ const menuButton = document.getElementById("menu-button");
 const backToMenuButton = document.getElementById("back-to-menu");
 
 // Stop whatever the climb was doing and put the climber back at the start,
-// with no checkpoint and no finish screen.
+// with no finish screen.
 function resetClimb() {
   freeCamera(); // the menu limits the camera's turning (limitMenuTurning)
   controls.maxDistance = farthestZoom; // the menu may have made this bigger (showWorldBehindMenu)
   finishScreen.style.display = "none";
   isFinished = false;
-  checkpoint = null;
-  updateGhost();
-  resetPressedSinceMove = false;
-  clearPracticeTotals(); // Climb again or Menu: a brand new climb
-  restartFrom(game.route.startPositions);
+  restartClimb();
 }
 
+// The Boulder button in the menu. It works even when you're too tired for a real climb.
+document.getElementById("boulder-button").addEventListener("click", chooseBoulder);
+
+// With full stamina you pick a boulder yourself. If some is missing, you get a random one.
+function chooseBoulder() {
+  if (account.lostStamina === 0) {
+    showBoulderPicker();
+  } else {
+    startBoulder(randomBoulder());
+  }
+}
+
+// Every boulder has the same chance. (So a difficulty with more boulders comes up more.)
+let lastBoulder = null;
+
+function randomBoulder() {
+  let next = lastBoulder;
+  while (next === lastBoulder) { // pick again if it's the same one as last time
+    // Math.random() is from 0 up to 1, so with 18 boulders this is a whole number from 0 to 17.
+    next = boulders[Math.floor(Math.random() * boulders.length)];
+  }
+  return next;
+}
+
+function startBoulder(boulder) {
+  lastBoulder = boulder;
+  startClimb(boulder);
+  let prize = "Your stamina is full, so just for fun!";
+  if (account.lostStamina > 0) {
+    // (The impossible one gives back 500, but you never win more than what's missing.)
+    prize = "Get to the top to win " + Math.min(boulder.staminaBack, account.lostStamina) + " stamina!";
+  }
+  statusText.textContent = "Boulder (" + boulder.grade + "). " + prize;
+}
+
+makeBoulderButtons(startBoulder);
+
+const ropeChoice = document.getElementById("rope-choice");
 const makerReturnButton = document.getElementById("maker-return");
 
 // Start Climb: hide the menu and load the chosen route.
 function startClimb(chosenRoute) {
   game.route = chosenRoute;
+  // A boulder is too low for a rope, so the rope buttons hide. On other climbs you
+  // have the rope you picked.
+  if (chosenRoute.isBoulder) {
+    game.rope = "none";
+    ropeChoice.style.display = "none";
+  } else {
+    game.rope = document.querySelector("input[name=rope]:checked").value;
+    ropeChoice.style.display = "";
+  }
   buildWall();
   buildHolds();
   fadeOtherHolds(); // step 58: only this climb's holds stay bright
@@ -3393,8 +3680,10 @@ function startClimb(chosenRoute) {
   setClimberVisible(true);              // the menu hid the climber
   gameArea.classList.remove("in-menu"); // and the climbing HUD (style.css)
   // "Back to maker" only shows while trying a route from the route maker (step 36).
-  if (chosenRoute.isMakerTest) {
+  if (chosenRoute.isMakerTest || chosenRoute.isBoulder) {
     playStartClimb(); // step 40 (a menu climb already played it when the zoom began)
+  }
+  if (chosenRoute.isMakerTest) {
     makerReturnButton.style.display = "inline-block";
   } else {
     makerReturnButton.style.display = "none";
@@ -3538,6 +3827,9 @@ function zoomIntoClimb(route) {
   if (zoomRoute !== null) {
     return; // already zooming
   }
+  if (canStartClimbing() === false) {
+    return; // too tired: the button says how long to wait (stamina.js)
+  }
   if (game.route !== route) {
     showWorldBehindMenu(route); // (only if the mouse never went over its card)
   }
@@ -3589,7 +3881,7 @@ function isShowing(id) {
 
 // The M key goes back to the menu from any screen. On most screens it presses
 // that screen's own Back to menu button, so M and the button always do the same.
-const popupIds = ["confirm-popup", "maker-check-popup", "edit-popup", "maker-measuring-popup", "problem-popup"];
+const popupIds = ["boulder-popup", "confirm-popup", "maker-check-popup", "edit-popup", "maker-measuring-popup", "problem-popup"];
 const screensWithBack = [
   { screen: "completions-screen", button: "completions-back" },
   { screen: "account-screen", button: "account-back" },
@@ -3688,6 +3980,9 @@ function animate(time) {
   if (isDropping) {
     updateFall(seconds);
   }
+  if (isOnRope) {
+    updateRopeFall(seconds); // falling or hanging on the toprope (part 17c)
+  }
   if (isFlying) {
     updateJump(seconds); // in the air after pressing Jump (step 31)
   } else if (isInJump) {
@@ -3721,6 +4016,13 @@ function animate(time) {
   }
 
   bendEverything(); // move what you see onto the bent wall (step 34)
+  const isClimbing = game.isInMenu === false && game.isInMaker === false;
+  updateClips(game.rope === "lead" && isClimbing); // the clips for lead (clips.js)
+  const clipSpots = clippedClips.map(function (clip) {
+    return clip.ropeSpot;
+  });
+  const clippingHand = isClippingWithHand() ? draggingLimb : null; // it holds the rope (Amy)
+  updateRope(game.rope !== "none" && isClimbing, clipSpots, clippingHand); // the rope (rope.js)
   updateSolidLimbs(); // and put the solid arms and legs on their lines (step 60)
   updateShadows(shownBody.position); // keep the shadows near the climber (step 59)
   renderer.render(scene, camera);

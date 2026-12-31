@@ -1,0 +1,278 @@
+// clips.js: the clips for lead climbing (step 70). On lead, the rope doesn't come
+// from above. You take it up with you, and clip it into these on the way.
+// This file picks a spot for every clip, draws them, and remembers which ones the
+// rope is in. (Pressing C and dragging a hand to one is in main.js, part 17d.)
+
+import * as THREE from "three";
+import { game } from "./state.js";
+import { scene } from "./scene.js";
+import { wallPoint, laneLeft, laneRight, climbsOnSameWall } from "./wall.js";
+import { panelWallIsOn, isOnPanels } from "./panels.js";
+import { clipShape, clipHeight, ropeInClipAt, metalMaterial, strapMaterial, placeCylinder } from "./rope.js";
+
+// --- Picking the spots ---
+// Every clip goes beside a hold, so you can hold on with one hand and clip with
+// the other. We start near the ground, and each time we take the highest spot
+// that isn't too far from the last clip.
+
+const lowestFirstClip = 2.2;  // meters: the first clip is between these two heights
+const highestFirstClip = 3.1;
+const clipsNearGround = 1.5;  // the biggest gap between two clips, if you were on the ground...
+const extraGapPerMeter = 0.15; // ...and how much bigger it gets for each meter up (Amy)
+const smallestGap = 1;        // closer together than this isn't useful
+const wallFront = 0.15;       // how far out the front of the wall is (for wallPoint)
+
+// How far apart can two clips be when the lower one is this high?
+// Example: 1.5 + 10 x 0.15 = 3 meters apart at 10 meters.
+function biggestGapAt(height) {
+  return clipsNearGround + height * extraGapPerMeter;
+}
+
+// Work out the clips for the route you're climbing. Gives back a list, from the
+// lowest to the highest, like [{ x: 0.7, y: 2.9, spot: (the real 3D spot) }, ...].
+function pickClipSpots() {
+  const possible = possibleSpots();
+  const clips = [];
+  let next = pickFirst(possible);
+  while (next !== undefined) {
+    clips.push(next);
+    next = pickNext(possible, next);
+  }
+  return clips;
+}
+
+// The highest spot in the right place for a first clip. If there isn't one there,
+// it's the lowest one above that. (The list goes from low to high.)
+function pickFirst(possible) {
+  const highEnough = possible.filter(function (clip) {
+    return clip.spot.y >= lowestFirstClip;
+  });
+  const lowEnough = highEnough.filter(function (clip) {
+    return clip.spot.y <= highestFirstClip;
+  });
+  if (lowEnough.length > 0) {
+    return lowEnough[lowEnough.length - 1];
+  }
+  return highEnough[0]; // (undefined if there are no spots at all)
+}
+
+// The highest spot that isn't too far from the last clip. If they're all too far,
+// it's the closest one above it.
+function pickNext(possible, last) {
+  const above = possible.filter(function (clip) {
+    return clip.y > last.y && clip.spot.distanceTo(last.spot) >= smallestGap;
+  });
+  const closeEnough = above.filter(function (clip) {
+    return clip.spot.distanceTo(last.spot) <= biggestGapAt(last.spot.y);
+  });
+  if (closeEnough.length > 0) {
+    return closeEnough[closeEnough.length - 1];
+  }
+  return above[0];
+}
+
+// Every spot where a clip could go: left and right of each hold, a bit higher
+// than its middle. The list goes from low to high.
+function possibleSpots() {
+  const spots = [];
+  for (const hold of game.route.holds) {
+    if (hold.kind === "finish" || hold.type === "volume" || hold.type === "footchip") {
+      continue; // nothing to hold on to there while you clip (or you're done already)
+    }
+    const side = 0.2 + holdRoom(hold); // bigger holds need more room
+    for (const x of [hold.x - side, hold.x + side]) {
+      const y = hold.y + 0.1;
+      if (isFreeSpot(x, y)) {
+        spots.push({ x: x, y: y, spot: wallPoint(x, y, wallFront) });
+      }
+    }
+  }
+  spots.sort(function (a, b) {
+    return a.y - b.y;
+  });
+  return spots;
+}
+
+// About how far a hold reaches from its middle, in meters.
+function holdRoom(hold) {
+  const size = hold.scale || 1;
+  if (hold.type === "volume") {
+    return 0.5 * size;
+  }
+  return 0.18 * size;
+}
+
+// Is this spot on the wall, with no hold in the way? (Other climbs can have holds
+// on the same wall too, so we check those as well.)
+function isFreeSpot(x, y) {
+  if (panelWallIsOn()) {
+    if (isOnPanels(x, y) === false) {
+      return false;
+    }
+  } else if (x < laneLeft + 0.1 || x > laneRight - 0.1) {
+    return false;
+  }
+  const holdsHere = climbsOnSameWall(game.route).flatMap(function (route) {
+    return route.holds;
+  });
+  return holdsHere.every(function (hold) {
+    return Math.hypot(hold.x - x, hold.y - y) > holdRoom(hold) + 0.05;
+  });
+}
+
+// --- Drawing them ---
+// Like in a real gym, each clip hangs on a short strap from a plate on the wall.
+// (Climbers call the plate, the strap and the clip together a quickdraw.)
+
+const plateShape = new THREE.CylinderGeometry(0.035, 0.035, 0.03, 12);
+const strapShape = new THREE.BoxGeometry(0.03, 1, 0.012); // 1 meter long until we stretch it
+const strapLength = 0.13;
+const clipSize = 0.65;    // the size compared to the clip above the finish hold
+const outFromWall = 0.05; // the strap and the clip hang this far in front of the wall
+
+// The clips have their own metal, so they can glow while you're clipping.
+const clipMetal = metalMaterial.clone();
+const glowColor = new THREE.Color("#ffd400");
+const noGlow = new THREE.Color("black");
+
+let clips = [];             // the clips of the climb you're on, from low to high
+let clipThings = [];        // the 3D things we added to the scene for them
+let routeWithClips = null;  // the route they were worked out for
+
+function drawClip(clip) {
+  const plate = new THREE.Mesh(plateShape, metalMaterial);
+  plate.position.copy(clip.spot);
+  // A cylinder points up, so turn it to point straight out of the wall.
+  const out = wallPoint(clip.x, clip.y, wallFront + 1).sub(clip.spot).normalize();
+  plate.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), out);
+
+  const top = wallPoint(clip.x, clip.y, wallFront + outFromWall);
+  const strapEnd = hangingBelow(clip, top, strapLength);
+  const strap = new THREE.Mesh(strapShape, strapMaterial);
+  placeCylinder(strap, top, strapEnd); // (it works for any shape that points up)
+
+  const metalEnd = hangingBelow(clip, top, strapLength + clipHeight * clipSize);
+  const metal = new THREE.Mesh(clipShape, clipMetal);
+  placeCylinder(metal, metalEnd, strapEnd);
+  metal.scale.set(clipSize, clipSize, clipSize);
+  // The rope lies on the bottom of the clip.
+  clip.ropeSpot = metalEnd.clone().lerp(strapEnd, ropeInClipAt);
+
+  clip.looseParts = [strap, metal]; // these come off if the clip breaks (the plate stays on the wall)
+
+  for (const thing of [plate, strap, metal]) {
+    scene.add(thing);
+    clipThings.push(thing);
+  }
+}
+
+// The spot this far below the top of the strap. On an overhang things hang
+// straight down, away from the wall. On a slab the wall is in the way there, so
+// they lie on it.
+function hangingBelow(clip, top, distance) {
+  const straightDown = top.clone();
+  straightDown.y = top.y - distance;
+  const onWall = wallPoint(clip.x, clip.y - distance, wallFront + outFromWall);
+  return onWall.z > straightDown.z ? onWall : straightDown;
+}
+
+// Called every frame. It only has work to do when the clips turn on or off, or
+// when you start another climb.
+function updateClips(isVisible) {
+  const wantedRoute = isVisible ? game.route : null;
+  if (wantedRoute === routeWithClips) {
+    return;
+  }
+  routeWithClips = wantedRoute;
+  for (const thing of clipThings) {
+    scene.remove(thing); // take the old ones away
+  }
+  clipThings = [];
+  clips = isVisible ? pickClipSpots() : [];
+  clippedClips = [];
+  for (const clip of clips) {
+    drawClip(clip);
+  }
+}
+
+// --- Clipping ---
+
+let clippedClips = []; // the clips the rope goes through, in the order you clipped them
+
+// The clip a hand at this flat spot could clip, or null if none is close enough.
+// (The metal part hangs a bit lower than the plate.)
+const clipReach = 0.3;
+function closestClip(x, y) {
+  let closest = null;
+  let closestDistance = clipReach;
+  for (const clip of clips) {
+    const distance = Math.hypot(clip.x - x, clip.y - clipHandDrop - y);
+    if (distance < closestDistance) {
+      closest = clip;
+      closestDistance = distance;
+    }
+  }
+  return closest;
+}
+const clipHandDrop = 0.15;
+
+// Why can't the rope go in this clip? Gives back "" if it can.
+function whyCantClip(clip) {
+  if (clip.isBroken) {
+    return "That clip broke, so you can't use it.";
+  }
+  if (clippedClips.includes(clip)) {
+    return "The rope is already in that clip.";
+  }
+  const last = clippedClips[clippedClips.length - 1];
+  if (last !== undefined && clip.y < last.y) {
+    return "You already clipped a higher one, so you don't need that clip.";
+  }
+  return "";
+}
+
+function clipRope(clip) {
+  clippedClips.push(clip);
+}
+
+// Take the rope out of every clip, and fix the broken ones (when you start again from
+// the ground).
+function unclipAll() {
+  clippedClips = [];
+  for (const clip of clips) {
+    setBroken(clip, false);
+  }
+}
+
+// --- Breaking (Amy) ---
+// When you fall, your highest clip can break. If it does, the next one can break too,
+// but never more than that.
+const breakChance = 0.01;  // 1%, for each clip
+const mostBrokenClips = 2; // in one fall
+
+// Called when you fall on lead. Gives back how many clips broke: 0, 1 or 2.
+function breakClips() {
+  let broken = 0;
+  // Math.random() is from 0 up to 1, so it's below 0.01 about 1 time in 100. The first
+  // time a clip holds, the loop stops.
+  while (broken < mostBrokenClips && clippedClips.length > 0 && Math.random() < breakChance) {
+    const highest = clippedClips.pop(); // pop takes the last one out of the list
+    setBroken(highest, true);
+    broken = broken + 1;
+  }
+  return broken;
+}
+
+function setBroken(clip, isBroken) {
+  clip.isBroken = isBroken;
+  for (const part of clip.looseParts) {
+    part.visible = isBroken === false;
+  }
+}
+
+// Make the clips glow, so you can see where to drag your hand.
+function setClipsGlow(isOn) {
+  clipMetal.emissive.copy(isOn ? glowColor : noGlow);
+}
+
+export { updateClips, clips, clippedClips, closestClip, whyCantClip, clipRope, unclipAll, breakClips, setClipsGlow };
