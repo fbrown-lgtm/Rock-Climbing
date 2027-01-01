@@ -28,7 +28,7 @@
 
         <!-- Filters: type part of a name, or pick a grade. -->
         <div id="filters">
-          <input type="text" id="route-search" placeholder="Search routes...">
+          <input type="text" id="route-search" placeholder="Search">
           <!-- data-grade is our own label on each button, so the code knows which grade it means.
                menu.js hides the grades that the world you're looking at doesn't have. -->
           <button class="grade-button selected" data-grade="all">All</button>
@@ -61,7 +61,7 @@
 
         <!-- A world's routes go here... -->
         <div id="route-list"></div>
-        <p id="no-routes">No routes match.</p>
+        <p id="no-routes">No matches</p>
 
         <!-- ...and the routes you saved from the route maker go here. -->
         <div id="my-route-list"></div>
@@ -88,16 +88,16 @@
           <button id="sort-button">World</button>
         </div>
         <div>
-          <p>Total progress</p>
+          <p>Total</p>
           <div id="total-progress"></div>
         </div>
         <div>
-          <p>Hardest climb</p>
+          <p>Hardest</p>
           <div id="hardest-climb"></div>
         </div>
       </div>
       <div id="climb-columns"></div>
-      <button id="completions-back">Back to menu</button>
+      <button id="completions-back">Back</button>
       <!-- The small box by the mouse with a climb's grade. It starts hidden. -->
       <div id="grade-box"></div>
     </div>
@@ -106,7 +106,7 @@
     <div id="account-screen">
       <h1>Account</h1>
       <div id="account-stats"></div>
-      <button id="account-back">Back to menu</button>
+      <button id="account-back">Back</button>
       <!-- Erases every like and statistic, after the "Are you sure?" pop-up below. -->
       <button id="reset-account">Reset account</button>
 
@@ -117,9 +117,9 @@
         <textarea id="code-text" readonly rows="4"></textarea>
 
         <!-- Paste a code from another computer here. -->
-        <p>Have a code from another computer?</p>
+        <p>From another computer</p>
         <p id="link-message"></p>
-        <input type="text" id="link-code-box" placeholder="Paste your code here">
+        <input type="text" id="link-code-box" placeholder="Paste code">
         <button id="link-account">Link account</button>
       </div>
 
@@ -127,8 +127,8 @@
       <div id="confirm-popup">
         <div id="confirm-box">
           <h2>Are you sure?</h2>
-          <p>This erases all your likes, ascents, and statistics, and the route in the route maker, and the routes you made, and puts your keys back to the starting keys. It can't be undone.</p>
-          <button id="confirm-yes">Yes, erase everything</button>
+          <p>Erases your likes, ascents, statistics, drafts, the routes you made, and your keys. It can't be undone.</p>
+          <button id="confirm-yes">Erase everything</button>
           <button id="confirm-cancel">Cancel</button>
         </div>
       </div>
@@ -144,7 +144,7 @@
       <button id="reset-keys">Reset keys</button>
       <h2>Mouse</h2>
       <!-- How far the dot (and the camera) moves when you move the mouse. -->
-      <label id="sensitivity-label">Mouse sensitivity
+      <label id="sensitivity-label">Sensitivity
         <input type="range" id="sensitivity-slider" min="0.2" max="5" step="0.1" value="1">
         <span id="sensitivity-value">1.0</span>
       </label>
@@ -153,20 +153,20 @@
         <div id="test-dot"></div>
         <div id="test-target"></div>
       </div>
-      <p id="sensitivity-test-text">Click the box to try it. Move the dot onto the red target. Esc stops.</p>
+      <p id="sensitivity-test-text">Click the box to try it (Esc: stop)</p>
       <ul id="mouse-list">
-        <li>Click the game to turn on the dot (Esc gives your mouse back).</li>
-        <li>Click to drop a limb you picked up with a key.</li>
-        <li>Drag a limb's cube onto a hold to move it.</li>
-        <li>Drag on empty space to turn the camera.</li>
-        <li>Scroll to zoom in and out.</li>
+        <li>Click: play (Esc: mouse back)</li>
+        <li>Click: drop a limb</li>
+        <li>Drag a cube: move a limb</li>
+        <li>Drag empty space: turn camera</li>
+        <li>Scroll: zoom</li>
       </ul>
       <h2>Camera</h2>
       <!-- Off: the camera follows the climber but never turns by itself. -->
-      <label id="camera-turn-label"><input type="checkbox" id="camera-turn-checkbox" checked> Camera turns by itself</label>
+      <label id="camera-turn-label"><input type="checkbox" id="camera-turn-checkbox" checked> Turns by itself</label>
       <h2>Sound</h2>
       <label id="sound-label"><input type="checkbox" id="sound-checkbox" checked> Sound on</label>
-      <button id="settings-back">Back to menu</button>
+      <button id="settings-back">Back</button>
     </div>
 
     <!-- The route maker's side panels (step 36). maker.js fills in the lists.
@@ -188,18 +188,19 @@
       </div>
       <label title="Type a new name to rename this draft">Name <input type="text" id="maker-name"></label>
       <!-- The game works out the grade (grader.js). -->
-      <p id="maker-grade-line">Grade: <span id="maker-grade">not graded yet</span></p>
-      <button id="maker-grade-button">Grade my climb</button>
+      <p id="maker-grade-line">Grade: <span id="maker-grade">none</span></p>
+      <button id="maker-grade-button">Grade</button>
       <button id="maker-watch">Watch</button>
       <button id="maker-problem">Show problem</button>
       <label>Hold color <input type="color" id="maker-color"></label>
 
       <h3>Wall panels</h3>
       <div id="maker-shape">
-        <div id="maker-shape-mode"></div>
+        <!-- Point at the button to see how to change a panel. -->
+        <div id="maker-shape-mode" title="Purple ring: tip a panel. Blue ring: turn it. Drag the panel: move it. Blue dot: move a corner. White dot: add a corner. Green +: attach a panel. Drag a loose piece to a side of the wall to attach it."></div>
         <!-- Only while a panel is picked. -->
         <div id="maker-picked-panel">
-          <label title="How far it's folded from the panel it's attached to: 0 is flat, above 0 comes toward you, below 0 goes away.">Fold angle <input type="number" id="maker-panel-angle" step="5"> degrees</label>
+          <label title="How far it's folded from the panel it's attached to: 0 is flat, above 0 comes toward you, below 0 goes away.">Fold angle <input type="number" id="maker-panel-angle" step="5">&deg;</label>
           <p id="maker-panel-lean"></p>
           <p id="maker-corner-count"></p>
           <!-- For the corner you clicked (step 5). -->
@@ -212,7 +213,7 @@
         <p id="maker-panel-problem"></p>
         <!-- Fix crack only while there's a crack, Undo fix only right after a fix. -->
         <button id="maker-crack-fix" title="Bends a panel, and moves its corners if it has to, so the red line closes.">Fix crack</button>
-        <button id="maker-crack-undo">Undo fix</button>
+        <button id="maker-crack-undo" title="Puts the wall back how it was.">Undo fix</button>
       </div>
     </div>
     <!-- Bars above and below the wall, so these never move when the side panels change. -->
@@ -220,10 +221,10 @@
       <button id="maker-try">Try it</button>
       <!-- Adds the route to the menu (saved in this browser). -->
       <button id="maker-save">Save to menu</button>
-      <button id="maker-back">Back to menu</button>
+      <button id="maker-back">Back</button>
     </div>
     <div id="maker-bottom-bar" class="maker-bar">
-      <p id="maker-message">Click the wall to place a hold.</p>
+      <p id="maker-message">Click the wall to place a hold</p>
     </div>
     <div id="maker-panel-right" class="maker-side-panel">
       <h3>Hold type</h3>
@@ -233,9 +234,9 @@
         <h3>Volume shape</h3>
         <div id="maker-volume-shapes"></div>
       </div>
-      <label title="New holds are turned this much. It only changes how they look.">Rotation <input type="number" id="maker-rotation" value="0" min="-20" max="20" step="5"> degrees</label>
+      <label title="New holds are turned this much. It only changes how they look.">Rotation <input type="number" id="maker-rotation" value="0" min="-20" max="20" step="5">&deg;</label>
       <label title="New holds are this many times bigger. Bigger holds are easier up to 3x, then get harder again. You grab the top of a big hold.">Scale <input type="number" id="maker-scale" value="1" min="0.5" max="5" step="0.5">x</label>
-      <button id="maker-side" title="Which way new side pulls and gastons face. Side pull: your body goes on the other side. Gaston: your body goes on the same side.">Side pulls and gastons face: right</button>
+      <button id="maker-side" title="Which way new side pulls and gastons face. Side pull: your body goes on the other side. Gaston: your body goes on the same side.">Faces: right</button>
 
       <!-- What clicking the wall does: pick one button from either list. -->
       <h3>Place and delete</h3>
@@ -243,7 +244,7 @@
       <h3>Place starts and finish</h3>
       <div id="maker-set-modes"></div>
       <p id="maker-count"></p>
-      <p id="maker-hint">Fly: W/S forward and back, up/down arrows up and down, A/D or left/right sideways. Drag to turn, scroll to zoom. Drag a hold to move it. Click a volume to put a hold on it.</p>
+      <p id="maker-hint" title="W/S: forward and back. Up/down arrows: up and down. A/D or left/right arrows: sideways. Drag: turn. Scroll: zoom. Drag a hold to move it. Click a volume to put a hold on it.">Fly: WASD + arrows</p>
       <!-- How fast the fly keys move the camera. -->
       <label>Fly speed <input type="range" id="maker-speed" min="0.5" max="10" step="0.5" value="3"> <span id="maker-speed-text">3</span></label>
     </div>
@@ -252,7 +253,7 @@
          finds something wrong. It starts hidden. -->
     <div id="maker-check-popup">
       <div id="maker-check-box">
-        <h2>Your route isn't ready yet</h2>
+        <h2>Not ready yet</h2>
         <ul id="maker-check-list"></ul>
         <button id="maker-check-ok">OK</button>
       </div>
@@ -261,11 +262,11 @@
     <!-- Edit on a climb in My climbs, when your draft of it is different. It starts hidden. -->
     <div id="edit-popup">
       <div id="edit-box">
-        <h2>Which one do you want to edit?</h2>
+        <h2>Edit which one?</h2>
         <!-- maker.js fills this in. -->
         <p id="edit-text"></p>
-        <button id="edit-draft">Open my draft</button>
-        <button id="edit-saved">Open the menu version</button>
+        <button id="edit-draft">My draft</button>
+        <button id="edit-saved">Menu version</button>
         <button id="edit-cancel">Cancel</button>
       </div>
     </div>
@@ -323,7 +324,7 @@
       <p id="finish-stats"></p>
       <p id="finish-note"></p>
       <button id="climb-again">Climb again</button>
-      <button id="back-to-menu">Back to menu</button>
+      <button id="back-to-menu">Menu</button>
     </div>
 
     <!-- Top left: the stamina bar. The inner box's width shows how much stamina is left. -->
@@ -336,7 +337,7 @@
     </div>
 
     <!-- Top middle: the status line, short messages for the player. -->
-    <p id="status" class="hud-box">Choose a limb to move.</p>
+    <p id="status" class="hud-box">Choose a limb</p>
 
     <!-- Along the bottom: all the buttons. -->
     <div id="hud-bottom">
@@ -370,7 +371,7 @@
       </span>
 
       <!-- Reminders for the keys that have no button. -->
-      <span id="key-hints" class="hud-box">F = fullscreen | Esc = get your mouse back</span>
+      <span id="key-hints" class="hud-box">F = fullscreen | Esc = mouse</span>
     </div>
   </div>
 

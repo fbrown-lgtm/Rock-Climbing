@@ -79,7 +79,7 @@ export const allRoutes = [
   frontPorch, picnic, drifter, zigzag, crabWalk, hermitCrab, crosswind, coldFeet,
   moonwalk, tightrope, undertow, batCave,
   // World 5 (step 73, in order of their scores)
-  sandbar, lowTide, beachcomber, driftwood, palmTree, coconut, messageInABottle,
+  sandbar, beachcomber, lowTide, driftwood, palmTree, messageInABottle, coconut,
   lighthouse, buriedTreasure, riptide, shipwreck, kraken
 ];
 

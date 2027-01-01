@@ -145,15 +145,15 @@ function clickOn(pulled, pieceSide, wallSide) {
   }
   const shapeProblem = whyPieceIsBad(piece, points);
   if (shapeProblem !== "") {
-    return { problem: "It doesn't fit there. " + shapeProblem };
+    return { problem: "Doesn't fit: " + shapeProblem.toLowerCase() };
   }
   for (const panel of piece.panels) {
     const corners = panel.points.map(function (name) { return points[name]; });
     if (corners.some(function (corner) { return corner.y < -0.001; })) {
-      return { problem: "It doesn't fit there: it would go under the floor on the flat map." };
+      return { problem: "Doesn't fit: under the floor" };
     }
     if (overlapsAPanel(pulled.rest, corners)) {
-      return { problem: "It doesn't fit there: it would cover another panel on the flat map." };
+      return { problem: "Doesn't fit: covers another panel" };
     }
   }
 
@@ -259,7 +259,7 @@ function whyPieceIsBad(piece, points) {
     // Stretching a side can also push two of its own panels together.
     const others = piece.panels.filter(function (other) { return other !== panel; });
     if (overlapsAPanel({ points: points, panels: others }, cornersOf({ points: points }, panel))) {
-      return "Its own panels would cover each other.";
+      return "Its panels would overlap";
     }
   }
   return "";

@@ -355,7 +355,7 @@ function selectLimb(limb) {
     }
   }
 
-  statusText.textContent = "Selected: " + limbLabels[limb];
+  statusText.textContent = limbLabels[limb];
 }
 
 // Tell each button to call selectLimb with its own limb when clicked.
@@ -645,9 +645,9 @@ function fallAndCount(startMessage) {
   if (game.rope === "lead" && isFalling === false && ropeWillCatch()) {
     const broken = breakClips();
     if (broken === 1) {
-      brokenText = "Your highest clip broke! ";
+      brokenText = "Top clip broke! ";
     } else if (broken === 2) {
-      brokenText = "Your 2 highest clips broke! ";
+      brokenText = "Top 2 clips broke! ";
     }
   }
 
@@ -657,9 +657,9 @@ function fallAndCount(startMessage) {
     fall(brokenText + startMessage, "You hit the ground!");
     fallEndMessage = brokenText + fallEndMessage;
   } else if (clippedClips.length > 0) {
-    fall(startMessage, "You hit the ground! Your last clip was too far down.");
+    fall(startMessage, "You hit the ground! Last clip too low");
   } else {
-    fall(startMessage, "You fell! Starting again from the ground.");
+    fall(startMessage, "You fell!");
   }
 }
 
@@ -714,13 +714,13 @@ function checkLiftedPosition() {
     tooLowSince = null;
     stopDragging();
     refreshClimber(); // the cubes go back where they belong before the fall
-    fallAndCount("You couldn't hold on!");
+    fallAndCount("You fell!");
     return;
   }
 
   if (score >= fallScore) {
     if (tooLowSince !== null) {
-      statusText.textContent = "Holding on again.";
+      statusText.textContent = "Holding on";
     }
     tooLowSince = null;
     return;
@@ -728,12 +728,12 @@ function checkLiftedPosition() {
   // Too low. Start counting, or fall once it's been too long.
   if (tooLowSince === null) {
     tooLowSince = Date.now();
-    statusText.textContent = "You're slipping! Put the limb down fast.";
+    statusText.textContent = "Slipping! Put it down fast";
   } else if (Date.now() - tooLowSince >= liftedFallTime) {
     tooLowSince = null;
     stopDragging();
     refreshClimber(); // the cubes go back where they belong before the fall
-    fallAndCount("You couldn't hold on!");
+    fallAndCount("You fell!");
   }
 }
 
@@ -827,7 +827,7 @@ function addSecondLimb(limb) {
   // Shift + the second limb's key again: put just that one back.
   if (secondLimb === limb) {
     putSecondLimbBack();
-    statusText.textContent = limbLabels[limb] + " put back. Still holding " + limbLabels[draggingLimb] + ".";
+    statusText.textContent = limbLabels[limb] + " put back";
     return;
   }
   // A different second limb was picked before? It goes back first.
@@ -839,7 +839,7 @@ function addSecondLimb(limb) {
     return name !== limb && name !== draggingLimb && isFree(climber[name]) === false;
   });
   if (stillHolding.length === 0) {
-    statusText.textContent = "Nothing else would be holding on!";
+    statusText.textContent = "Nothing else is holding on";
     return;
   }
   secondLimb = limb;
@@ -849,8 +849,16 @@ function addSecondLimb(limb) {
   // gap is about zero and they move stacked together.)
   secondOffset.subVectors(limbMarkers[limb].position, limbMarkers[draggingLimb].position);
   limbMarkers[limb].scale.set(1.6, 1.6, 1.6); // bigger, so you can see both are picked
-  statusText.textContent = "Holding " + limbLabels[draggingLimb] + " and " +
-                           limbLabels[limb].toLowerCase() + ". Click to drop.";
+  showPickedUp(limbLabels[draggingLimb] + " + " + limbLabels[limb].toLowerCase());
+}
+
+// Say which limb you picked up, with a small "(Click to drop)" after it (Amy).
+function showPickedUp(limbText) {
+  const hint = document.createElement("span");
+  hint.className = "small-hint"; // the small size is in style.css
+  hint.textContent = " (Click to drop)";
+  statusText.textContent = limbText; // this takes the old hint away too
+  statusText.appendChild(hint);
 }
 
 // Put the second limb's cube back on its hold.
@@ -994,7 +1002,7 @@ document.addEventListener("pointerlockchange", function () {
     cursorIsOn = true;
     gameCursor.style.display = "block";
     drawGameCursor();
-    statusText.textContent = "Game cursor on. Press Esc to get your mouse back.";
+    statusText.textContent = "Esc: mouse back";
   } else {
     cursorIsOn = false;
     isTurningCamera = false;
@@ -1006,14 +1014,14 @@ document.addEventListener("pointerlockchange", function () {
       refreshClimber();
     }
     if (isFinished === false) {
-      statusText.textContent = "Game cursor off. Click the game to turn it back on.";
+      statusText.textContent = "Click the game to play";
     }
   }
 });
 
 // The browser can say no, for example if you click again right after pressing Esc.
 document.addEventListener("pointerlockerror", function () {
-  statusText.textContent = "Couldn't turn on the game cursor. Wait a second and click again.";
+  statusText.textContent = "Wait a second, then click again";
 });
 
 // Aim the laser from the camera through the mouse (or through our dot).
@@ -1073,16 +1081,12 @@ function findSpotFor(limb, x, y) {
   return wallSpotFor(x, y);
 }
 
-// A name for a hold in messages, like "h5", "h5 (left side)", or "the bare wall".
+// A name for a hold in messages: its type, like "jug", or "bare wall".
 function holdName(hold) {
   if (hold.kind === "wall") {
-    return "the bare wall";
+    return "bare wall";
   }
-  const [holdId, side] = hold.id.split(" ");
-  if (side !== undefined) {
-    return holdId + " (" + side + " side)"; // the side of a big hold
-  }
-  return hold.id;
+  return hold.type;
 }
 
 // The feet rule: no foot can be higher than the higher hand.
@@ -1136,17 +1140,17 @@ function whyFeetTooHigh(limbHolds) {
     }
     const footHold = findHold(foot);
     if (footHold.y > lowerHandY + 0.001) {
-      return "Feet can't go above your lower hand (or your hips, under two underclings).";
+      return "Foot too high";
     }
     const onHandHold = isSameHold(foot, limbHolds.leftHand) || isSameHold(foot, limbHolds.rightHand);
     // For sharing a hold, a hand on an undercling counts too.
     if (onHandHold && footHold.y > lowestHandY + 0.001) {
-      return "Feet can't share your higher hand's hold.";
+      return "Feet can't share your higher hand's hold";
     }
     // A rail (step 48) is wide enough to share at any lean.
     if (onHandHold && footHold.type !== "rail") {
       if (leanDegrees > matchLeanLimit) {
-        return "Your body is leaning too much to put a foot on a hand's hold.";
+        return "Leaning too much to share that hold";
       }
     }
   }
@@ -1175,7 +1179,7 @@ function lowerHandForFeet(hands, bodySpot) {
 function whyUnderFloor(limbHolds) {
   for (const limb of limbNames) {
     if (isFree(limbHolds[limb]) === false && findHold(limbHolds[limb]).y < 0) {
-      return "You can't put a hand or foot under the floor.";
+      return "That's under the floor";
     }
   }
   const bodySpot = findBodySpot(limbHolds);
@@ -1184,7 +1188,7 @@ function whyUnderFloor(limbHolds) {
     bodyHeight = hangingHeight(limbHolds, bodySpot); // it hangs straight down
   }
   if (bodyHeight - torsoHalfHeight < 0) {
-    return "Your body would go into the floor.";
+    return "Too close to the floor";
   }
   return "";
 }
@@ -1227,9 +1231,9 @@ function pickUpWithKey(limb) {
     stopDragging();
     refreshClimber();
     if (wasTwo) {
-      statusText.textContent = "Both put back.";
+      statusText.textContent = "Both put back";
     } else {
-      statusText.textContent = limbLabels[limb] + " put back.";
+      statusText.textContent = limbLabels[limb] + " put back";
     }
     return;
   }
@@ -1242,7 +1246,7 @@ function pickUpWithKey(limb) {
 
   // Jumping: only a limb that's still in the air can be picked (step 31).
   if (isInJump && limbInAir[limb] === false) {
-    statusText.textContent = limbLabels[limb] + " is already holding on.";
+    statusText.textContent = limbLabels[limb] + " already holds on";
     return;
   }
 
@@ -1257,7 +1261,7 @@ function pickUpWithKey(limb) {
   cursorY = keepBetween((1 - spot.y) / 2 * box.height, 0, box.height);
   drawGameCursor();
 
-  statusText.textContent = "Holding " + limbLabels[limb] + ". Click to drop.";
+  showPickedUp(limbLabels[limb]);
 }
 
 // Mouse pressed: did it press on a limb's cube?
@@ -1343,7 +1347,7 @@ renderer.domElement.addEventListener("pointerdown", function (event) {
   }
   // Jumping: only a limb that's still in the air can be picked (step 31).
   if (isInJump && limbInAir[draggingLimb] === false) {
-    statusText.textContent = limbLabels[draggingLimb] + " is already holding on.";
+    statusText.textContent = limbLabels[draggingLimb] + " already holds on";
     draggingLimb = null;
     return;
   }
@@ -1592,13 +1596,13 @@ function dropLimb() {
   let underclingMove = false; // does this move grab or let go of an undercling?
   if (moves.length === 0) {
     // Dropped back on the same hold, so it isn't a move and costs nothing.
-    statusText.textContent = "Selected: " + limbLabels[draggingLimb];
+    statusText.textContent = limbLabels[draggingLimb];
   } else {
     const problem = whyMoveFails(moves);
     if (problem !== "") {
       statusText.textContent = problem; // the move doesn't work: say why
       if (overGap) {
-        statusText.textContent = problem + " " + whyCantLetGo(liftedLimbs()); // why it can't hang there
+        statusText.textContent = problem + ". " + whyCantLetGo(liftedLimbs()); // why it can't hang there
       }
     } else {
       underclingMove = movesTouchUndercling(moves) || onUndercling(climber);
@@ -1702,15 +1706,15 @@ function whyMoveFails(moves) {
   // A wall of connected panels can have gaps, with nothing there to stand on.
   for (const move of moves) {
     if (move.hold.kind === "wall" && isOffTheWall(move.hold)) {
-      return "There's no wall there.";
+      return "No wall there";
     }
   }
   const pretendClimber = pretendClimberFor(moves);
   if (limbsNotOverstretched(pretendClimber) === false) {
-    return "That hold is just out of reach.";
+    return "Out of reach";
   }
   if (isAcrossACrack(pretendClimber, moves)) {
-    return "That's too far across the gap in the wall.";
+    return "Too far across the gap";
   }
   for (const move of moves) {
     // Two partners (both hands, or both feet) moving together keep the same
@@ -1723,7 +1727,7 @@ function whyMoveFails(moves) {
     }
   }
   if (feetAreLowEnough(pretendClimber) === false) {
-    return "Feet can't go above your hands.";
+    return "Feet can't go above your hands";
   }
   const feetProblem = whyFeetTooHigh(pretendClimber);
   if (feetProblem !== "") {
@@ -1734,10 +1738,10 @@ function whyMoveFails(moves) {
     return floorProblem;
   }
   if (feetTooFarApart(pretendClimber)) {
-    return "Your feet can't spread that far apart.";
+    return "Feet too far apart";
   }
   if (stamina < costOf(moves)) {
-    return "Not enough stamina.";
+    return "Not enough stamina";
   }
   return "";
 }
@@ -1767,13 +1771,13 @@ function isAcrossACrack(limbHolds, moves) {
 // What to say when the crossing rule stops a limb (Amy: say what to do instead).
 function crossingMessage(limb) {
   if (isHandLimb(limb)) {
-    return "Your hands can't cross that far. Try the other hand.";
+    return "Crossed too far. Try the other hand";
   }
-  return "Your feet can't cross that far. Try the other foot.";
+  return "Crossed too far. Try the other foot";
 }
 
 // While a limb is dragged: show that message as long as the crossing rule is
-// what stops it. ("You're slipping!" matters more, so that one stays.)
+// what stops it. ("Slipping!" matters more, so that one stays.)
 function showCrossingMessage(limb, isStopped) {
   if (tooLowSince !== null) {
     return;
@@ -1781,7 +1785,11 @@ function showCrossingMessage(limb, isStopped) {
   if (isStopped) {
     statusText.textContent = crossingMessage(limb);
   } else if (statusText.textContent === crossingMessage(limb)) {
-    statusText.textContent = "Holding " + limbLabels[limb] + ".";
+    if (pickedUpWithKey) {
+      showPickedUp(limbLabels[limb]);
+    } else {
+      statusText.textContent = limbLabels[limb]; // dragging with the mouse: let go to drop
+    }
   }
 }
 
@@ -1814,12 +1822,12 @@ function limbSlippedByChance(moves) {
   return null;
 }
 
-// The message for a bad-luck slip, like "Your foot slipped off h7 (1 in 1,000 bad luck)".
+// The message for a bad-luck slip, like "Foot slipped (1 in 1,000 bad luck)".
 function slipMessage(move) {
   if (isHandLimb(move.limb)) {
-    return "Your hand slipped off " + holdName(move.hold) + " (1 in 10,000 bad luck)";
+    return "Hand slipped (1 in 10,000 bad luck)";
   }
-  return "Your foot slipped off " + holdName(move.hold) + " (1 in 1,000 bad luck)";
+  return "Foot slipped (1 in 1,000 bad luck)";
 }
 
 // Amy: a slip doesn't make you fall straight away. The limb comes off the
@@ -1833,18 +1841,13 @@ function makeMove(moves) {
   let message = "";
   if (moves.length === 1) {
     const move = moves[0];
-    message = limbLabels[move.limb] + " moved to " + holdName(move.hold) + " (";
-    if (move.hold.kind !== "wall") {
-      message = message + move.hold.type + ", ";
-    }
-    message = message + "-" + cost + " stamina";
+    message = limbLabels[move.limb] + ": " + holdName(move.hold) + ", -" + cost;
     if (isLongMove(move.limb, move.hold)) {
       message = message + ", long move";
     }
-    message = message + ")";
   } else {
-    message = limbLabels[moves[0].limb] + " and " + limbLabels[moves[1].limb].toLowerCase() +
-              " moved to " + holdName(moves[0].hold) + " and " + holdName(moves[1].hold) + " (-" + cost + " stamina)";
+    message = limbLabels[moves[0].limb] + " + " + limbLabels[moves[1].limb].toLowerCase() +
+              ": " + holdName(moves[0].hold) + " + " + holdName(moves[1].hold) + ", -" + cost;
   }
   statusText.textContent = message;
   playGrab(); // step 40
@@ -1874,10 +1877,10 @@ function makeMove(moves) {
     if (score < slipFallScore) {
       stamina = stamina - cost;
       updateStaminaBar();
-      fallAndCount(slipText + " and you couldn't hold on!");
+      fallAndCount(slipText + ", you fell!");
     } else {
       loseStamina(cost);
-      statusText.textContent = slipText + "! Grab another hold.";
+      statusText.textContent = slipText + "! Grab a hold";
     }
     return slippedMove; // dropLimb picks the hand up again
   } else if (reachedTheTop()) {
@@ -1891,11 +1894,11 @@ function makeMove(moves) {
     // (dropLimb calls updateClimber() right after, to draw the new holds.)
     stamina = stamina - cost;
     updateStaminaBar();
-    fallAndCount("You couldn't hold on!");
+    fallAndCount("You fell!");
   } else if (limbsOnRealHolds(climber) <= 1) {
     stamina = stamina - cost;
     updateStaminaBar();
-    fallAndCount("Only one limb on a hold, you fell!");
+    fallAndCount("Only one limb on, you fell!");
   } else {
     rememberGoodPosition(); // first, because this move can use up your stamina
     loseStamina(cost);
@@ -2267,16 +2270,16 @@ function whyCantRest(score) {
     return "Out of stamina!";
   }
   if (restedPositions.length >= maxRests()) {
-    return "No rests left on this climb (you used all " + maxRests() + ").";
+    return "No rests left (" + maxRests() + "/" + maxRests() + ")";
   }
   if (stamina === mostStamina()) {
-    return "You don't need a rest yet: your stamina is full.";
+    return "Stamina is full";
   }
   if (score < lowestRestScore) {
-    return "Not a good enough rest spot.";
+    return "Bad position to rest";
   }
   if (restedPositions.includes(positionName())) {
-    return "You already rested in this position.";
+    return "Already rested here";
   }
   return "";
 }
@@ -2296,8 +2299,8 @@ function rest() {
 
   isResting = true;
   restButton.disabled = true;
-  const restNumber = "Rest " + restedPositions.length + " of " + maxRests(); // like "Rest 2 of 5"
-  statusText.textContent = restNumber + "... (+" + Math.round(score) + " stamina)";
+  const restNumber = "Rest " + restedPositions.length + "/" + maxRests(); // like "Rest 2/5"
+  statusText.textContent = restNumber + "... +" + Math.round(score);
   playRest(true); // step 40
 
   // One step for each point of the score, spread over 3 seconds: a score of 6
@@ -2316,7 +2319,7 @@ function rest() {
       clearInterval(restTimer);
       isResting = false;
       restButton.disabled = false;
-      statusText.textContent = restNumber + " done. Stamina is now " + Math.ceil(stamina) + ".";
+      statusText.textContent = restNumber + " done";
     }
   }, restTime / steps);
 }
@@ -2336,7 +2339,7 @@ document.addEventListener("keydown", function (event) {
   }
   if (draggingLimb !== null) {
     // A limb in the air isn't holding on, so no resting yet.
-    statusText.textContent = "Put the limb down first.";
+    statusText.textContent = "Put the limb down first";
     return;
   }
   rest();
@@ -2419,7 +2422,7 @@ resetPlayerButton.addEventListener("click", function () {
     isGoingDown = true;
     return;
   }
-  fall("Letting go...", "Player reset.");
+  fall("Letting go...", "Reset");
 });
 
 // The X key presses the Reset player button for you, so it runs the exact
@@ -2632,15 +2635,14 @@ function whyCantLetGo(limbs) {
     return whyCantCampus(limbs, angle);
   }
   if (handCount < limbs.length) {
-    return "Let go with your hands or your feet, not both.";
+    return "Hands or feet, not both";
   }
   if (angle > slabForStanding) {
-    return "It's too steep to let go here. The wall must lean back " +
-           -slabForStanding + " degrees or more.";
+    return "Too steep: needs a " + -slabForStanding + "\u00b0 slab";
   }
   for (const foot of [climber.leftFoot, climber.rightFoot]) {
     if (findHold(foot).kind === "wall" || isFree(foot)) {
-      return "Put both feet on holds before you let go.";
+      return "Put both feet on holds first";
     }
   }
   return "";
@@ -2649,12 +2651,11 @@ function whyCantLetGo(limbs) {
 // The same, for letting go with one or both feet. angle is the wall's, in degrees.
 function whyCantCampus(feet, angle) {
   if (angle < overhangForCampusing) {
-    return "It isn't steep enough to campus here. The wall must lean out " +
-           overhangForCampusing + " degrees or more.";
+    return "Not steep enough: needs a " + overhangForCampusing + "\u00b0 overhang";
   }
   for (const hand of [climber.leftHand, climber.rightHand]) {
     if (handCantHold(findHold(hand))) {
-      return "Put both hands on good holds before you let go.";
+      return "Put both hands on good holds first";
     }
   }
   // Try it on a copy: would the body hang into the floor?
@@ -2663,7 +2664,7 @@ function whyCantCampus(feet, angle) {
     pretendClimber[foot] = freeSpotId(liveBodySpot.x, liveBodySpot.y);
   }
   if (whyUnderFloor(pretendClimber) !== "") {
-    return "You're too close to the floor to hang here. Climb higher first.";
+    return "Too close to the floor to hang";
   }
   return "";
 }
@@ -2679,17 +2680,17 @@ function letGo() {
   if (limbs.length === 0) {
     // Both already off? Then there's nothing to do.
     if (isCampusing(climber)) {
-      statusText.textContent = "Your feet are already off. Pick one up to use it again.";
+      statusText.textContent = "Feet are already off";
       return;
     }
     if (isFree(climber.leftHand) && isFree(climber.rightHand)) {
-      statusText.textContent = "Your hands are already off. Pick one up to use it again.";
+      statusText.textContent = "Hands are already off";
       return;
     }
     limbs = limbsToCut();
     if (limbs.length === 0) {
-      statusText.textContent = "You can't let go here. Feet need an overhang of " + overhangForCampusing +
-                               " degrees or more, hands need a slab of " + -slabForStanding + " or more.";
+      statusText.textContent = "Can't let go: feet need a " + overhangForCampusing + "\u00b0 overhang, hands a " +
+                               -slabForStanding + "\u00b0 slab";
       return;
     }
   }
@@ -2711,14 +2712,14 @@ function letGo() {
   startStaminaTimer();
   updateDrainText();
   if (isStanding(climber)) {
-    statusText.textContent = "Standing on your feet! Pick up a hand to use it again.";
+    statusText.textContent = "Standing!";
   } else if (isCampusing(climber)) {
-    statusText.textContent = "Campusing! Pick up a foot to use it again.";
+    statusText.textContent = "Campusing!";
   } else {
-    statusText.textContent = "One foot off! Let go with the other one to campus.";
+    statusText.textContent = "One foot off";
   }
   if (positionTooLow(climber)) {
-    fallAndCount("You couldn't hold on!"); // like after a move
+    fallAndCount("You fell!"); // like after a move
   } else {
     rememberGoodPosition();
   }
@@ -2734,29 +2735,29 @@ function startJump() {
     return;
   }
   if (draggingLimb !== null) {
-    statusText.textContent = "Put the limb down first, then jump.";
+    statusText.textContent = "Put the limb down first";
     return;
   }
   if (isStanding(climber)) {
-    statusText.textContent = "Put both hands on holds first, then jump.";
+    statusText.textContent = "Put both hands on holds first";
     return;
   }
   if (isFree(climber.leftFoot) || isFree(climber.rightFoot)) {
-    statusText.textContent = "Put both feet on holds first, then jump.";
+    statusText.textContent = "Put both feet on holds first";
     return;
   }
   if (game.route.isBoulder) {
-    statusText.textContent = "No jumping on a boulder."; // or one jump could take you to the finish
+    statusText.textContent = "No jumping on a boulder"; // or one jump could take you to the finish
     return;
   }
   // Look at the position now, while all four limbs still hold on.
   const score = restScore(climber);
   if (score < lowestJumpScore) {
-    statusText.textContent = "Your position is not good enough to jump.";
+    statusText.textContent = "Bad position to jump";
     return;
   }
   if (stamina < jumpCost) {
-    statusText.textContent = "Not enough stamina to jump.";
+    statusText.textContent = "Not enough stamina to jump";
     return;
   }
   startStaminaTimer();
@@ -2780,7 +2781,7 @@ function startJump() {
   isFlying = true;
   jumpSpeed = launchSpeedFor(score); // push off!
   firstCatchTime = null;
-  statusText.textContent = "Jump! " + jumpHeightFor(score).toFixed(1) + " m high. Grab a hold fast (1-4)!";
+  statusText.textContent = "Jump! Grab a hold (1-4)";
 }
 
 // Gravity during a jump: normal when the body moves fast, weaker as it slows
@@ -2836,7 +2837,7 @@ function feetComeOff() {
     if (reachBetween(hold.x, hold.y, body.position.x, joinY) > maxLimbStretch[foot]) {
       limbInAir[foot] = true;
       airOffset[foot] = limbMarkers[foot].position.clone().sub(body.position); // hang where it is now
-      statusText.textContent = limbLabels[foot] + " came off! Catch a hold with a hand!";
+      statusText.textContent = limbLabels[foot] + " came off! Grab with a hand";
     }
   }
 }
@@ -2954,7 +2955,7 @@ function catchHold() {
 
   if (hold === null) {
     // A hand can't catch the bare wall: that's a miss.
-    statusText.textContent = "No hold there. Keep trying!";
+    statusText.textContent = "No hold there. Keep trying";
     placeAirCubes(); // the cube goes back to hanging from the body
     return;
   }
@@ -2966,9 +2967,9 @@ function catchHold() {
   // Amy: a bigger hold slips less (a 2x hold half as often), a smaller one
   // more (see goodSizeOf in holds.js).
   if (isHand && Math.random() < handSlipChance[handTypeOf(hold)] / goodSizeOf(hold)) {
-    slipText = "Your hand slipped off the " + hold.type;
+    slipText = "Hand slipped off";
   } else if (isHand === false && Math.random() < footSlipChance[hold.type] / goodSizeOf(hold)) {
-    slipText = "Your foot slipped off the " + hold.type;
+    slipText = "Foot slipped off";
   } else if (limbSlippedByChance([catchMove]) !== null) {
     slipText = slipMessage(catchMove);
   }
@@ -2977,15 +2978,15 @@ function catchHold() {
     placeAirCubes(); // its cube goes back to hanging from the body
     if (isFlying) {
       // Nothing has caught a hold yet, so you're still flying: try again!
-      statusText.textContent = slipText + "! Keep trying!";
+      statusText.textContent = slipText + "! Keep trying";
       return;
     }
     // Something is holding on: work out the position with every limb that's
     // still in the air. Below slipFallScore, you fall.
     if (restScore(climber, liftedLimbs()) < slipFallScore) {
-      fallFromJump(slipText + " and you couldn't hold on!");
+      fallFromJump(slipText + ", you fell!");
     } else {
-      statusText.textContent = slipText + "! Grab another hold.";
+      statusText.textContent = slipText + "! Grab a hold";
     }
     return;
   }
@@ -3008,11 +3009,11 @@ function catchHold() {
     firstCatchTime = Date.now();
     jumpSpeed = 0; // the hand holds the body: no more falling speed
   }
-  let message = limbLabels[limb] + " caught " + holdName(hold) + " (" + hold.type;
+  let message = limbLabels[limb] + ": " + holdName(hold);
   if (cost > 0) {
-    message = message + ", -" + cost + " stamina";
+    message = message + ", -" + cost;
   }
-  statusText.textContent = message + ")";
+  statusText.textContent = message;
 
   // A hand on the finish hold, or every limb holding on again: the jump is over.
   const stillInAir = limbNames.filter(function (name) {
@@ -3164,9 +3165,9 @@ function finishJump() {
   if (reachedTheTop()) {
     finishClimb();
   } else if (positionTooLow(climber)) {
-    fallAndCount("You couldn't hold on!");
+    fallAndCount("You fell!");
   } else if (limbsOnRealHolds(climber) <= 1) {
-    fallAndCount("Only one limb on a hold, you fell!");
+    fallAndCount("Only one limb on, you fell!");
   } else {
     rememberGoodPosition();
     statusText.textContent = "Dyno done! " + (handOnFinish() ? clipFirstText : statusText.textContent);
@@ -3231,7 +3232,7 @@ document.addEventListener("keydown", function (event) {
     return;
   }
   if (game.rope !== "toprope") {
-    statusText.textContent = "You can only get lowered on a toprope.";
+    statusText.textContent = "Only on toprope";
     return;
   }
   if (isFinished || isGoingDown || isInJump || isGettingBackOn) {
@@ -3247,7 +3248,7 @@ document.addEventListener("keyup", function (event) {
   if (pressedKeyIs(event, "lower") && isLowerKeyDown) {
     isLowerKeyDown = false;
     if (isHanging) {
-      statusText.textContent = "Pick any limb to get back on the wall.";
+      statusText.textContent = "Pick a limb to get back on";
     }
   }
 });
@@ -3265,12 +3266,12 @@ function lowerABit(seconds) {
     return position.hangingSpot.y < height - 0.03; // (0.03: don't stop for a spot you're already at)
   });
   if (next === undefined) {
-    statusText.textContent = "You can't go any lower. Pick any limb to get back on the wall.";
+    statusText.textContent = "Can't go lower. Pick a limb to get back on";
     return;
   }
   lowerToward(next.hangingSpot, loweringSpeed * seconds);
   isLoweredNow = true;
-  statusText.textContent = "Going down... Let go of the key to stop.";
+  statusText.textContent = "Going down...";
 }
 
 // The distance between two real spots, up and sideways only. How far out from the wall
@@ -3369,7 +3370,7 @@ function updateRopeFall(seconds) {
     statusText.textContent = "Going down...";
     if (lowerToGround(seconds, findBodySpot(game.route.startPositions))) {
       restartClimb();
-      statusText.textContent = "Back on the ground.";
+      statusText.textContent = "On the ground";
     }
     return;
   }
@@ -3379,7 +3380,7 @@ function updateRopeFall(seconds) {
     if (game.rope === "lead") {
       howFar = " after " + ropeFallLength.toFixed(1) + " m"; // toFixed(1): one number after the dot
     }
-    statusText.textContent = brokenText + "The rope caught you" + howFar + "! Pick any limb to get back on the wall.";
+    statusText.textContent = brokenText + "Caught" + howFar + "! Pick a limb to get back on";
   }
   if (isHanging && isLowerKeyDown) {
     lowerABit(seconds);
@@ -3389,7 +3390,7 @@ function updateRopeFall(seconds) {
     stamina = Math.min(stamina + ropeStaminaPerSecond * seconds, mostStamina()); // never above full
     updateStaminaBar();
     if (wasTooTired && stamina >= leastStaminaToGetBackOn && isLowerKeyDown === false) {
-      statusText.textContent = "Ready! Pick any limb to get back on the wall.";
+      statusText.textContent = "Pick a limb to get back on";
     }
   }
 }
@@ -3402,7 +3403,7 @@ function getBackOn() {
     return;
   }
   if (stamina < leastStaminaToGetBackOn) {
-    statusText.textContent = "Hang on the rope a little longer first.";
+    statusText.textContent = "Hang a little longer first";
     return;
   }
   const position = positionToGetBackOn();
@@ -3414,7 +3415,7 @@ function getBackOn() {
   resetJointSides();
   updateClimber(); // the rules know the new position now, and backon.js moves the climber you see
   startGettingBackOn();
-  statusText.textContent = "Swinging back to the wall...";
+  statusText.textContent = "Swinging back...";
 }
 
 // The climber is on the holds: now you can move again.
@@ -3429,15 +3430,15 @@ function finishGettingBackOn() {
   staminaTimer = null;
   startStaminaTimer();
   updateDrainText();
-  statusText.textContent = "Back on the wall. Choose a limb to move.";
+  statusText.textContent = "Back on the wall";
 }
 
 // The rope buttons (step 70): No rope, Toprope or Lead. Changing the rope starts the
 // climb again, so you can't fall on a rope and then finish without it.
 const ropeMessages = {
-  none: "No rope: a fall takes you back to the ground.",
-  toprope: "Toprope on: the rope catches you when you fall.",
-  lead: "Lead: press C, then drag a hand to a clip. The rope catches you below your last clip."
+  none: "No rope: falls hit the ground",
+  toprope: "Toprope: the rope catches you",
+  lead: "Lead: press C, then drag a hand to a clip"
 };
 for (const button of document.querySelectorAll("input[name=rope]")) {
   button.addEventListener("change", function () {
@@ -3472,7 +3473,7 @@ document.addEventListener("keydown", function (event) {
     return;
   }
   if (game.rope !== "lead") {
-    statusText.textContent = "You can only clip on lead. Pick Lead at the bottom of the screen.";
+    statusText.textContent = "Clips are only for Lead";
     return;
   }
   if (isFinished || isFalling || isInJump || isResting) {
@@ -3480,12 +3481,12 @@ document.addEventListener("keydown", function (event) {
   }
   if (isClipping) {
     stopClipping(); // C again: you don't want to clip after all
-    statusText.textContent = "Not clipping any more.";
+    statusText.textContent = "Stopped clipping";
     return;
   }
   isClipping = true;
   setClipsGlow(true);
-  statusText.textContent = "Clipping: drag a hand to a clip that glows.";
+  statusText.textContent = "Drag a hand to a glowing clip";
 });
 
 // The hand was let go while clipping. Is it at a clip? Either way it goes back to its hold.
@@ -3493,7 +3494,7 @@ function dropOnClip() {
   const hand = draggingLimb;
   const spot = limbMarkers[hand].position;
   const clip = closestClip(spot.x, spot.y);
-  const problem = clip === null ? "There's no clip there. Drag your hand to one that glows." : whyHandCantClip(hand, clip);
+  const problem = clip === null ? "No clip there" : whyHandCantClip(hand, clip);
 
   if (problem === "") {
     clipRope(clip);
@@ -3501,7 +3502,7 @@ function dropOnClip() {
     startStaminaTimer(); // (clipping can be the first thing you do on a climb)
     updateDrainText();
     playGrab();
-    statusText.textContent = "Clipped! The rope goes through " + clippedClips.length + (clippedClips.length === 1 ? " clip." : " clips.");
+    statusText.textContent = "Clipped! " + clippedClips.length + (clippedClips.length === 1 ? " clip" : " clips");
   } else {
     statusText.textContent = problem; // you're still clipping, so you can try again
   }
@@ -3538,10 +3539,10 @@ function whyHandCantClip(hand, clip) {
     return problem;
   }
   if (isClipAcrossACrack(hand, clip)) {
-    return "That's too far across the gap in the wall.";
+    return "Too far across the gap";
   }
   if (restScore(climber, [hand]) < fallScore) {
-    return "You can't hold on well enough with your other hand to clip here.";
+    return "Your other hand can't hold on here";
   }
   return "";
 }
@@ -3566,7 +3567,7 @@ function reachedTheTop() {
 }
 
 // What to say when a hand is on the finish hold, but the last clip isn't clipped yet.
-const clipFirstText = "Clip the last clip to reach the top! Press C. (If it's too far away, climb down a bit.)";
+const clipFirstText = "Clip the last clip first (C)";
 
 function finishClimb() {
   isFinished = true;
@@ -3576,7 +3577,7 @@ function finishClimb() {
   const seconds = Math.round((Date.now() - climbStartTime) / 1000);
 
   finishRoute.textContent = game.route.name + " (" + game.route.grade + ")";
-  finishStats.textContent = "Time: " + seconds + " seconds | Moves: " + moveCount + " | Stamina left: " + Math.ceil(stamina);
+  finishStats.textContent = seconds + " s, " + moveCount + " moves, " + Math.ceil(stamina) + " stamina";
 
   climbAgainButton.textContent = "Climb again";
   if (game.route.isBoulder) {
@@ -3584,25 +3585,25 @@ function finishClimb() {
     finishNote.textContent = winStaminaBack();
     climbAgainButton.textContent = account.lostStamina === 0 ? "Pick a boulder" : "Next boulder";
   } else if (game.route.isMakerTest) {
-    finishNote.textContent = "Route maker try (doesn't count as an ascent)";
+    finishNote.textContent = "Just a try, no ascent";
   } else if (ropeFalls > 0) {
     // Any fall means this finish counts for nothing (Amy).
     const falls = ropeFalls === 1 ? "1 fall" : ropeFalls + " falls";
-    finishNote.textContent = "You had " + falls + ", so this one doesn't count. Finish with no falls to get an ascent.";
+    finishNote.textContent = falls + ", no ascent";
   } else if (game.rope === "toprope") {
     recordTopropeAscent(); // a half ascent
     if (isCompleted(game.route.id)) {
-      finishNote.textContent = "Toprope, no falls. You already have a full ascent of this climb.";
+      finishNote.textContent = "Toprope (already a full ascent)";
     } else {
-      finishNote.textContent = "Toprope, no falls. Half ascent recorded!";
+      finishNote.textContent = "Half ascent!";
     }
   } else {
     recordAscent(seconds); // on lead or with no rope: a full ascent. Save it in the account (part 20)
-    finishNote.textContent = "Ascent recorded! Ascents on this route: " + account.completedRoutes[game.route.id].ascents;
+    finishNote.textContent = "Full ascent! Total: " + account.completedRoutes[game.route.id].ascents;
   }
 
   finishScreen.style.display = "block"; // show the screen (our dot can click "Climb again")
-  statusText.textContent = "You reached the top!";
+  statusText.textContent = "Top!";
   playFinish(); // step 40
 }
 
@@ -3617,7 +3618,7 @@ climbAgainButton.addEventListener("click", function () {
     return;
   }
   resetClimb(); // hides the screen and starts over (see part 20)
-  statusText.textContent = "Choose a limb to move.";
+  statusText.textContent = "Choose a limb";
 });
 
 // Glide the camera a little closer to the climber's body every frame.
@@ -3749,10 +3750,10 @@ function randomBoulder() {
 function startBoulder(boulder) {
   lastBoulder = boulder;
   startClimb(boulder);
-  let prize = "Your stamina is full, so just for fun!";
+  let prize = "Just for fun!";
   if (account.lostStamina > 0) {
     // (The impossible one gives back 500, but you never win more than what's missing.)
-    prize = "Get to the top to win " + Math.min(boulder.staminaBack, account.lostStamina) + " stamina!";
+    prize = "Top: +" + Math.min(boulder.staminaBack, account.lostStamina) + " stamina";
   }
   statusText.textContent = "Boulder (" + boulder.grade + "). " + prize;
 }
@@ -3762,7 +3763,7 @@ makeBoulderButtons(startBoulder);
 const ropeChoice = document.getElementById("rope-choice");
 const makerReturnButton = document.getElementById("maker-return");
 
-// Start Climb: hide the menu and load the chosen route.
+// Start: hide the menu and load the chosen route.
 function startClimb(chosenRoute) {
   game.route = chosenRoute;
   // A boulder is too low for a rope, so the rope buttons hide. On other climbs you
@@ -3792,7 +3793,7 @@ function startClimb(chosenRoute) {
   } else {
     makerReturnButton.style.display = "none";
   }
-  statusText.textContent = game.route.name + " (" + game.route.grade + "). Choose a limb to move.";
+  statusText.textContent = game.route.name + " (" + game.route.grade + "). Choose a limb";
 }
 
 // Back to the menu: end the climb and show the route list.
@@ -4071,7 +4072,7 @@ function isShowing(id) {
 }
 
 // The M key goes back to the menu from any screen. On most screens it presses
-// that screen's own Back to menu button, so M and the button always do the same.
+// that screen's own Back button, so M and the button always do the same.
 const popupIds = ["boulder-popup", "confirm-popup", "maker-check-popup", "edit-popup", "maker-measuring-popup", "problem-popup"];
 const screensWithBack = [
   { screen: "completions-screen", button: "completions-back" },
@@ -4212,12 +4213,20 @@ function animate(time) {
 
   bendEverything(); // move what you see onto the bent wall (step 34)
   const isClimbing = game.isInMenu === false && game.isInMaker === false;
-  updateClips(game.rope === "lead" && isClimbing); // the clips for lead (clips.js)
+  // On lead you see only your own clips. In the menu, on a toprope and with no rope you see
+  // every climb's clips, but faded (Amy, see clips.js).
+  let shownClips = "all";
+  if (game.isInMaker) {
+    shownClips = "hidden";
+  } else if (isClimbing && game.rope === "lead") {
+    shownClips = "yours";
+  }
+  updateClips(shownClips);
   const clipSpots = clippedClips.map(function (clip) {
     return clip.ropeSpot;
   });
   const clippingHand = isClippingWithHand() ? draggingLimb : null; // it holds the rope (Amy)
-  updateRope(game.rope !== "none" && isClimbing, clipSpots, clippingHand); // the rope (rope.js)
+  updateRope(game.rope !== "none" && isClimbing, clipSpots, clippingHand, seconds); // the rope (rope.js)
   updateSolidLimbs(); // and put the solid arms and legs on their lines (step 60)
   // In the menu of a round wall, the lamp goes around with you, so the side you're
   // looking at is never dark (step 72). The azimuthal angle is how far round you are.

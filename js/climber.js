@@ -12,6 +12,7 @@ import { addBentCopy, standing } from "./bend.js";
 import { makesShadows } from "./shadows.js";
 import { addSolidLimb } from "./limbs.js";
 import { shirtColor, shortsColor, makeShirtShape, makeShortsShape, makeLimbEndShape } from "./outfit.js";
+import { addHarness, addLegLoop, addChalkBag } from "./gear.js";
 import { laneLeft, laneRight, reachBetween, wallPoint } from "./wall.js";
 import { panelWallIsOn, keepOnPanels } from "./panels.js";
 
@@ -80,6 +81,10 @@ body.add(head);
 // What you see is its "shown" copy on the bent wall (see bend.js).
 body.userData.isClimberBody = true; // so bend.js can stand it up on a slab
 const shownBody = addBentCopy(body, true); // true: keep it out of the wall (step 44)
+
+// The harness and the chalk bag are parts of the body you see, so they move with it (gear.js).
+addHarness(shownBody, climberSize);
+addChalkBag(shownBody, climberSize);
 
 // We save each cube and line by limb name, so other code can find them later.
 // markerList is a plain list of the four SHOWN cubes (step 34), used to check
@@ -179,6 +184,10 @@ for (const limb of limbNames) {
   const clothMaterial = limb === "leftHand" || limb === "rightHand" ? shirtMaterial : shortsMaterial;
   const join = { body: shownBody, spot: limbJoinSpot[limb], joint: line.userData.shownJoint, partLength: maxLimbStretch[limb] / 2 };
   const pieces = addSolidLimb(line.userData.shownLine, markerList[markerList.length - 1], limb, bodyMaterial, clothMaterial, join);
+
+  if (limb === "leftFoot" || limb === "rightFoot") {
+    addLegLoop(pieces[0]); // the harness goes around each thigh
+  }
 
   // The limb you see makes shadows (step 59).
   for (const piece of pieces) {

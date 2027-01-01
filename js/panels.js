@@ -180,9 +180,10 @@ function panelUnder(x, y, wall = foldedPanels) {
   return closest;
 }
 
-function isOnPanels(x, y) {
+// (wall is optional, like in panelPointAt: another climb's panels.)
+function isOnPanels(x, y, wall = foldedPanels) {
   // (0.001 of wiggle room for tiny rounding errors.)
-  return howFarOutside(panelUnder(x, y), x, y) <= 0.001;
+  return howFarOutside(panelUnder(x, y, wall), x, y) <= 0.001;
 }
 
 // The id of the panel at this map spot, or null if it's off the wall.

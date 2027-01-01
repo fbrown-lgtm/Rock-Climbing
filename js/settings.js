@@ -8,20 +8,20 @@ import { playKeyChanged, playResetKeys, playTargetHit } from "./sounds.js";
 // player sees, and "key" is the key (written the way the browser names it in
 // event.key, in lowercase). "fixed: true" means it can't be changed.
 const keyBindings = [
-  { id: "leftHand", action: "Pick up left hand", key: "1" },
-  { id: "rightHand", action: "Pick up right hand", key: "2" },
-  { id: "leftFoot", action: "Pick up left foot", key: "3" },
-  { id: "rightFoot", action: "Pick up right foot", key: "4" },
+  { id: "leftHand", action: "Left hand", key: "1" },
+  { id: "rightHand", action: "Right hand", key: "2" },
+  { id: "leftFoot", action: "Left foot", key: "3" },
+  { id: "rightFoot", action: "Right foot", key: "4" },
   { id: "rest", action: "Rest", key: "r" },
   { id: "resetPlayer", action: "Reset player", key: "x" },
-  { id: "lower", action: "Get lowered on toprope (hold the key)", key: "t" },
-  { id: "clip", action: "Clip the rope on lead (then drag a hand to a clip)", key: "c" },
+  { id: "lower", action: "Get lowered (toprope, hold)", key: "t" },
+  { id: "clip", action: "Clip (lead)", key: "c" },
   { id: "menu", action: "Menu", key: "m" },
-  { id: "fullscreen", action: "Fullscreen on / off", key: "f" },
-  { id: "jump", action: "Jump (dyno)", key: "j" },
-  { id: "letGo", action: "Let go (hands on a slab, feet on an overhang)", key: "l" },
+  { id: "fullscreen", action: "Fullscreen", key: "f" },
+  { id: "jump", action: "Jump", key: "j" },
+  { id: "letGo", action: "Let go", key: "l" },
   // The browser always uses Esc to give the mouse back, so it can't change.
-  { id: "mouseBack", action: "Get your mouse back", key: "Escape", fixed: true }
+  { id: "mouseBack", action: "Mouse back", key: "Escape", fixed: true }
 ];
 
 // Remember the starting keys, so Reset keys can put them back.
@@ -128,9 +128,9 @@ function updateKeyLabels() {
   document.getElementById("key-hints").textContent =
     keyName(keyFor("jump")) + " = jump | " +
     keyName(keyFor("letGo")) + " = let go | " +
-    keyName(keyFor("lower")) + " = get lowered (toprope) | " +
-    keyName(keyFor("clip")) + " = clip (lead) | " +
-    keyName(keyFor("fullscreen")) + " = fullscreen | Esc = get your mouse back";
+    keyName(keyFor("lower")) + " = lower | " +
+    keyName(keyFor("clip")) + " = clip | " +
+    keyName(keyFor("fullscreen")) + " = fullscreen | Esc = mouse";
 }
 
 // --- The Settings screen ---
@@ -182,7 +182,7 @@ function drawKeyTable() {
       changeButton.className = "change-key";
       changeButton.addEventListener("click", function () {
         waitingForKey = binding.id;
-        settingsMessage.textContent = "Press the new key for " + binding.action + " (Esc to cancel).";
+        settingsMessage.textContent = "New key for " + binding.action + "? (Esc: cancel)";
         changeButton.blur(); // so pressing Space or Enter doesn't click the button again
         drawKeyTable();
       });
@@ -205,14 +205,14 @@ document.addEventListener("keydown", function (event) {
 
   if (event.key === "Escape") {
     waitingForKey = null;
-    settingsMessage.textContent = "No change.";
+    settingsMessage.textContent = "No change";
     drawKeyTable();
     return;
   }
   // Only keys that type one character (letters, numbers, symbols, Space).
   // Keys like Shift, Tab, or the arrows have longer names, like "Shift".
   if (event.key.length !== 1) {
-    settingsMessage.textContent = "That key can't be used. Try a letter, number, or symbol.";
+    settingsMessage.textContent = "Use a letter, number or symbol";
     return;
   }
 
@@ -221,11 +221,11 @@ document.addEventListener("keydown", function (event) {
   const oldKey = binding.key;
 
   // If another action already uses the new key, the two swap keys.
-  let message = binding.action + " is now " + keyName(newKey) + ".";
+  let message = binding.action + ": " + keyName(newKey);
   for (const other of keyBindings) {
     if (other !== binding && other.key === newKey) {
       other.key = oldKey;
-      message = message + " " + other.action + " was using it, so it's now " + keyName(oldKey) + ".";
+      message = message + ", " + other.action + ": " + keyName(oldKey);
     }
   }
   binding.key = newKey;
@@ -267,7 +267,7 @@ function resetKeys() {
 // Reset keys button: every key goes back to its starting key.
 document.getElementById("reset-keys").addEventListener("click", function () {
   resetKeys();
-  settingsMessage.textContent = "All keys are back to the starting keys.";
+  settingsMessage.textContent = "Keys reset";
   playResetKeys(); // step 40
 });
 
@@ -364,7 +364,7 @@ testBox.addEventListener("mousemove", function (event) {
   const dy = testDotY - parseFloat(testTarget.dataset.y);
   if (Math.sqrt(dx * dx + dy * dy) < targetSize / 2) {
     targetsHit = targetsHit + 1;
-    testText.textContent = "Targets hit: " + targetsHit + ". Esc stops.";
+    testText.textContent = "Hits: " + targetsHit + " (Esc: stop)";
     playTargetHit(targetsHit); // step 40
     moveTestTarget();
   }

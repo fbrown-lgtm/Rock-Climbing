@@ -148,7 +148,7 @@ const sharpestCorner = 15; // degrees
 // saying what, or "" if they're fine.
 function whyPointIsBad(panelWall, pointName) {
   if (panelWall.points[pointName].y < -0.001) {
-    return "A corner can't go under the floor.";
+    return "That's under the floor";
   }
   for (const panel of panelWall.panels) {
     if (panel.points.includes(pointName) === false) {
@@ -163,7 +163,7 @@ function whyPointIsBad(panelWall, pointName) {
       return other !== panel && shapesOverlap(corners, cornersOf(panelWall, other));
     });
     if (overlaps) {
-      return "A corner can't go there: two panels would cover each other on the flat map.";
+      return "Panels would overlap";
     }
   }
   return "";
@@ -182,24 +182,24 @@ function whyShapeIsBad(corners) {
     const nextX = after.x - corner.x;
     const nextY = after.y - corner.y;
     if (Math.hypot(nextX, nextY) < shortestSide) {
-      return "A side can't be shorter than " + shortestSide + ".";
+      return "Side too short (least " + shortestSide + ")";
     }
     // atan2 gives the angle to turn from "next" round to "back": 0 to 180 is
     // a normal corner, and below 0 is a dent.
     const angle = Math.atan2(nextX * backY - nextY * backX, nextX * backX + nextY * backY) * 180 / Math.PI;
     const isStraight = Math.abs(angle) > 179.999; // a corner in the middle of a straight side is fine
     if (angle < 0 && isStraight === false) {
-      return "A panel can't have a dent.";
+      return "Panels can't have a dent";
     }
     if (angle < sharpestCorner && isStraight === false) {
-      return "That corner would be too sharp.";
+      return "Corner too sharp";
     }
     angleTotal = angleTotal + Math.abs(angle);
   }
   // The corners of a triangle add up to 180 degrees, and each extra corner
   // adds 180 more. If they don't, the sides cross over each other (a star).
   if (Math.abs(angleTotal - (corners.length - 2) * 180) > 1) {
-    return "A panel's sides can't cross.";
+    return "Sides can't cross";
   }
   return "";
 }
@@ -320,17 +320,17 @@ function addCorner(panelWall, panelId, sideNumber) {
 function whyCantRemoveCorner(panelWall, panelId, pointName) {
   const panel = findPanel(panelWall, panelId);
   if (panel.points.length <= fewestCorners) {
-    return "A panel needs at least " + fewestCorners + " corners.";
+    return "Needs " + fewestCorners + " corners or more";
   }
   if (panel.attachedTo === undefined && isOnFloorSide(panelWall, pointName)) {
-    return "The first panel stands on this corner, so it can't be removed.";
+    return "The wall stands on this corner";
   }
   // The two sides that meet at this corner: the one before it, and its own.
   const place = panel.points.indexOf(pointName);
   const sides = sidesOf(panel, panelWall);
   const sideBefore = sides[(place + sides.length - 1) % sides.length];
   if (sides[place].isEdge === false || sideBefore.isEdge === false) {
-    return "This corner is on a fold, so it can't be removed.";
+    return "This corner is on a fold";
   }
   const cornersLeft = cornersOf(panelWall, panel).filter(function (corner, i) {
     return i !== place;
@@ -474,12 +474,12 @@ function leanText(panelWall, panelId) {
   const out = new THREE.Vector3(0, 0, 1).transformDirection(foldPanels(panelWall, front)[panelId]);
   const lean = Math.round(-Math.asin(Math.max(-1, Math.min(1, out.y))) * 180 / Math.PI);
   if (lean === 0) {
-    return "straight up and down";
+    return "straight";
   }
   if (lean < 0) {
-    return "a slab, leaning back " + -lean + "\u00b0";
+    return -lean + "\u00b0 slab";
   }
-  return "an overhang, leaning out " + lean + "\u00b0";
+  return lean + "\u00b0 overhang";
 }
 
 // --- The helpers you see in the route maker ---

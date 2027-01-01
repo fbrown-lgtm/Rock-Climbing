@@ -38,7 +38,7 @@ function hitTheGround(meters) {
   account.lostStamina = Math.min(account.lostStamina + loss, maxStamina); // falls add up, but you can't go below 0
   saveAccount();
   showLostStamina();
-  return "You hit the ground from " + feet.toFixed(1) + " feet and lost " + loss + " stamina. It comes back in the menu.";
+  return "You hit the ground from " + feet.toFixed(1) + " feet: -" + loss + " stamina";
 }
 
 // --- Starting a climb ---
@@ -63,13 +63,13 @@ function canStartClimbing() {
   return maxStamina - account.lostStamina >= leastStaminaToStart;
 }
 
-// What the Start Climb buttons say.
+// What the Start buttons say.
 function startClimbText() {
   if (canStartClimbing()) {
-    return "Start Climb";
+    return "Start";
   }
   const missing = leastStaminaToStart - (maxStamina - account.lostStamina);
-  return "Too tired: wait " + waitText(missing);
+  return "Wait " + waitText(missing);
 }
 
 // How long until this much stamina is back, like "3 min 20 s".
@@ -87,7 +87,7 @@ const boulderButton = document.getElementById("boulder-button"); // main.js star
 // finish screen.
 function winStaminaBack() {
   if (account.lostStamina === 0) {
-    return "You already have all your stamina.";
+    return "Stamina is full";
   }
   // Never more than what's missing.
   const amount = Math.min(game.route.staminaBack, account.lostStamina);
@@ -95,20 +95,20 @@ function winStaminaBack() {
   saveAccount();
   showLostStamina();
   if (account.lostStamina === 0) {
-    return "You got " + amount + " stamina back. Now you have all of it!";
+    return "+" + amount + " stamina. Full!";
   }
-  return "You got " + amount + " stamina back. Now you have " + (maxStamina - account.lostStamina) + "/" + maxStamina + ".";
+  return "+" + amount + " stamina: " + (maxStamina - account.lostStamina) + "/" + maxStamina;
 }
 
 // Show in the menu how much is missing (nothing if you have it all).
 function showLostStamina() {
   if (account.lostStamina === 0) {
     lostStaminaText.textContent = "";
-    boulderButton.textContent = "Boulders: pick one"; // nothing to get back, so it's just for fun
+    boulderButton.textContent = "Boulders"; // nothing to get back, so it's just for fun
   } else {
     lostStaminaText.textContent = "Stamina: " + (maxStamina - account.lostStamina) + "/" + maxStamina +
-      ". You hit the ground, so it's coming back. Full in " + waitText(account.lostStamina) + ".";
-    boulderButton.textContent = "Boulder: win stamina back";
+      ", full in " + waitText(account.lostStamina);
+    boulderButton.textContent = "Boulders: win it back";
   }
   for (const button of document.querySelectorAll(".start-climb")) {
     button.textContent = startClimbText();

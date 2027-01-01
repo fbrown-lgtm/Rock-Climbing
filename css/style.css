@@ -403,17 +403,17 @@ body {
   cursor: pointer;
 }
 
-/* A climb you've only finished on a toprope: a yellow Start Climb button (step 69) */
+/* A climb you've only finished on a toprope: a yellow Start button (step 69) */
 .route-card button.toproped {
   background-color: #ffd83d;
 }
 
-/* A climb you've fully sent (without a rope): a green Start Climb button */
+/* A climb you've fully sent (without a rope): a green Start button */
 .route-card button.sent {
   background-color: #6fdc5a;
 }
 
-/* The Like and Edit buttons sit next to Start Climb */
+/* The Like and Edit buttons sit next to Start */
 .like-button,
 .edit-climb {
   margin-left: 8px;
@@ -527,6 +527,11 @@ body {
   margin: 0;
   font-size: 18px;
   z-index: 3;
+}
+
+/* The small "(Click to drop)" after a limb's name in the status line (Amy) */
+.small-hint {
+  font-size: 12px;
 }
 
 /* The Mouse list on the Settings screen: no bullets, centered */

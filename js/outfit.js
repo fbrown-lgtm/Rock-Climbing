@@ -86,4 +86,4 @@ function makeLimbEndShape(limb, size) {
   return makeShoeShape(size, 1);
 }
 
-export { shirtColor, shortsColor, makeShirtShape, makeShortsShape, makeLimbEndShape };
+export { spinOutline, shirtColor, shortsColor, makeShirtShape, makeShortsShape, makeLimbEndShape };

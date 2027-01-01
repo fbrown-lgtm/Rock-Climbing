@@ -2,12 +2,14 @@
 // from above. You take it up with you, and clip it into these on the way.
 // This file picks a spot for every clip, draws them, and remembers which ones the
 // rope is in. (Pressing C and dragging a hand to one is in main.js, part 17d.)
+// On lead you see your own climb's clips. Everywhere else you see every climb's clips,
+// faded like the holds of the other climbs (Amy).
 
 import * as THREE from "three";
 import { game } from "./state.js";
 import { scene } from "./scene.js";
-import { wallPoint, laneLeft, laneRight, climbsOnSameWall } from "./wall.js";
-import { panelWallIsOn, isOnPanels } from "./panels.js";
+import { wallPoint, lanes, climbsOnSameWall, ringIsOn, turnAroundRing } from "./wall.js";
+import { isOnPanels } from "./panels.js";
 import { isOnBigHold } from "./holds.js";
 import { hasVolumeShape, isWedge } from "./volumes.js";
 import { clipShape, clipHeight, ropeInClipAt, metalMaterial, strapMaterial, placeCylinder } from "./rope.js";
@@ -30,10 +32,16 @@ function biggestGapAt(height) {
   return clipsNearGround + height * extraGapPerMeter;
 }
 
-// Work out the clips for the route you're climbing. Gives back a list, from the
+// Each climb has its own part of the wall, its lane (see wall.js). x is measured from the
+// middle of the climb, so this moves it over to the lane. Gives back the real 3D spot.
+function spotOnLane(lane, x, y, z) {
+  return wallPoint(lane.centerX + x, y, z, lane.panels);
+}
+
+// Work out the clips for a route. lane is its part of the wall. Gives back a list, from the
 // lowest to the highest, like [{ x: 0.7, y: 2.9, spot: (the real 3D spot) }, ...].
-function pickClipSpots() {
-  const possible = possibleSpots();
+function pickClipSpots(route, lane) {
+  const possible = possibleSpots(route, lane);
   const clips = [];
   let next = pickFirst(possible);
   while (next !== undefined) {
@@ -78,27 +86,27 @@ function pickNext(possible, last) {
 // World 5's climbs are mostly volumes (step 73), so they have clipsBesideVolumes: true.
 // Then wedges and holds on volumes get clips too, just past the volume's edge. The older
 // climbs don't have it, so their clips stay where they were.
-function possibleSpots() {
+function possibleSpots(route, lane) {
   const spots = [];
-  for (const hold of game.route.holds) {
-    const isHoldableWedge = game.route.clipsBesideVolumes && isWedge(hold); // hands can hold a wedge, but no other volume
+  for (const hold of route.holds) {
+    const isHoldableWedge = route.clipsBesideVolumes && isWedge(hold); // hands can hold a wedge, but no other volume
     const isBareVolume = hold.type === "volume" && !isHoldableWedge;
     if (hold.kind === "finish" || isBareVolume || hold.type === "footchip") {
       continue; // nothing to hold on to there while you clip (or you're done already)
     }
     // The volume that's in the way: the wedge itself, or the one this hold is on (undefined = none).
-    const volume = hold.type === "volume" ? hold : game.route.holds.find(function (other) {
+    const volume = hold.type === "volume" ? hold : route.holds.find(function (other) {
       return other.id === hold.onVolume;
     });
     const side = 0.2 + (hold.type === "volume" ? 0 : holdRoom(hold)); // bigger holds need more room
     for (const direction of [-1, 1]) { // left, and then right
       let x = hold.x + direction * side;
       const y = hold.y + 0.1;
-      while (game.route.clipsBesideVolumes && volume !== undefined && isOnBigHold(volume, x, y)) {
+      while (route.clipsBesideVolumes && volume !== undefined && isOnBigHold(volume, x, y)) {
         x = x + direction * 0.05; // still on the volume, so a bit further
       }
-      if (isFreeSpot(x, y)) {
-        spots.push({ x: x, y: y, spot: wallPoint(x, y, wallFront) });
+      if (isFreeSpot(route, lane, x, y)) {
+        spots.push({ x: x, y: y, spot: spotOnLane(lane, x, y, wallFront) });
       }
     }
   }
@@ -119,19 +127,19 @@ function holdRoom(hold) {
 
 // Is this spot on the wall, with no hold in the way? (Other climbs can have holds
 // on the same wall too, so we check those as well.)
-function isFreeSpot(x, y) {
-  if (panelWallIsOn()) {
-    if (isOnPanels(x, y) === false) {
+function isFreeSpot(route, lane, x, y) {
+  if (lane.panelWall !== undefined) { // connected panels
+    if (isOnPanels(lane.centerX + x, y, lane.panels) === false) {
       return false;
     }
-  } else if (x < laneLeft + 0.1 || x > laneRight - 0.1) {
+  } else if (x < lane.left + 0.1 || x > lane.right - 0.1) {
     return false;
   }
-  const holdsHere = climbsOnSameWall(game.route).flatMap(function (route) {
-    return route.holds;
+  const holdsHere = climbsOnSameWall(route).flatMap(function (climb) {
+    return climb.holds;
   });
   return holdsHere.every(function (hold) {
-    if (game.route.clipsBesideVolumes && hasVolumeShape(hold)) {
+    if (route.clipsBesideVolumes && hasVolumeShape(hold)) {
       return isOnBigHold(hold, x, y) === false; // the real outline of the volume
     }
     return Math.hypot(hold.x - x, hold.y - y) > holdRoom(hold) + 0.05;
@@ -153,24 +161,35 @@ const clipMetal = metalMaterial.clone();
 const glowColor = new THREE.Color("#ffd400");
 const noGlow = new THREE.Color("black");
 
-let clips = [];             // the clips of the climb you're on, from low to high
-let clipThings = [];        // the 3D things we added to the scene for them
-let routeWithClips = null;  // the route they were worked out for
+// See-through copies of the metal and the strap, for when you're not leading (Amy).
+// The other climbs' holds are at 0.2, but clips are so thin that you can't see them then.
+const fadedClipOpacity = 0.5; // 0 is invisible, 1 is solid
+const fadedMetal = metalMaterial.clone();
+const fadedStrap = strapMaterial.clone();
+for (const material of [fadedMetal, fadedStrap]) {
+  material.transparent = true;
+  material.opacity = fadedClipOpacity;
+}
 
-function drawClip(clip) {
-  const plate = new THREE.Mesh(plateShape, metalMaterial);
+let clips = [];             // the clips you can use: your climb's, from low to high (only on lead)
+let clipThings = [];        // the 3D things we added to the scene for all the clips you see
+let shownClips = "hidden";  // what you see now: "yours", "all" or "hidden"
+let lanesWithClips = null;  // the lanes they were drawn on (buildWall makes new ones)
+
+function drawClip(clip, lane, isFaded) {
+  const plate = new THREE.Mesh(plateShape, isFaded ? fadedMetal : metalMaterial);
   plate.position.copy(clip.spot);
   // A cylinder points up, so turn it to point straight out of the wall.
-  const out = wallPoint(clip.x, clip.y, wallFront + 1).sub(clip.spot).normalize();
+  const out = spotOnLane(lane, clip.x, clip.y, wallFront + 1).sub(clip.spot).normalize();
   plate.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), out);
 
-  const top = wallPoint(clip.x, clip.y, wallFront + outFromWall);
-  const strapEnd = hangingBelow(clip, top, strapLength);
-  const strap = new THREE.Mesh(strapShape, strapMaterial);
+  const top = spotOnLane(lane, clip.x, clip.y, wallFront + outFromWall);
+  const strapEnd = hangingBelow(clip, lane, top, strapLength);
+  const strap = new THREE.Mesh(strapShape, isFaded ? fadedStrap : strapMaterial);
   placeCylinder(strap, top, strapEnd); // (it works for any shape that points up)
 
-  const metalEnd = hangingBelow(clip, top, strapLength + clipHeight * clipSize);
-  const metal = new THREE.Mesh(clipShape, clipMetal);
+  const metalEnd = hangingBelow(clip, lane, top, strapLength + clipHeight * clipSize);
+  const metal = new THREE.Mesh(clipShape, isFaded ? fadedMetal : clipMetal);
   placeCylinder(metal, metalEnd, strapEnd);
   metal.scale.set(clipSize, clipSize, clipSize);
   // The rope lies on the bottom of the clip.
@@ -179,6 +198,9 @@ function drawClip(clip) {
   clip.looseParts = [strap, metal]; // these come off if the clip breaks (the plate stays on the wall)
 
   for (const thing of [plate, strap, metal]) {
+    if (ringIsOn()) {
+      turnAroundRing(thing, lane); // on a round wall it goes to its own side, like the holds (step 73)
+    }
     scene.add(thing);
     clipThings.push(thing);
   }
@@ -187,29 +209,66 @@ function drawClip(clip) {
 // The spot this far below the top of the strap. On an overhang things hang
 // straight down, away from the wall. On a slab the wall is in the way there, so
 // they lie on it.
-function hangingBelow(clip, top, distance) {
+function hangingBelow(clip, lane, top, distance) {
   const straightDown = top.clone();
   straightDown.y = top.y - distance;
-  const onWall = wallPoint(clip.x, clip.y - distance, wallFront + outFromWall);
+  const onWall = spotOnLane(lane, clip.x, clip.y - distance, wallFront + outFromWall);
   return onWall.z > straightDown.z ? onWall : straightDown;
 }
 
-// Called every frame. It only has work to do when the clips turn on or off, or
-// when you start another climb.
-function updateClips(isVisible) {
-  const wantedRoute = isVisible ? game.route : null;
-  if (wantedRoute === routeWithClips) {
+// Called every frame. wanted is which clips you should see:
+//   "yours":  only your climb's, in full color (on lead)
+//   "all":    every climb's, faded (in the menu, on a toprope or with no rope)
+//   "hidden": none (in the route maker)
+// It only has work to do when that changes, or when there's a new wall.
+function updateClips(wanted) {
+  if (wanted === shownClips && lanes === lanesWithClips) {
     return;
   }
-  routeWithClips = wantedRoute;
+  shownClips = wanted;
+  lanesWithClips = lanes;
   for (const thing of clipThings) {
     scene.remove(thing); // take the old ones away
   }
   clipThings = [];
-  clips = isVisible ? pickClipSpots() : [];
+  clips = [];
   clippedClips = [];
+  if (wanted === "yours") {
+    drawYourClips();
+  } else if (wanted === "all") {
+    drawAllClips();
+  }
+}
+
+function drawYourClips() {
+  const yourLane = lanes.find(function (lane) {
+    return lane.route === game.route;
+  });
+  clips = pickClipSpots(game.route, yourLane);
   for (const clip of clips) {
-    drawClip(clip);
+    drawClip(clip, yourLane, false);
+  }
+}
+
+// These are only to look at, so they don't go in the clips list.
+function drawAllClips() {
+  for (const lane of lanes) {
+    const drawn = []; // the clips on this lane so far
+    for (const climb of climbsOnSameWall(lane.route)) {
+      if (climb.isBoulder) {
+        continue; // too short for a rope
+      }
+      for (const clip of pickClipSpots(climb, lane)) {
+        // Two climbs on the same part of the wall can have a clip in the same spot.
+        const isDouble = drawn.some(function (other) {
+          return other.spot.distanceTo(clip.spot) < 0.05;
+        });
+        if (isDouble === false) {
+          drawn.push(clip);
+          drawClip(clip, lane, true);
+        }
+      }
+    }
   }
 }
 
@@ -237,23 +296,23 @@ const clipHandDrop = 0.15;
 // Why can't the rope go in this clip? Gives back "" if it can.
 function whyCantClip(clip) {
   if (clip.isBroken) {
-    return "That clip broke, so you can't use it.";
+    return "That clip broke";
   }
   if (clippedClips.includes(clip)) {
-    return "The rope is already in that clip.";
+    return "Already clipped";
   }
   const last = clippedClips[clippedClips.length - 1];
   if (last !== undefined && clip.y < last.y) {
-    return "You already clipped a higher one, so you don't need that clip.";
+    return "You already clipped a higher one";
   }
   return "";
 }
 
 // Is the rope in the last clip, the highest one? You need that to reach the top on lead
 // (Amy). It's also fine if that clip broke, because then you can't clip it any more, or if
-// there are no clips (with no rope or on a toprope).
+// you aren't on lead: the clips you see then are only to look at.
 function lastClipIsDone() {
-  if (clips.length === 0) {
+  if (game.rope !== "lead" || clips.length === 0) {
     return true;
   }
   const last = clips[clips.length - 1];

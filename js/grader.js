@@ -443,21 +443,21 @@ function whyNoHand(position, hand, hold) {
   cube.set(hold.x, hold.y, 0.35);
   stretchToward(hand, cube, true);
   if (Math.hypot(cube.x - hold.x, cube.y - hold.y) > grabGap) {
-    return { howFar: 0, reason: "That hold is out of reach." };
+    return { howFar: 0, reason: "out of reach" };
   }
   const problem = rules.whyMoveFails([{ limb: hand, hold: hold }]);
   if (problem !== "") {
     return { howFar: 1, reason: problem };
   }
   if (rules.restScore(climber, [hand]) < rules.fallScore) {
-    return { howFar: 2, reason: "The climber would slip off while reaching for it." };
+    return { howFar: 2, reason: "slips off while reaching" };
   }
   climber[hand] = hold.id;
   hangFreeLimbs();
   if (rules.positionTooLow(climber) || rules.limbsOnRealHolds(climber) < 2) {
-    return { howFar: 3, reason: "A hand can touch it, but the climber couldn't hold on there." };
+    return { howFar: 3, reason: "can touch it, but can't hold on" };
   }
-  return { howFar: 2, reason: "The climber would slip off on the way to it." };
+  return { howFar: 2, reason: "slips off on the way" };
 }
 
 // --- Normal moves: one limb to another hold ---

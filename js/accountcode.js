@@ -35,9 +35,9 @@ copyCodeButton.addEventListener("click", async function () {
   // and then the code jumps to "catch".
   try {
     await navigator.clipboard.writeText(codeText.value);
-    codeMessage.textContent = "Copied! Your code is a copy of your account right now, so make a new one after you climb more.";
+    codeMessage.textContent = "Copied! Make a new code after you climb more.";
   } catch (error) {
-    codeMessage.textContent = "The browser didn't let the game copy. Click in the box, select it all, and copy it yourself.";
+    codeMessage.textContent = "Couldn't copy. Select the code and copy it yourself.";
   }
 
   // The box is at the bottom of a long page, so scroll down to show it.
@@ -132,18 +132,18 @@ function combineAccounts(otherAccount) {
 linkAccountButton.addEventListener("click", function () {
   const code = linkCodeBox.value.trim(); // trim() cuts off spaces at the ends
   if (code === "") {
-    linkMessage.textContent = "Paste a code in the box first.";
+    linkMessage.textContent = "Paste a code first";
     return;
   }
 
   const otherAccount = readAccountCode(code);
   if (otherAccount === null) {
-    linkMessage.textContent = "That isn't a real code. Make sure you copied all of it.";
+    linkMessage.textContent = "Not a real code. Did you copy all of it?";
     return;
   }
   // The accounts were reset once, when the climbs were regraded (see account.js).
   if (otherAccount.version !== account.version) {
-    linkMessage.textContent = "That code is from a different version of the game. Update the game on both computers, then make a new code.";
+    linkMessage.textContent = "Different game version. Update both computers, then make a new code.";
     return;
   }
 
@@ -154,7 +154,7 @@ linkAccountButton.addEventListener("click", function () {
   showAccount();    // show the new numbers
   showMenuScreen(); // redraw the cards behind, with the new likes and finished climbs
   linkCodeBox.value = "";
-  linkMessage.textContent = "Linked! New finished climbs from the other computer: " + newClimbs + ".";
+  linkMessage.textContent = "Linked! New finished climbs: " + newClimbs;
   linkMessage.scrollIntoView(); // redrawing the table can move the page
 });
 

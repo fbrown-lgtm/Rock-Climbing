@@ -1,6 +1,6 @@
 // menu.js: the menu screen: a panel on the left with a world switcher
 // (step 37), then a card for each route of the world it's on (with Like and
-// Start Climb buttons), and handles the search box, grade buttons, and the
+// Start buttons), and handles the search box, grade buttons, and the
 // Liked / Completed filters. It also has the "Yes, erase everything" button
 // of the Reset account pop-up, because that redraws the cards.
 
@@ -15,7 +15,7 @@ import {
 } from "./sounds.js";
 
 // 20. The menu: the first screen you see. It lists the routes,
-//     and Start Climb loads one. Menu (M) and Back to menu bring it back.
+//     and Start loads one. Menu (M) and Back bring it back.
 const routeList = document.getElementById("route-list");
 const searchBox = document.getElementById("route-search");
 const gradeButtons = document.querySelectorAll(".grade-button");
@@ -51,7 +51,7 @@ function gameKeysAreOff() {
   return game.isInMenu || isTyping();
 }
 
-// What the Start Climb buttons do. The climb itself lives in main.js, so
+// What the Start buttons do. The climb itself lives in main.js, so
 // main.js hands its startClimb function over by calling this once.
 let startClimbFunction = null;
 function whenStartClimbPressed(theFunction) {
@@ -111,7 +111,7 @@ function showRouteCards() {
   if (chosenWorld === "mine") {
     worldName.textContent = "My climbs";
     worldNumber.textContent = ""; // it's not a world, so it has no number
-    worldInfo.textContent = countMyRoutes() + " routes you made";
+    worldInfo.textContent = countMyRoutes() + " climbs";
     filters.style.display = "block";
     showGradeButtons();
     showMyClimbs();
@@ -122,35 +122,38 @@ function showRouteCards() {
   if (hasClimbs(chosenWorld) === false) {
     // Only a wall so far (step 66), so there are no cards or filters to show.
     worldName.textContent = chosenWorld.title;
-    worldInfo.textContent = "Climbs coming soon";
+    worldInfo.textContent = "Coming soon";
     showNoCards();
   } else if (worldIsUnlocked(chosenWorld)) {
     worldName.textContent = chosenWorld.title;
-    worldInfo.textContent = "Finished " + finishedClimbsIn(chosenWorld) + " of " + chosenWorld.routeIds.length + " climbs";
+    worldInfo.textContent = finishedClimbsIn(chosenWorld) + "/" + chosenWorld.routeIds.length + " climbs";
     filters.style.display = "block";
     showGradeButtons();
     showWorldRoutes();
   } else {
     // Locked: say what you still need, and show no routes.
-    let place = worldBefore(chosenWorld).name;
-    if (chosenWorld.countsAnyWorld) {
-      place = "any world";
-    }
     worldName.textContent = "\u{1F512} " + chosenWorld.title; // \u{1F512} is a lock
     worldName.classList.add("locked");
-    worldInfo.textContent = "Finish " + chosenWorld.climbsToUnlock + " climbs in " + place +
-      " to unlock (" + climbsTowardUnlocking(chosenWorld) + "/" + chosenWorld.climbsToUnlock + ")";
-    if (chosenWorld.gradesToUnlock !== undefined) {
-      // Some of those climbs must have exactly these grades (steps 67 and 73). This makes
-      // a list like: 2 of exactly 5.10 (1/2), 1 of exactly 5.11 (0/1)
-      const gradeTexts = chosenWorld.gradesToUnlock.map(function (needed) {
-        const finished = Math.min(finishedOfGrade(needed.grade), needed.count);
-        return needed.count + " of exactly " + needed.grade + " (" + finished + "/" + needed.count + ")";
-      });
-      worldInfo.textContent = worldInfo.textContent + ". They must include, without toprope: " + gradeTexts.join(", ");
-    }
+    worldInfo.textContent = "To unlock: " + whatUnlocks(chosenWorld);
     showNoCards();
   }
+}
+
+// What a locked world still needs, in a few words (Amy), like: climbs 6/15, 5.10s 1/2, 5.11s 0/1
+function whatUnlocks(world) {
+  // Most worlds count climbs from every world. World 2 only counts the ones in World 1.
+  const climbsText = world.countsAnyWorld ? "climbs" : worldBefore(world).name + " climbs";
+  const parts = [climbsText + " " + finishedOutOf(climbsTowardUnlocking(world), world.climbsToUnlock)];
+  // Some worlds also need climbs of exactly these grades (steps 67 and 73).
+  for (const needed of world.gradesToUnlock || []) {
+    parts.push(needed.grade + "s " + finishedOutOf(finishedOfGrade(needed.grade), needed.count));
+  }
+  return parts.join(", ");
+}
+
+// Like "1/2". It never says more than you need, like 3/2.
+function finishedOutOf(finished, needed) {
+  return Math.min(finished, needed) + "/" + needed;
 }
 
 // Hide the filters and every card (for a world that's locked, or has no climbs yet).
@@ -285,9 +288,9 @@ function showMyClimbs() {
   } else {
     noMyRoutesText.style.display = "block";
     if (myRoutesSaved()) {
-      noMyRoutesText.textContent = "None of your climbs match.";
+      noMyRoutesText.textContent = "No matches";
     } else {
-      noMyRoutesText.textContent = "You haven't saved any climbs yet. Make one in the Route maker!";
+      noMyRoutesText.textContent = "Make one in the Route maker!";
     }
   }
 }
@@ -318,7 +321,7 @@ function makeRouteCard(oneRoute) {
   name.textContent = oneRoute.name;
 
   const grade = document.createElement("p");
-  grade.textContent = "Grade: " + oneRoute.grade;
+  grade.textContent = oneRoute.grade;
 
   // Your results on this route, if you have any.
   const results = document.createElement("p");
@@ -327,19 +330,17 @@ function makeRouteCard(oneRoute) {
   const highPoint = account.highPoints[oneRoute.id];
   if (record !== undefined) {
     // toFixed(1) shows one number after the dot, like 9.5
-    results.textContent = "\u2713 Completed | Ascents: " + record.ascents + " | Fastest: " + record.fastestTime + " s";
+    results.textContent = "\u2713 " + record.ascents + (record.ascents === 1 ? " ascent" : " ascents") + ", best " + record.fastestTime + " s";
   } else if (isOnlyToproped(oneRoute.id)) {
-    results.textContent = "\u00BD Toproped | Times: " + account.topropeAscents[oneRoute.id]; // \u00BD is a half sign
+    results.textContent = "\u00BD Toproped " + account.topropeAscents[oneRoute.id] + "x"; // \u00BD is a half sign
   } else if (highPoint !== undefined) {
-    results.textContent = "High point: " + highPoint.toFixed(1) + " m";
-  } else {
-    results.textContent = "Not tried yet";
-  }
+    results.textContent = "High: " + highPoint.toFixed(1) + " m";
+  } // not tried yet: it stays empty
 
-  // Clicking anywhere on the card (the Start Climb button too) starts the
+  // Clicking anywhere on the card (the Start button too) starts the
   // climb: main.js zooms in, then starts it (see whenStartClimbPressed).
   const startButton = document.createElement("button");
-  startButton.textContent = startClimbText(); // "Start Climb", or how long to wait
+  startButton.textContent = startClimbText(); // "Start", or how long to wait
   startButton.classList.add("start-climb");   // (stamina.js finds the buttons with this)
   if (isCompleted(oneRoute.id)) {
     startButton.classList.add("sent"); // green: a full ascent (style.css)
@@ -367,11 +368,12 @@ function makeRouteCard(oneRoute) {
   // The Like button shows a full heart when liked, an empty one when not.
   const likeButton = document.createElement("button");
   likeButton.className = "like-button";
+  likeButton.title = "Like"; // shows when you point at the heart
   if (isLiked(oneRoute.id)) {
-    likeButton.textContent = "\u2665 Liked"; // \u2665 is a full heart
+    likeButton.textContent = "\u2665"; // \u2665 is a full heart
     likeButton.classList.add("liked");
   } else {
-    likeButton.textContent = "\u2661 Like";  // \u2661 is an empty heart
+    likeButton.textContent = "\u2661"; // \u2661 is an empty heart
   }
   likeButton.addEventListener("click", function (event) {
     event.stopPropagation(); // a Like click is not a click on the card (no climb starts)
@@ -382,12 +384,6 @@ function makeRouteCard(oneRoute) {
 
   card.appendChild(name);
   card.appendChild(grade);
-  // Routes saved from the route maker say so.
-  if (oneRoute.madeByYou) {
-    const madeBy = document.createElement("p");
-    madeBy.textContent = "Made by you";
-    card.appendChild(madeBy);
-  }
   card.appendChild(results);
   card.appendChild(startButton);
   card.appendChild(likeButton);
@@ -417,7 +413,7 @@ function makeRouteCard(oneRoute) {
       showWorldFunction(oneRoute); // the test climber needs this climb's wall and holds
       const message = await gradeMyRoute(oneRoute, isLong); // maker.js
       if (message === null) {
-        menuMessage.textContent = "Grading was cancelled.";
+        menuMessage.textContent = "Grading cancelled";
       } else {
         menuMessage.textContent = oneRoute.name + ": " + message;
       }
@@ -472,7 +468,7 @@ function makeRouteCard(oneRoute) {
         return;
       }
       deleteMyRoute(oneRoute.id); // second click: delete it (maker.js)
-      menuMessage.textContent = oneRoute.name + " was deleted.";
+      menuMessage.textContent = oneRoute.name + " deleted";
       showMenuScreen(); // (the deleted route might have been the one behind the menu)
     });
     card.appendChild(deleteButton);
@@ -527,7 +523,7 @@ document.getElementById("confirm-yes").addEventListener("click", function () {
   chosenWorld = worlds[0]; // the worlds are locked again, so go back to World 1
   showAccount();    // the stats are all zero now
   showMenuScreen(); // no more Liked or Completed on the cards
-  menuMessage.textContent = "Your account, keys, and the routes you made were reset.";
+  menuMessage.textContent = "Everything was reset";
 });
 
 // Share these with the other files.

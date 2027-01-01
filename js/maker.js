@@ -199,9 +199,9 @@ function moveOldDrafts() {
   }
   localStorage.setItem(draftsKey, JSON.stringify(drafts));
 
-  movedMessage = "Your old drafts are on connected panels now.";
+  movedMessage = "Your old drafts use connected panels now.";
   if (changedNames.length > 0) {
-    movedMessage = movedMessage + " These had corners, so check their shape: " + changedNames.join(", ") + ".";
+    movedMessage = movedMessage + " Check the shape of: " + changedNames.join(", ") + ".";
   }
 }
 
@@ -277,7 +277,7 @@ document.getElementById("maker-copy").addEventListener("click", function () {
   drafts.push(copy);
   useWork(copy);
   showPanelValues();
-  messageText.textContent = "Made a copy: " + copy.name + ".";
+  messageText.textContent = "Copied: " + copy.name;
   playCopyDraft(); // step 42 sound
 });
 
@@ -298,7 +298,7 @@ deleteDraftButton.addEventListener("click", function () {
     disarmReset(); // only one "click again" button at a time
     deleteIsArmed = true;
     deleteDraftButton.textContent = "Delete?";
-    messageText.textContent = "Click Delete? again to delete " + makerRoute.name + ".";
+    messageText.textContent = "Click again to delete " + makerRoute.name;
     return;
   }
   const index = drafts.findIndex(function (draft) {
@@ -312,7 +312,7 @@ deleteDraftButton.addEventListener("click", function () {
   // The one that slid into its place, or the last one if it was at the end.
   useWork(drafts[Math.min(index, drafts.length - 1)]);
   showPanelValues(); // also saves the list without the deleted draft
-  messageText.textContent = "Deleted " + deletedName + ". Opened " + makerRoute.name + ".";
+  messageText.textContent = "Deleted " + deletedName + ", opened " + makerRoute.name;
   playDeleteDraft(); // step 42 sound
 });
 
@@ -325,7 +325,7 @@ document.getElementById("maker-new").addEventListener("click", function () {
   chosenMode = "shape"; // start by shaping the wall, with its one panel picked
   pickedPanelId = "panel1";
   showPanelValues(); // shows the new route (and saves it)
-  messageText.textContent = "Started a new draft: " + work.name + ". Drag a blue dot to reshape the panel, or click a green + to attach another one.";
+  messageText.textContent = "New draft: " + work.name;
   playNewDraft(); // step 41 sound
 });
 
@@ -335,13 +335,13 @@ document.getElementById("maker-open").addEventListener("click", function () {
     return draft.draftId === draftList.value;
   });
   if (work === undefined || work.draftId === openDraftId) {
-    messageText.textContent = "That draft is already open.";
+    messageText.textContent = "Already open";
     return;
   }
   saveMakerWork();
   useWork(work);
   showPanelValues();
-  messageText.textContent = "Opened " + work.name + ".";
+  messageText.textContent = "Opened " + work.name;
   playOpenDraft(); // step 41 sound
 });
 
@@ -364,7 +364,7 @@ const sideButton = document.getElementById("maker-side");
 let chosenSide = "right";
 sideButton.addEventListener("click", function () {
   chosenSide = chosenSide === "right" ? "left" : "right";
-  sideButton.textContent = "Side pulls and gastons face: " + chosenSide;
+  sideButton.textContent = "Faces: " + chosenSide;
   sideButton.blur(); // give the keyboard back to the fly keys
 });
 // Step 64: the shape of new volumes. The pyramid is the shape from step 32.
@@ -553,7 +553,7 @@ renderer.domElement.addEventListener("pointerup", function (event) {
     return;
   }
   if (pieceInFront() !== null) {
-    messageText.textContent = "That's a loose piece. Click it onto the wall first, then put holds on it.";
+    messageText.textContent = "Loose piece: attach it to the wall first";
     return;
   }
   const spot = spotUnderMouse(chosenType);
@@ -605,13 +605,13 @@ function isOnWall(x, y) {
 // movingHold is that hold. volumeId is the volume the spot is on (step 65).
 function whyNotHere(x, y, movingHold = null, volumeId = undefined) {
   if (isOnWall(x, y) === false) {
-    return "That's off the wall.";
+    return "Off the wall";
   }
   const skipped = [movingHold];
   if (volumeId !== undefined) {
     const volume = makerRoute.holds.find(function (hold) { return hold.id === volumeId; });
     if (volumeSurfaceUnder(volume, x, y) === null) {
-      return "That's too close to the volume's edge. Try closer to its middle.";
+      return "Too close to the volume's edge";
     }
     skipped.push(volume); // it's fine to be close to the volume you're on
   }
@@ -619,16 +619,16 @@ function whyNotHere(x, y, movingHold = null, volumeId = undefined) {
   const passengers = movingHold === null ? [] : holdsOnVolume(movingHold);
   skipped.push(...passengers);
   if (holdNear(x, y, tooCloseGap, skipped) !== null) {
-    return "There's already a hold there.";
+    return "Already a hold there";
   }
   for (const passenger of passengers) {
     const newX = passenger.x + x - movingHold.x;
     const newY = passenger.y + y - movingHold.y;
     if (isOnWall(newX, newY) === false) {
-      return "A hold on the volume would be off the wall.";
+      return "Its hold would be off the wall";
     }
     if (holdNear(newX, newY, tooCloseGap, skipped) !== null) {
-      return "A hold on the volume would be too close to another hold.";
+      return "Its hold would be too close to another";
     }
   }
   return "";
@@ -670,8 +670,8 @@ function placeHoldAt(x, y, volumeId) {
   }
   setVolume(hold, volumeId);
   makerRoute.holds.push(hold);
-  const place = volumeId === undefined ? "" : " on the volume " + volumeId;
-  messageText.textContent = "Placed " + id + " (" + typeText + ")" + place + ".";
+  const place = volumeId === undefined ? "" : " on a volume";
+  messageText.textContent = "Placed " + typeText + place;
   playPlaceHold(); // step 40
   return hold;
 }
@@ -742,7 +742,7 @@ function dragHold(event) {
     messageText.textContent = problem; // the hold waits at the last good spot
     return;
   }
-  messageText.textContent = "Moving " + hold.id + ".";
+  messageText.textContent = "Moving...";
   if (x === hold.x && y === hold.y && spot.volumeId === hold.onVolume) {
     return; // it didn't move, so there's nothing to redraw
   }
@@ -769,9 +769,9 @@ function endHoldDrag() {
     return false;
   }
   if (held.hold.x === held.startX && held.hold.y === held.startY && held.hold.onVolume === held.startVolume) {
-    messageText.textContent = held.hold.id + " is back where it was.";
+    messageText.textContent = "Back where it was";
   } else {
-    messageText.textContent = "Moved " + held.hold.id + ".";
+    messageText.textContent = "Moved";
     playPlaceHold();
   }
   refreshHolds(); // saves the draft, and forgets the grade if the hold moved
@@ -796,14 +796,14 @@ function clickWall(x, y, volumeId) {
   }
   if (hold === null) {
     if (chosenMode === "delete") {
-      messageText.textContent = "Click on a hold.";
+      messageText.textContent = "Click a hold";
       return;
     }
     // Set start / Set finish on bare wall (Amy): place a new hold there
     // first, and it becomes the start or finish below. (A full set of 4
     // starts can't take another, so don't place one then.)
     if (chosenMode === "start" && startIds.length === startHoldsNeeded) {
-      messageText.textContent = "You already have " + startHoldsNeeded + " start holds. Click one to take it away first.";
+      messageText.textContent = "Already " + startHoldsNeeded + " starts. Click one to remove it";
       return;
     }
     hold = placeHoldAt(x, y, volumeId);
@@ -827,36 +827,36 @@ function clickWall(x, y, volumeId) {
     if (finishId === hold.id) {
       finishId = null;
     }
-    messageText.textContent = "Deleted " + hold.id + ".";
+    messageText.textContent = "Deleted";
     playDeleteHold(); // step 40
   } else if (chosenMode === "finish") {
     if (startIds.includes(hold.id)) {
-      messageText.textContent = "A start hold can't be the finish.";
+      messageText.textContent = "A start can't be the finish";
       return;
     }
     finishId = hold.id;
-    messageText.textContent = hold.id + " is the finish.";
+    messageText.textContent = "Finish placed";
     playSetHold("finish"); // step 40
   } else if (chosenMode === "start") {
     // Click a hold to make it a start hold; click it again to take that away.
     if (hold.id === finishId) {
-      messageText.textContent = "The finish can't be a start hold.";
+      messageText.textContent = "The finish can't be a start";
       return;
     }
     if (startIds.includes(hold.id)) {
       startIds = startIds.filter(function (id) {
         return id !== hold.id;
       });
-      messageText.textContent = hold.id + " isn't a start hold any more (" + startIds.length + " of " + startHoldsNeeded + ").";
+      messageText.textContent = "Start removed (" + startIds.length + "/" + startHoldsNeeded + ")";
       playSetHold("startOff"); // step 40
     } else {
       if (startIds.length === startHoldsNeeded) {
-        messageText.textContent = "You already have " + startHoldsNeeded + " start holds. Click one to take it away first.";
+        messageText.textContent = "Already " + startHoldsNeeded + " starts. Click one to remove it";
         return;
       }
       // (Starts that are too far apart are caught by the check screen later.)
       startIds.push(hold.id);
-      messageText.textContent = hold.id + " is a start hold (" + startIds.length + " of " + startHoldsNeeded + ").";
+      messageText.textContent = "Start placed (" + startIds.length + "/" + startHoldsNeeded + ")";
       playSetHold("start"); // step 40
     }
   }
@@ -937,7 +937,7 @@ function showChoices() {
   makeChoiceButtons(shapeModeArea, shapeModes,
     function (mode) { return mode.label; },
     function (mode) { return mode.id === chosenMode; },
-    function (mode) { chosenMode = mode.id; messageText.textContent = "Click a panel to pick it."; });
+    function (mode) { chosenMode = mode.id; messageText.textContent = "Click a panel"; });
   makeChoiceButtons(setModeArea, setModes,
     function (mode) { return mode.label; },
     function (mode) { return mode.id === chosenMode; },
@@ -967,7 +967,7 @@ function showShapeTools() {
   if (isPicked) {
     const panel = findPanel(panelWall, pickedPanelId);
     panelAngleBox.value = Number(panel.angle.toFixed(1)); // (a click can make it 87.32145)
-    panelLeanText.textContent = "It's really " + leanText(panelWall, pickedPanelId) + ".";
+    panelLeanText.textContent = "Real angle: " + leanText(panelWall, pickedPanelId);
     deletePanelButton.disabled = panel.attachedTo === undefined; // the first panel stays
     showCornerTools();
   }
@@ -977,9 +977,9 @@ function showShapeTools() {
   undoFixButton.style.display = canUndoFix() ? "inline-block" : "none";
   let problem = "";
   if (findBadPanels(panelWall).length > 0) {
-    problem = "Red panels go through each other or under the floor. Change an angle to fix them.";
+    problem = "Red panels overlap or go under the floor";
   } else if (hasCrack) {
-    problem = "Red lines are cracks: those panels don't really touch, so you can't climb across a wide one.";
+    problem = "Red line = crack between panels";
   }
   panelProblemText.textContent = problem;
   showHelpers(panelWall, isPicked ? pickedPanelId : null, pickedPoint);
@@ -1005,7 +1005,7 @@ function clickToShape() {
     pickedPanelId = attachPanel(makerRoute.panelWall, pickedPanelId, sideNumber); // pick the new one
     playAddPanel();
     rebuildWall();
-    messageText.textContent = "Attached a panel. Drag a ring to fold it.";
+    messageText.textContent = "Panel attached";
     return;
   }
   pickedPanelId = null;
@@ -1013,7 +1013,7 @@ function clickToShape() {
   const piece = pieceInFront();
   if (piece !== null) {
     pickedPieceId = piece.id;
-    messageText.textContent = "Picked a loose piece. Drag the purple ring to tip it or the blue ring to turn it, or drag it to a side of the wall to click it on.";
+    messageText.textContent = "Loose piece: drag it to the wall";
     showShapeTools();
     return;
   }
@@ -1021,9 +1021,9 @@ function clickToShape() {
     pickedPanelId = panelIdAt(clickSpot.x, clickSpot.y); // null if it missed every panel
   }
   if (pickedPanelId === null) {
-    messageText.textContent = "Click a panel to pick it.";
+    messageText.textContent = "Click a panel";
   } else {
-    messageText.textContent = "Picked a panel. Drag the purple ring to tip it or the blue ring to turn it, drag the panel to move it, drag a blue dot to reshape it, or click a + to attach another one.";
+    messageText.textContent = "Panel picked";
   }
   showShapeTools();
 }
@@ -1085,7 +1085,7 @@ function dragCorner(event) {
   const oldX = point.x;
   const oldY = point.y;
   const problem = movePoint(panelWall, draggedPoint, wanted);
-  messageText.textContent = problem === "" ? "Moving a corner." : problem;
+  messageText.textContent = problem === "" ? "Moving a corner" : problem;
   if (point.x === oldX && point.y === oldY) {
     return; // it didn't move, so there's nothing to redraw
   }
@@ -1118,9 +1118,9 @@ function endCornerDrag() {
   if (cornerHasMoved === false) {
     // Just a click: pick the corner.
     pickedPoint = point; // (null for a small white dot)
-    messageText.textContent = "Drag a small white dot to pull out a new corner.";
+    messageText.textContent = "Drag a white dot to add a corner";
     if (point !== null) {
-      messageText.textContent = "Picked a corner. Drag it, or click Remove corner.";
+      messageText.textContent = "Corner picked";
     }
     showShapeTools();
     return;
@@ -1130,7 +1130,7 @@ function endCornerDrag() {
   if (newCornerStart !== null && spot.x === newCornerStart.x && spot.y === newCornerStart.y) {
     removeCorner(makerRoute.panelWall, pickedPanelId, point);
   }
-  messageText.textContent = "Drag a blue dot to move a corner, or a small white dot to add one.";
+  messageText.textContent = "Drag a dot";
   if (cornerPairs.length > 0) {
     moveHoldsBackOn(); // another panel might have followed and got smaller
   }
@@ -1270,13 +1270,13 @@ function dragFold(degrees, isLoose) {
     return areStillTogether(newWall, pair) === false;
   });
   if (click !== null) {
-    messageText.textContent = "Click! Let go to keep the edges together.";
+    messageText.textContent = "Click! Let go to keep it";
   } else if (Math.abs(wanted) > biggestAngle(panel) + foldSnap) {
-    messageText.textContent = "It can't fold more than " + biggestAngle(panel) + "\u00b0.";
+    messageText.textContent = "Most is " + biggestAngle(panel) + "\u00b0";
   } else if (cameApart) {
-    messageText.textContent = "Folding: " + angle + "\u00b0. Edges came apart.";
+    messageText.textContent = angle + "\u00b0, edges apart";
   } else {
-    messageText.textContent = "Folding: " + angle + "\u00b0.";
+    messageText.textContent = angle + "\u00b0";
   }
 
   showTurnedWall(newWall);
@@ -1290,13 +1290,13 @@ function dragTurn(degrees, isLoose) {
   if (panel.attachedTo === undefined) {
     const turnedWall = turnWall(startWall, wanted);
     const isAtEnd = Math.abs(turnedWall.turn) === biggestTurn;
-    messageText.textContent = isAtEnd ? "The wall can't turn more than " + biggestTurn + "\u00b0." :
-      "Turning the whole wall: " + Math.abs(turnedWall.turn) + "\u00b0.";
+    messageText.textContent = isAtEnd ? "Most is " + biggestTurn + "\u00b0" :
+      "Whole wall: " + Math.abs(turnedWall.turn) + "\u00b0";
     showTurnedWall(turnedWall);
     return;
   }
   if (isTooFlatToTurn(panel)) {
-    messageText.textContent = "Fold it with the other ring first. A flat panel can't turn this way.";
+    messageText.textContent = "Fold it with the other ring first";
     return;
   }
 
@@ -1307,9 +1307,9 @@ function dragTurn(degrees, isLoose) {
     const changedIds = panelAndAttached(startWall, pickedPanelId).concat([panel.attachedTo]);
     newWall = followEdges(newWall, changedIds, heldRing.pairs);
   }
-  messageText.textContent = "Turning: " + Math.abs(turned.degrees) + "\u00b0.";
+  messageText.textContent = Math.abs(turned.degrees) + "\u00b0";
   if (turned.degrees !== wanted) {
-    messageText.textContent = "It can't turn more that way: its corners ran out of room.";
+    messageText.textContent = "Can't turn more that way";
   }
 
   // The holds on the turned panels go along.
@@ -1334,7 +1334,7 @@ function dragPieceTurn(degrees) {
     return other.id === piece.id ? Object.assign({}, piece, { matrix: matrix.toArray() }) : other;
   });
   const isTipping = heldRing.ring.kind === "tip piece";
-  messageText.textContent = (isTipping ? "Tipping: " : "Turning: ") + wanted + "\u00b0.";
+  messageText.textContent = wanted + "\u00b0";
   showShapeTools();
 }
 
@@ -1517,7 +1517,7 @@ function tryToClick(closest) {
     showWallAndHolds(pulled.rest, pulled.restHolds);
     showInHand(true);
     markSide(null, false);
-    messageText.textContent = "Drag it to a side of the wall to click it on, or let go to leave it here.";
+    messageText.textContent = "Drag it to a side of the wall";
     return;
   }
   const isHome = isOldPlace(closest);
@@ -1532,7 +1532,7 @@ function tryToClick(closest) {
     messageText.textContent = heldPanel.result.problem;
   } else {
     showWallAndHolds(heldPanel.result.panelWall, heldPanel.result.holds);
-    messageText.textContent = isHome ? "This is where it was." : "Click! Let go to keep it here.";
+    messageText.textContent = isHome ? "Where it was" : "Click! Let go to keep it";
     if (isHome === false) {
       playAddPanel();
     }
@@ -1582,7 +1582,7 @@ function endPanelDrag(isKept) {
     makerRoute.holds = result.holds;
     loosePieces = otherPieces(pieceId);
     pickedPanelId = result.clickedId;
-    messageText.textContent = "Clicked it on. Change its angle to fold it.";
+    messageText.textContent = "Attached";
   } else if (isKept && result === null) {
     // Not close to any side: it floats here now.
     const newId = pieceId === null ? nameForPiece() : pieceId;
@@ -1590,14 +1590,14 @@ function endPanelDrag(isKept) {
     makerRoute.holds = pulled.restHolds;
     loosePieces = otherPieces(pieceId).concat(letGoOfPiece(pulled, newId));
     pickedPieceId = newId;
-    messageText.textContent = "It's a loose piece now. It isn't part of the climb until you click it on.";
+    messageText.textContent = "Loose piece: not part of the climb";
   } else {
     // It didn't fit, or it's back in its old place: everything is like before.
     makerRoute.panelWall = oldWall;
     makerRoute.holds = oldHolds;
     pickedPanelId = id;
     pickedPieceId = pieceId;
-    messageText.textContent = clicksOn ? "It's back where it was." : "It didn't fit there, so it went back.";
+    messageText.textContent = clicksOn ? "Back where it was" : "Didn't fit, so it went back";
   }
   clearHand();
   matchStartsToHolds();
@@ -1646,7 +1646,7 @@ document.getElementById("maker-piece-add").addEventListener("click", function ()
   playAddPanel();
   showChoices();
   saveMakerWork();
-  messageText.textContent = "Added a loose piece beside the wall. Drag it to a side to click it on.";
+  messageText.textContent = "Piece added: drag it to the wall";
 });
 
 // Delete piece: two clicks, like Delete panel.
@@ -1663,11 +1663,11 @@ deletePieceButton.addEventListener("click", function () {
     disarmReset();
     deletePieceIsArmed = true;
     deletePieceButton.textContent = "Delete?";
-    messageText.textContent = "Click Delete? again to delete this loose piece and its holds.";
+    messageText.textContent = "Click again to delete the piece and its holds";
     return;
   }
   loosePieces = otherPieces(pickedPieceId);
-  messageText.textContent = "Deleted the loose piece.";
+  messageText.textContent = "Piece deleted";
   playRemovePanel();
   showShapeTools();
   saveMakerWork();
@@ -1680,7 +1680,7 @@ function showCornerTools() {
   if (panel.points.includes(pickedPoint) === false) {
     pickedPoint = null;
   }
-  cornerCountText.textContent = "Corners: " + panel.points.length + " (3 to 8)";
+  cornerCountText.textContent = "Corners: " + panel.points.length + "/8";
   removeCornerButton.disabled = pickedPoint === null;
 }
 
@@ -1693,7 +1693,7 @@ removeCornerButton.addEventListener("click", function () {
   }
   removeCorner(makerRoute.panelWall, pickedPanelId, pickedPoint);
   pickedPoint = null;
-  messageText.textContent = "Removed the corner.";
+  messageText.textContent = "Corner removed";
   playRemovePanel();
   rebuildWall();
 });
@@ -1722,9 +1722,9 @@ deletePanelButton.addEventListener("click", function () {
     disarmReset();
     deletePanelIsArmed = true;
     deletePanelButton.textContent = "Delete?";
-    messageText.textContent = "Click Delete? again to delete this panel and its holds.";
+    messageText.textContent = "Click again to delete the panel and its holds";
     if (panelCount > 1) {
-      messageText.textContent = "Click Delete? again to delete " + panelCount + " panels (this one and the ones attached after it) and their holds.";
+      messageText.textContent = "Click again to delete " + panelCount + " panels and their holds";
     }
     return;
   }
@@ -1732,7 +1732,7 @@ deletePanelButton.addEventListener("click", function () {
   const parentId = findPanel(makerRoute.panelWall, pickedPanelId).attachedTo;
   deletePanel(makerRoute.panelWall, pickedPanelId);
   pickedPanelId = parentId;
-  messageText.textContent = panelCount === 1 ? "Deleted the panel." : "Deleted " + panelCount + " panels.";
+  messageText.textContent = panelCount === 1 ? "Panel deleted" : panelCount + " panels deleted";
   playRemovePanel();
   rebuildWall();
 });
@@ -1763,12 +1763,12 @@ fixCrackButton.addEventListener("click", function () {
   disarmReset();
   const fixedWall = fixCrack(makerRoute.panelWall);
   if (fixedWall === null) {
-    messageText.textContent = "Couldn't find a way to fix this crack. Try changing an angle or moving a corner yourself.";
+    messageText.textContent = "Can't fix it. Try an angle or a corner";
     return;
   }
   const before = climbAsText();
   makerRoute.panelWall = fixedWall;
-  messageText.textContent = "Fixed a crack. Don't like the new shape? Click Undo fix.";
+  messageText.textContent = "Crack fixed";
   playAddPanel();
   buildWall(); // so moveHoldsBackOn asks about the new wall
   moveHoldsBackOn();
@@ -1785,7 +1785,7 @@ undoFixButton.addEventListener("click", function () {
   startIds = old.startIds;
   finishId = old.finishId;
   lastFix = null;
-  messageText.textContent = "Put the wall back how it was.";
+  messageText.textContent = "Fix undone";
   playRemovePanel();
   rebuildWall();
 });
@@ -1819,7 +1819,7 @@ function removeHoldsOffTheWall() {
   if (finishId !== null && keptIds.includes(finishId) === false) {
     finishId = null;
   }
-  messageText.textContent = "Removed " + removedCount + " holds that weren't on the wall any more.";
+  messageText.textContent = "Removed " + removedCount + " holds that were off the wall";
   saveMakerWork();
 }
 
@@ -1978,12 +1978,12 @@ resetButton.addEventListener("click", function () {
     disarmDeleteDraft(); // only one "click again" button at a time
     resetIsArmed = true;
     resetButton.textContent = "Click again to erase";
-    messageText.textContent = "Click Reset climb again to erase this route.";
+    messageText.textContent = "Click again to erase this route";
     return;
   }
   clearMakerRoute();
   showPanelValues();
-  messageText.textContent = "The route was erased. Start a new one!";
+  messageText.textContent = "Route erased";
 });
 
 // Reset account (menu.js) erases the maker's route and your saved routes too.
@@ -2034,24 +2034,24 @@ document.getElementById("maker-back").addEventListener("click", function () {
 // Every check, as a list like [{ text: "Has a finish hold", passed: true }].
 function routeChecks() {
   const checks = [];
-  checks.push({ text: "The route has a name", passed: makerRoute.name.trim() !== "" });
+  checks.push({ text: "Name", passed: makerRoute.name.trim() !== "" });
   const allStartsSet = startIds.length === startHoldsNeeded;
   checks.push({
-    text: "There are " + startHoldsNeeded + " start holds (you have " + startIds.length + ")",
+    text: "Start holds: " + startIds.length + "/" + startHoldsNeeded,
     passed: allStartsSet
   });
-  checks.push({ text: "There is a finish hold", passed: finishId !== null });
+  checks.push({ text: "Finish hold", passed: finishId !== null });
   checks.push({
-    text: "No panels go through each other or under the floor (they're red)",
+    text: "No red panels",
     passed: findBadPanels(makerRoute.panelWall).length === 0
   });
   // The reach check only works once all four starts are set. Then the
   // game picks which limb goes on which start hold (assignStarts).
   if (allStartsSet) {
     assignStarts();
-    checks.push({ text: "The starts are close enough to reach", passed: startsAreReachable() });
+    checks.push({ text: "Starts in reach", passed: startsAreReachable() });
   } else {
-    checks.push({ text: "The starts are close enough to reach (set all four starts first)", passed: false });
+    checks.push({ text: "Starts in reach (set all four first)", passed: false });
   }
   return checks;
 }
@@ -2134,13 +2134,13 @@ function forgetOldGrade() {
   // Only a climb with a grade has a way up to watch.
   watchButton.style.display = makerRoute.difficulty === undefined ? "none" : "";
   problemButton.style.display = needsLongGrade() ? "" : "none";
-  document.getElementById("maker-grade-button").textContent = needsLongGrade() ? "Long grade" : "Grade my climb";
+  document.getElementById("maker-grade-button").textContent = needsLongGrade() ? "Long grade" : "Grade";
   if (partsWhenGraded === null) {
-    gradeText.textContent = "not graded yet";
+    gradeText.textContent = "none";
   } else if (makerRoute.difficulty === undefined) {
-    gradeText.textContent = "? (no way up found)";
+    gradeText.textContent = "?";
   } else {
-    gradeText.textContent = makerRoute.grade + " (score " + makerRoute.difficulty + ")";
+    gradeText.textContent = makerRoute.grade + " (" + makerRoute.difficulty + ")";
   }
 }
 
@@ -2153,7 +2153,7 @@ let stopMeasuring = false; // the Cancel button sets this to true
 function showMeasuringTime(seconds) {
   const minutes = Math.floor(seconds / 60);
   const rest = String(seconds % 60).padStart(2, "0"); // 5 -> "05"
-  measuringTime.textContent = "Time: " + minutes + ":" + rest;
+  measuringTime.textContent = minutes + ":" + rest;
 }
 
 document.getElementById("maker-measuring-cancel").addEventListener("click", function () {
@@ -2170,8 +2170,8 @@ document.getElementById("maker-measuring-cancel").addEventListener("click", func
 async function gradeWithPopup(route, isLong) {
   stopMeasuring = false;
   measuringText.textContent = isLong
-    ? "The test climber is trying every move it can to get up. This can take up to 10 minutes. You can use other tabs, but don't close or refresh this one."
-    : "The test climber is looking for the easiest way up. Big walls with lots of holds can take up to 2 minutes.";
+    ? "Up to 10 minutes. Don't close this tab."
+    : "Up to 2 minutes";
   showMeasuringTime(0);
   measuringPopup.style.display = "block";
   // Move the keyboard to Cancel, so Enter can't press the grade button again.
@@ -2208,14 +2208,14 @@ async function gradeWithPopup(route, isLong) {
   }
 
   if (result.ranOutOfTime) {
-    return "The test climber ran out of time, so the grade is \"?\".";
+    return "Grade: ? (out of time)";
   }
   if (result.score === null) {
-    return "The test climber found no way up, so the grade is \"?\".";
+    return "Grade: ? (no way up)";
   }
-  let message = "This climb is " + result.grade + ", with a score of " + result.score + ".";
+  let message = "Grade: " + result.grade + " (" + result.score + ")";
   if (result.usedSpecialMoves) {
-    message = message + (isLong ? " It needs special moves." : " It needs a jump or cutting feet.");
+    message = message + (isLong ? ", special moves" : ", jump or cut feet");
   }
   return message;
 }
@@ -2224,7 +2224,7 @@ async function gradeWithPopup(route, isLong) {
 // a climb that got a "?", so that one always runs.)
 async function measureGrade(isLong) {
   if (partsWhenGraded !== null && isLong === false) {
-    return "This climb is " + gradeText.textContent + ".";
+    return "Grade: " + gradeText.textContent;
   }
   const message = await gradeWithPopup(makerRoute, isLong);
   if (message !== null) {
@@ -2240,7 +2240,7 @@ document.getElementById("maker-grade-button").addEventListener("click", async fu
   }
   // The button says "Long grade" when the last grade was "?" (see forgetOldGrade).
   const message = await measureGrade(needsLongGrade());
-  messageText.textContent = message === null ? "Grading was cancelled." : message;
+  messageText.textContent = message === null ? "Grading cancelled" : message;
 });
 
 // --- The Watch button (Amy): see the climber go up the way the grader found. ---
@@ -2257,7 +2257,7 @@ function replayWithPopup(route) {
   document.getElementById("watch-stop").focus(); // so Enter can't press Watch again
   return new Promise(function (resolve) {
     startReplay(route.wayUp, function (moveNumber) {
-      watchText.textContent = "Move " + moveNumber + " of " + (route.wayUp.length - 1);
+      watchText.textContent = "Move " + moveNumber + "/" + (route.wayUp.length - 1);
     }, function () {
       watchPopup.style.display = "none";
       tools.stopWatching();
@@ -2278,16 +2278,16 @@ async function watchRoute(route) {
     // still tries the normal moves first, so other climbs are just as quick.)
     const message = await gradeWithPopup(route, true);
     if (message === null) {
-      return "Grading was cancelled.";
+      return "Grading cancelled";
     }
     if (route.wayUp === undefined) {
       route.grade = oldGrade; // keep the grade it had
       route.difficulty = oldScore;
-      return "The test climber found no way up this time, so there's nothing to watch.";
+      return "No way up found, nothing to watch";
     }
   }
   await replayWithPopup(route);
-  return "This climb is " + route.grade + " (score " + route.difficulty + ").";
+  return "Grade: " + route.grade + " (" + route.difficulty + ")";
 }
 
 watchButton.addEventListener("click", async function () {
@@ -2314,13 +2314,11 @@ document.getElementById("problem-close").addEventListener("click", function () {
 // done when you press Close.
 function problemWithPopup(route) {
   const stuck = route.stuck;
-  problemText.textContent = "This is the closest the test climber got to the finish. " + (stuck.ranOutOfTime
-    ? "It didn't get a hand on the red hold yet."
-    : "It couldn't get a hand on the red hold next.");
-  problemReason.textContent = "From here: " + stuck.reason;
+  problemText.textContent = "Can't get the red hold";
+  problemReason.textContent = "Why: " + stuck.reason;
   problemHint.textContent = stuck.ranOutOfTime
-    ? "It ran out of time, so there might still be a way up."
-    : "Look lower down too. Sometimes the real problem is a missing foothold.";
+    ? "It ran out of time, so there might be a way"
+    : "Maybe a foothold is missing";
   const before = saveClimber();
   putClimberIn(stuck.position);
   updateClimber();
@@ -2348,14 +2346,14 @@ async function showProblem(route) {
   if (route.stuck === undefined) {
     const message = await gradeWithPopup(route, false);
     if (message === null) {
-      return "Grading was cancelled.";
+      return "Grading cancelled";
     }
     if (route.stuck === undefined) {
       return message; // no problem after all: it got a grade
     }
   }
   await problemWithPopup(route);
-  return "Try moving or adding a hold there, or press Long grade to try every move.";
+  return "Move or add a hold, or try Long grade";
 }
 
 problemButton.addEventListener("click", async function () {
@@ -2449,7 +2447,7 @@ function finishedRoute() {
     wayUp: wayUpWithNewIds(makerRoute.wayUp, newIds),
     stuck: stuckWithNewIds(makerRoute.stuck, newIds),
     holdColor: makerRoute.holdColor,
-    madeByYou: true, // the menu card says "Made by you"
+    madeByYou: true, // it goes in My climbs
     // A full copy, so changing the draft later can't change the saved climb.
     panelWall: JSON.parse(JSON.stringify(makerRoute.panelWall)),
     startPositions: {
@@ -2468,7 +2466,7 @@ document.getElementById("maker-save").addEventListener("click", async function (
   }
   const gradeMessage = await measureGrade(false); // (never a long grade: saving would take too long)
   if (gradeMessage === null) {
-    messageText.textContent = "Grading was cancelled, so the climb wasn't saved.";
+    messageText.textContent = "Grading cancelled, not saved";
     return;
   }
   const route = finishedRoute();
@@ -2486,10 +2484,10 @@ document.getElementById("maker-save").addEventListener("click", async function (
   });
   if (oldIndex === -1) {
     allRoutes.push(route);
-    messageText.textContent = "Saved " + route.name + " to the menu! " + gradeMessage;
+    messageText.textContent = "Saved " + route.name + ". " + gradeMessage;
   } else {
     allRoutes[oldIndex] = route;
-    messageText.textContent = "Updated " + route.name + " in the menu. " + gradeMessage;
+    messageText.textContent = "Updated " + route.name + ". " + gradeMessage;
   }
 });
 
@@ -2576,8 +2574,7 @@ function editMyRoute(route) {
   // The draft is different, so ask. (With more than one, the newest: it's last.)
   routeToEdit = route;
   draftOfRoute = sameName[sameName.length - 1];
-  editText.textContent = "Your draft of " + route.name + " is different from the climb in the menu. " +
-    "If you open the menu version, your draft is kept too.";
+  editText.textContent = "Your draft of " + route.name + " is different. Both are kept.";
   editPopup.style.display = "block";
 }
 
@@ -2636,9 +2633,9 @@ function openSavedVersion(route) {
 }
 
 function showEditMessage(route) {
-  let message = "Editing " + route.name + ". Press Save to menu when you're done. With a new name, it's saved as a new climb.";
+  let message = "Editing " + route.name + " (new name = new climb)";
   if (route.panelWall === undefined && keepsItsShape(route) === false) {
-    message = message + " Its old wall had corners, so check the shape.";
+    message = message + ". Check the wall's shape";
   }
   messageText.textContent = message;
   playOpenDraft();

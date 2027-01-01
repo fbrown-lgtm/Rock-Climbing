@@ -51,7 +51,7 @@ function loadAccount() {
       throw new Error("The saved account is missing its parts.");
     }
     if (saved.version !== accountVersion) {
-      menuMessage.textContent = "The climbs were regraded, so your account was reset.";
+      menuMessage.textContent = "Climbs regraded: account reset";
       const fresh = makeNewAccount();
       localStorage.setItem(saveKey, JSON.stringify(fresh));
       return fresh;
@@ -70,7 +70,7 @@ function loadAccount() {
     }
     return saved;
   } catch (error) {
-    menuMessage.textContent = "Your saved data couldn't be read, so a fresh account was started.";
+    menuMessage.textContent = "Couldn't read your saved data: new account started";
     return makeNewAccount();
   }
 }
@@ -248,20 +248,25 @@ function addTableRow(table, cellType, texts) {
 function showAccount() {
   accountStats.innerHTML = ""; // clear the old numbers
 
-  addStatLine("Total ascents: " + account.totalAscents);
-  // Every grade from 5.0 to 5.15, with 0 for a grade you haven't climbed.
+  addStatLine("Ascents: " + account.totalAscents);
+  // Only the grades you have climbed, like "5.4: 2 | 5.7: 1".
   const gradeList = ["5.0", "5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8", "5.9", "5.10", "5.11", "5.12", "5.13", "5.14", "5.15"];
-  const gradeCounts = gradeList.map(function (grade) {
-    return grade + ": " + (account.ascentsByDifficulty[grade] || 0);
+  const climbedGrades = gradeList.filter(function (grade) {
+    return account.ascentsByDifficulty[grade] > 0;
   });
-  addStatLine(gradeCounts.join(" | "));
+  const gradeCounts = climbedGrades.map(function (grade) {
+    return grade + ": " + account.ascentsByDifficulty[grade];
+  });
+  if (gradeCounts.length > 0) {
+    addStatLine(gradeCounts.join(" | "));
+  }
   let topropeTotal = 0;
   for (const times of Object.values(account.topropeAscents)) {
     topropeTotal = topropeTotal + times;
   }
-  addStatLine("Toprope ascents: " + topropeTotal);
-  addStatLine("Total falls: " + account.totalFalls);
-  addStatLine("Time climbed: " + formatTime(account.timeClimbed));
+  addStatLine("Toproped: " + topropeTotal);
+  addStatLine("Falls: " + account.totalFalls);
+  addStatLine("Time: " + formatTime(account.timeClimbed));
 
   // The names of the liked routes, joined with commas.
   const likedNames = [];
@@ -271,9 +276,9 @@ function showAccount() {
     }
   }
   if (likedNames.length === 0) {
-    addStatLine("Liked routes: none yet");
+    addStatLine("Liked: none");
   } else {
-    addStatLine("Liked routes: " + likedNames.join(", "));
+    addStatLine("Liked: " + likedNames.join(", "));
   }
 
   // A table with one row per route: high point, ascents, fastest time.

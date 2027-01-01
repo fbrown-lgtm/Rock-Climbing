@@ -9,10 +9,11 @@ import { game } from "./state.js";
 import { scene } from "./scene.js";
 import { bending, fallBody } from "./bend.js";
 import { wallPoint, wallDistanceOnRay, pushOutOfWall } from "./wall.js";
-import { volumeSpotUnderLaser } from "./holds.js";
+import { volumeSpotUnderLaser, scaledHoldFrontAt } from "./holds.js";
 import { shownBody, markerList } from "./climber.js";
 import { fallingLimbFor, drawFallingLimb } from "./fall.js";
-import { placeBelayer, setBelayerVisible } from "./belayer.js";
+import { addBrakeRope, placeBelayer, setBelayerVisible } from "./belayer.js";
+import { makeKnot, knotLength } from "./gear.js";
 
 // --- Drawing the rope ---
 
@@ -28,6 +29,12 @@ const metalMaterial = new THREE.MeshStandardMaterial({ color: "#8a8f98", metalne
 const pieceShape = new THREE.CylinderGeometry(ropeThickness, ropeThickness, 1, 6);
 const climberRope = []; // from the climber to the clip
 const belayRope = [];   // from the belayer to the clip
+
+addBrakeRope(ropeMaterial, ropeThickness); // the belayer's end of the rope
+
+// The figure eight knot that ties the rope to your harness (Amy, see gear.js). Looks only.
+const figureEight = makeKnot(ropeMaterial);
+scene.add(figureEight);
 
 // The clip above the finish hold (Amy): a plate bolted to the wall, a bar coming
 // away from it, a blue strap hanging from the bar, and a metal clip on the strap.
@@ -170,6 +177,22 @@ function drawRope(pieces, spots) {
   }
 }
 
+// Draw the climber's half of the rope, with the knot at its end. The last spot is your waist.
+// The knot takes up the last bit of the rope, so the rope stops where the knot starts.
+function drawClimberRope(spots) {
+  const waistSpot = spots[spots.length - 1];
+  const ropeLeft = spots.slice(0, -1);
+  // Take away the spots that are inside the knot (but always keep one).
+  while (ropeLeft.length > 1 && ropeLeft[ropeLeft.length - 1].distanceTo(waistSpot) <= knotLength) {
+    ropeLeft.pop();
+  }
+  const along = ropeLeft[ropeLeft.length - 1].clone().sub(waistSpot).normalize(); // from you to the rope
+  figureEight.position.copy(waistSpot);
+  figureEight.quaternion.setFromUnitVectors(up, along);
+  const knotTop = waistSpot.clone().addScaledVector(along, knotLength);
+  drawRope(climberRope, [...ropeLeft, knotTop]);
+}
+
 // Make a rope thinner. thickness 1 is normal, and 0.8 is 80% as thick.
 function thinRope(pieces, thickness) {
   const wide = Math.min(thickness, 1); // (a loose rope isn't thicker than normal)
@@ -205,10 +228,14 @@ function setUpRope() {
     return hold.id === game.route.startPositions.rightFoot;
   });
   const spot = wallPoint(start.x, start.y, 0.15);
+  if (ropeKind === "lead") {
+    setUpLeadBelayer(spot);
+    return;
+  }
   spot.x = spot.x + belayerSide;
   spot.z = spot.z + belayerBack;
   // Where the wall sticks out more, they stand further back.
-  for (const height of [0.3, 0.9, 1.5, 1.8]) {
+  for (const height of bodyHeights) {
     spot.z = Math.max(spot.z, wallOutAt(spot.x, height) + belayerRoom);
   }
   // They turn toward the start holds a little.
@@ -218,10 +245,153 @@ function setUpRope() {
     drawRope(belayRope, ropeSpots(belayerKnot, clipSide(anchor, 1))); // out of the front of the clip
   }
 }
+const bodyHeights = [0.3, 0.9, 1.5, 1.8]; // the belayer's feet, waist, chest and head
 const belayerSide = 1.2; // meters to the right of the right foot's start hold
 const belayerBack = 1.2; // meters out from the wall
 const belayerRoom = 0.6; // never closer to the wall than this
 const belayerTurn = 0.5; // radians, about 30 degrees
+
+// --- The belayer on lead (Amy) ---
+// They stand closer to the wall than on a toprope. When the rope from them to your first clip
+// is in your way, they walk sideways to a spot where it isn't.
+
+const leadRoom = 0.6;       // meters from the wall
+const walkSpeed = 1.2;      // meters per second
+const spotsApart = 0.2;     // the spots where they can stand are this far apart
+const farthestSide = 2.4;   // and this far to the left or right of the start, at most
+const ropeTooClose = 0.25;  // closer to you than this, the rope is in your way
+const ropeFarEnough = 0.4;  // they look for a spot where it's at least this far away
+const worthWalking = 0.1;   // a new spot has to be this much better
+const roomForClimber = 0.9; // while you're low, they stay this far to the side of you
+const lowHeight = 2.8;      // low = the middle of your body is below this
+
+// The belayer on lead: start is the spot of your right foot's start hold, x is where they are,
+// goalX is where they're walking to, out is how far out they stand, walked is how many meters
+// they've walked, and turn is which way they face.
+let leadBelayer = null;
+
+function setUpLeadBelayer(start) {
+  const x = start.x + belayerSide;
+  leadBelayer = { start: start, x: x, goalX: x, out: 0, walked: 0, turn: belayerTurn };
+  leadBelayer.out = leadBelayerOut(x);
+  placeLeadBelayer();
+}
+
+// How far out do they stand at this x? In front of the wall, and of big holds and volumes.
+function leadBelayerOut(x) {
+  let out = -Infinity;
+  for (const height of bodyHeights) {
+    const holdFront = Math.max(scaledHoldFrontAt(x, height) - 0.15, 0); // 0.15 = the front of the wall
+    out = Math.max(out, wallOutAt(x, height) + holdFront + leadRoom);
+  }
+  if (out === -Infinity) {
+    out = leadBelayer.start.z + leadRoom; // no wall here, they're standing past its end
+  }
+  // Walking past while you're low? Then they go around you.
+  if (isTooCloseToClimber(x)) {
+    out = Math.max(out, shownBody.position.z + roomForClimber);
+  }
+  return out;
+}
+
+function placeLeadBelayer() {
+  const spot = new THREE.Vector3(leadBelayer.x, 0, leadBelayer.out);
+  const turn = new THREE.Quaternion().setFromAxisAngle(up, leadBelayer.turn);
+  const isWalking = leadBelayer.x !== leadBelayer.goalX;
+  belayerKnot = placeBelayer(spot, turn, isWalking ? leadBelayer.walked : 0);
+  clipsDrawn = null; // their part of the rope has to be drawn again
+}
+
+// Called every frame on lead. ropeEnd is where the rope from the belayer goes: your first clip,
+// or undefined if nothing is clipped. Then they stand at the start, also after you hit the ground.
+function moveLeadBelayer(seconds, ropeEnd) {
+  if (ropeEnd === undefined) {
+    leadBelayer.goalX = leadBelayer.start.x + belayerSide;
+  } else if (ropeDistanceFrom(leadBelayer.goalX, ropeEnd) < ropeTooClose) {
+    const best = bestBelaySpot(ropeEnd);
+    // Only go if it really helps, or they'd keep walking back and forth.
+    if (ropeDistanceFrom(best, ropeEnd) > ropeDistanceFrom(leadBelayer.goalX, ropeEnd) + worthWalking) {
+      leadBelayer.goalX = best;
+    }
+  }
+
+  // Walk toward the goal, but not past it.
+  const left = leadBelayer.goalX - leadBelayer.x;
+  const step = Math.min(walkSpeed * seconds, Math.abs(left));
+  const isThere = step === Math.abs(left);
+  leadBelayer.x = isThere ? leadBelayer.goalX : leadBelayer.x + Math.sign(left) * step;
+  leadBelayer.walked = leadBelayer.walked + step;
+
+  // Turn toward you, and step back or closer if the wall's shape asks for it. Both go a part
+  // of the way each frame, so they're smooth.
+  const part = 1 - Math.exp(-5 * seconds);
+  const side = THREE.MathUtils.clamp(leadBelayer.x - shownBody.position.x, -1, 1); // 1 = right of you
+  const turnChange = (side * belayerTurn - leadBelayer.turn) * part;
+  const outChange = (leadBelayerOut(leadBelayer.x) - leadBelayer.out) * part;
+  leadBelayer.turn = leadBelayer.turn + turnChange;
+  leadBelayer.out = leadBelayer.out + outChange;
+  if (step > 0 || Math.abs(turnChange) > 0.0001 || Math.abs(outChange) > 0.0001) {
+    placeLeadBelayer();
+  }
+}
+
+// The closest spot where the rope is out of your way. If there's no spot like that, it's the
+// one where the rope is the farthest from you.
+function bestBelaySpot(ropeEnd) {
+  let best = leadBelayer.goalX;
+  let bestScore = -Infinity;
+  for (let side = -farthestSide; side <= farthestSide + 0.01; side = side + spotsApart) {
+    const x = leadBelayer.start.x + side;
+    const distance = Math.min(ropeDistanceFrom(x, ropeEnd), ropeFarEnough); // farther isn't better
+    const score = distance - 0.01 * Math.abs(x - leadBelayer.x);            // but a short walk is
+    if (wallOutAt(x, 0.9) !== -Infinity && score > bestScore) {
+      best = x;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+// If the belayer stands at this x, how close does the rope get to you? Seen from the front, so
+// only x and y count: a rope in front of you is in the way too. (Below 0 = they'd be standing
+// where you are.)
+function ropeDistanceFrom(x, ropeEnd) {
+  if (isTooCloseToClimber(x)) {
+    return Math.abs(x - shownBody.position.x) - roomForClimber;
+  }
+  const low = new THREE.Vector2(x, knotHeight);
+  const high = new THREE.Vector2(ropeEnd.x, ropeEnd.y);
+  let closest = Infinity;
+  for (const spot of climberSpots()) {
+    closest = Math.min(closest, distanceToLine(spot, low, high));
+  }
+  return closest;
+}
+
+// Are you still low, and would the belayer be standing right where you are?
+function isTooCloseToClimber(x) {
+  return shownBody.position.y < lowHeight && Math.abs(x - shownBody.position.x) < roomForClimber;
+}
+
+const knotHeight = 1.05; // how high the rope is at the belayer's waist
+
+// The spots on your body that the rope shouldn't cross: the hands and feet, the middle and the head.
+function climberSpots() {
+  const spots = markerList.map(function (cube) {
+    return cube.position;
+  });
+  const head = new THREE.Vector3(0, 0.5, 0).applyQuaternion(shownBody.quaternion).add(shownBody.position);
+  return [...spots, shownBody.position, head];
+}
+
+// How far is a spot from the straight line between two others? (Seen from the front.)
+function distanceToLine(spot, from, to) {
+  const line = to.clone().sub(from);
+  const arrow = new THREE.Vector2(spot.x, spot.y).sub(from);
+  // How far along the line is the closest place? 0 = at from, 1 = at to.
+  const along = THREE.MathUtils.clamp(arrow.dot(line) / line.lengthSq(), 0, 1);
+  return arrow.sub(line.multiplyScalar(along)).length();
+}
 
 // Where the knot at your waist is right now. body is the body you see (to draw the rope),
 // or fallBody (for the rules, see bend.js).
@@ -231,9 +401,11 @@ function knotSpot(body) {
 
 // Called every frame, after the climber has been drawn. clipSpots is only for lead:
 // the spots where the rope goes through the clips you clipped, from low to high, and
-// the hand that is bringing the rope to a clip (null = no hand is).
-function updateRope(isVisible, clipSpots, clippingHand) {
+// the hand that is bringing the rope to a clip (null = no hand is). seconds is the time since
+// the last frame.
+function updateRope(isVisible, clipSpots, clippingHand, seconds) {
   setBelayerVisible(isVisible);
+  figureEight.visible = isVisible;
   for (const part of clipParts) {
     part.visible = isVisible && game.rope === "toprope"; // the clip at the top
   }
@@ -249,10 +421,11 @@ function updateRope(isVisible, clipSpots, clippingHand) {
   }
   const knot = knotSpot(shownBody);
   if (ropeKind === "lead") {
+    moveLeadBelayer(seconds, clipSpots[0]);
     drawLeadRope(knot, clipSpots, clippingHand);
     return;
   }
-  drawRope(climberRope, ropeSpots(knot, clipSide(anchor, -1))); // out of the back of the clip
+  drawClimberRope(ropeSpots(knot, clipSide(anchor, -1)).reverse()); // out of the back of the clip
 }
 
 // On lead: from the belayer through every clip in the rope, and on to the climber.
@@ -282,7 +455,7 @@ function drawLeadRope(knot, clipSpots, clippingHand) {
         length = Math.min(length, lengthOf(spotsBetween(last, knot))); // swinging keeps it tight
       }
     }
-    drawRope(climberRope, saggingSpots(last, knot, length));
+    drawClimberRope(saggingSpots(last, knot, length));
     if (hanging !== null) {
       thinRope(climberRope, length / last.distanceTo(knot)); // a stretched rope gets thinner
     }
@@ -290,7 +463,7 @@ function drawLeadRope(knot, clipSpots, clippingHand) {
   }
   // The hand holds the rope (Amy): from the last clip up to the hand, and back down to the waist.
   const inHand = handWithRope(clippingHand);
-  drawRope(climberRope, [...spotsBetween(last, inHand), ...spotsBetween(inHand, knot).slice(1)]);
+  drawClimberRope([...spotsBetween(last, inHand), ...spotsBetween(inHand, knot).slice(1)]);
 }
 
 // --- The sag in a loose rope (Amy) ---

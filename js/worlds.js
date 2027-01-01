@@ -110,8 +110,7 @@ export const worlds = [
     ],
     climbsToUnlock: 15, // Amy (2026-12-31): 15 climbs from any world...
     countsAnyWorld: true,
-    gradesToUnlock: [{ grade: "5.10", count: 2 }, { grade: "5.11", count: 1 }], // ...two 5.10s and a 5.11 are part of them
-    isOpenForNow: true // take this line away when Amy has tried all 12 climbs
+    gradesToUnlock: [{ grade: "5.10", count: 2 }, { grade: "5.11", count: 1 }] // ...two 5.10s and a 5.11 are part of them
   }
 ];
 
@@ -130,6 +129,7 @@ export function isPartOfWorld(route, world) {
 
 // How many of this world's routes have you finished? A climb you only finished
 // on a toprope counts as half (step 69), so this can be a number like 5.5.
+// (That's for the "Finished 5.5 of 11 climbs" text. Unlocking worlds is different, see below.)
 export function finishedClimbsIn(world) {
   let count = 0;
   for (const routeId of world.routeIds) {
@@ -151,28 +151,33 @@ export function worldBefore(world) {
   return worlds[place - 1];
 }
 
+// Does this climb count for unlocking worlds? Yes if you finished it, and a toprope
+// counts just as much as a full ascent here (Amy).
+function countsForUnlocking(routeId) {
+  return isCompleted(routeId) || isOnlyToproped(routeId);
+}
+
 // How many finished climbs count toward unlocking this world?
 // (Climbs you made yourself are not in any world, so they never count.)
 export function climbsTowardUnlocking(world) {
   if (world.countsAnyWorld) {
     let count = 0;
     for (const oneWorld of worlds) {
-      count = count + finishedClimbsIn(oneWorld);
+      count = count + oneWorld.routeIds.filter(countsForUnlocking).length;
     }
     return count;
   }
-  return finishedClimbsIn(worldBefore(world));
+  return worldBefore(world).routeIds.filter(countsForUnlocking).length;
 }
 
-// How many climbs of exactly this grade have you finished?
-// (Not on a toprope: these have to be full ascents.)
+// How many climbs of exactly this grade have you finished? (Toprope counts too.)
 export function finishedOfGrade(grade) {
   return allRoutes.filter(function (oneRoute) {
     // Only climbs that are in a world count, not the ones you made.
     const isInAWorld = worlds.some(function (oneWorld) {
       return oneWorld.routeIds.includes(oneRoute.id);
     });
-    return isInAWorld && isCompleted(oneRoute.id) && oneRoute.grade === grade;
+    return isInAWorld && countsForUnlocking(oneRoute.id) && oneRoute.grade === grade;
   }).length;
 }
 
