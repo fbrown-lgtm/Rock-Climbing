@@ -14,8 +14,8 @@ const section = world4Sections[3];
 export const hermitCrab = {
   id: "hermit-crab",
   name: "Hermit Crab",
-  grade: "5.10",
-  difficulty: 452, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  grade: "5.9",
+  difficulty: 429, // the grading score, from the test climber in js/grader.js (2027-01-01)
   holdColor: "orchid",
 
   // Which section it stands on (see climbsOnSections in js/wall.js), and that

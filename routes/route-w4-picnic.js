@@ -12,8 +12,8 @@ const section = world4Sections[8];
 export const picnic = {
   id: "picnic",
   name: "Picnic",
-  grade: "5.7",
-  difficulty: 340, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  grade: "5.6",
+  difficulty: 313, // the grading score, from the test climber in js/grader.js (2027-01-01)
   holdColor: "orange",
 
   // Which section it stands on (see stripRoutesFor in js/wall.js), and that

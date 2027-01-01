@@ -878,7 +878,8 @@ body {
 }
 
 /* The "Sound on" checkbox on the Settings screen (step 40). */
-#sound-label {
+#sound-label,
+#camera-turn-label {
   display: block;
   margin: 8px 0 16px 0;
 }

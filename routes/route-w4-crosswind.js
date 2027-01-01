@@ -12,8 +12,8 @@ const section = world4Sections[7];
 export const crosswind = {
   id: "crosswind",
   name: "Crosswind",
-  grade: "5.9",
-  difficulty: 431, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  grade: "5.10",
+  difficulty: 451, // the grading score, from the test climber in js/grader.js (2027-01-01)
   holdColor: "royalblue",
 
   // Which section it stands on (see stripRoutesFor in js/wall.js), and that

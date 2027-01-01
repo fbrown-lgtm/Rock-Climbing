@@ -371,4 +371,22 @@ testBox.addEventListener("mousemove", function (event) {
 });
 
 // Share these with the other files.
-export { keyBindings, keyFor, pressedKeyIs, isChoosingKey, showSettings, resetKeys, mouseSensitivity };
+// "Camera turns by itself" checkbox (Amy), saved like the sensitivity. When it's off,
+// the camera still follows the climber, but it only turns when you turn it
+// (see cameraStaysStill in main.js).
+const cameraTurnSaveKey = "summitSequenceCameraTurns";
+const cameraTurnCheckbox = document.getElementById("camera-turn-checkbox");
+let cameraTurnsByItself = localStorage.getItem(cameraTurnSaveKey) !== "off"; // on unless you turned it off
+cameraTurnCheckbox.checked = cameraTurnsByItself;
+
+cameraTurnCheckbox.addEventListener("change", function () {
+  cameraTurnsByItself = cameraTurnCheckbox.checked;
+  if (cameraTurnsByItself) {
+    localStorage.setItem(cameraTurnSaveKey, "on");
+  } else {
+    localStorage.setItem(cameraTurnSaveKey, "off");
+  }
+  cameraTurnCheckbox.blur(); // give the keyboard back to the game
+});
+
+export { keyBindings, keyFor, pressedKeyIs, isChoosingKey, showSettings, resetKeys, mouseSensitivity, cameraTurnsByItself };

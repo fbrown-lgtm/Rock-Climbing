@@ -13,7 +13,7 @@ import { isWedge } from "./volumes.js";
 import { buildHolds, fadeOtherHolds, findHold, holdExtraCost, wallSpotFor, freeSpotId, isFree, goodSizeOf, sizeRestBonus, grabSpotsOf, isOnBigHold, isSameHold } from "./holds.js";
 import { buildWall, isOnRoundWall, ringTurnOf, wholeWallRoom, wallPoint, flatSpotFromRay, wallAngleAt, lightUpLane, panels, panelDirections, sheetAmounts, cornersAt, cornerWallLength, cornerAngleBetween, sideGap, reachBetween, cameraFacingAt, pushFromWall } from "./wall.js";
 import { panelWallIsOn, isOnPanels } from "./panels.js";
-import { bendEverything, fallBody } from "./bend.js";
+import { bendEverything, fallBody, isOnTwoAngles } from "./bend.js";
 import { updateShadows, turnLamp } from "./shadows.js";
 import { updateSolidLimbs } from "./limbs.js";
 import { setUpMaker } from "./maker.js";
@@ -28,7 +28,7 @@ import "./accountcode.js";
 import { isTyping, gameKeysAreOff, showMenuScreen, whenStartClimbPressed, whenWorldShown, whenClimbHovered } from "./menu.js";
 // Load the keys (settings.js): pressedKeyIs checks if a keydown was the key
 // for an action, since the player can change keys on the Settings screen.
-import { pressedKeyIs, isChoosingKey, mouseSensitivity } from "./settings.js";
+import { pressedKeyIs, isChoosingKey, mouseSensitivity, cameraTurnsByItself } from "./settings.js";
 // Sound effects (step 40).
 import { playGrab, playFall, playLanding, playFinish, playRest, playRestTick, playStartClimb, playBackToMenu } from "./sounds.js";
 // Load the climber: its data, 3D parts, drawing, and reach math (climber.js).
@@ -75,7 +75,7 @@ import { fallLength, lowestBody, leadFallLength, updateRope, startHanging, moveH
 import { boulders } from "../routes/boulders.js"; // short climbs that give stamina back (Amy)
 import { makeBoulderButtons, showBoulderPicker } from "./boulderpicker.js";
 import { mostStamina, winStaminaBack, hitTheGround, startingStamina, canStartClimbing } from "./stamina.js"; // losing stamina when you hit the ground (step 71)
-import { updateClips, clippedClips, closestClip, whyCantClip, clipRope, unclipAll, breakClips, setClipsGlow } from "./clips.js"; // the clips for lead climbing (step 70)
+import { updateClips, clippedClips, closestClip, clipReach, clipHandDrop, whyCantClip, lastClipIsDone, clipRope, unclipAll, breakClips, setClipsGlow } from "./clips.js"; // the clips for lead climbing (step 70)
 
 // The F key turns true fullscreen on or off (hides the browser's tabs too).
 // document.fullscreenElement is null when we're NOT fullscreen.
@@ -208,7 +208,11 @@ function openCameraSpot(distance) {
 
 function placeCameraInFront() {
   bendEverything(); // so the shown body is in the right place first
-  cameraFacing = facingAtBody();
+  if (game.route.cameraStaysStill) {
+    cameraFacing = { tilt: 0, turn: 0 }; // look straight at the whole climb, not at one side of it
+  } else {
+    cameraFacing = facingAtBody();
+  }
   cameraSwing = null;
   newWallSeconds = 0;
   keptDistance = cameraDistance;
@@ -234,8 +238,25 @@ renderer.domElement.addEventListener("wheel", function () {
   playerZoomed = true;
 });
 
+// Should the camera never turn by itself (Amy)? Some climbs ask for that
+// (cameraStaysStill in the route's file), and Settings can turn it off for every climb.
+function cameraStaysStill() {
+  return game.route.cameraStaysStill === true || cameraTurnsByItself === false;
+}
+
 // Called every frame (by followClimber).
 function swingCameraGently(seconds) {
+  if (cameraStaysStill()) {
+    cameraSwing = null;
+    newWallSeconds = 0;
+    return;
+  }
+  // Hands and feet on walls that face different ways (Amy): the camera waits until
+  // they're all on the new wall. A turn that already began waits too, then goes on.
+  if (isOnTwoAngles()) {
+    newWallSeconds = 0;
+    return;
+  }
   // Has the body been on a really different wall for long enough? (Crossing a
   // fold and coming straight back sets the clock back to 0.)
   const facing = facingAtBody();
@@ -1368,6 +1389,8 @@ renderer.domElement.addEventListener("pointermove", function (event) {
   }
   if (isOffTheWall(dragPoint)) {
     aimOverGap(limbMarkers[draggingLimb].position, dragPoint);
+  } else if (looksUnderMouse(dragPoint) === false) {
+    aimNearFold(limbMarkers[draggingLimb].position, dragPoint);
   }
 
   // In the middle of a jump? The cube stays in reach of the flying body (step 31).
@@ -1410,6 +1433,25 @@ renderer.domElement.addEventListener("pointermove", function (event) {
     drawGameCursor();
   }
 });
+
+// Near a fold, the laser can hit the sheets of both panels, or go right between them.
+// Then the spot it finds isn't really under the mouse, and the cube hopped from one
+// panel to the other (Amy). This checks how far off a map spot looks on the screen.
+const looksRight = 0.004; // on the screen, which is 2 wide
+function looksUnderMouse(spot) {
+  const seen = screenSpotOf(spot);
+  return Math.hypot(mousePoint.x - seen.x, mousePoint.y - seen.y) < looksRight;
+}
+
+// So near a fold we look for the right spot the same way as over a gap. If that
+// doesn't find one, we keep the laser's spot.
+function aimNearFold(cubeSpot, target) {
+  const better = target.clone();
+  aimOverGap(cubeSpot, better);
+  if (looksUnderMouse(better)) {
+    target.copy(better);
+  }
+}
 
 // Over a gap between panels there's no wall for the laser to hit (Amy). So we
 // look for the map spot that LOOKS like it's right under the mouse: start where
@@ -1838,7 +1880,7 @@ function makeMove(moves) {
       statusText.textContent = slipText + "! Grab another hold.";
     }
     return slippedMove; // dropLimb picks the hand up again
-  } else if (handOnFinish()) {
+  } else if (reachedTheTop()) {
     // Reaching the top counts, even if it uses your last bit of stamina
     // (or the position is bad).
     stamina = stamina - cost;
@@ -1857,6 +1899,9 @@ function makeMove(moves) {
   } else {
     rememberGoodPosition(); // first, because this move can use up your stamina
     loseStamina(cost);
+    if (handOnFinish() && isFalling === false) {
+      statusText.textContent = clipFirstText; // at the finish, but the last clip isn't clipped (lead)
+    }
   }
   return null; // no hand slipped
 }
@@ -1873,8 +1918,9 @@ function moveWillWork(moves) {
   }
   // Too bad a position to hold means you'd fall, unless that move finishes the climb.
   const pretendClimber = pretendClimberFor(moves);
-  const reachesFinish = findHold(pretendClimber.leftHand).kind === "finish" ||
-                        findHold(pretendClimber.rightHand).kind === "finish";
+  // (On lead you need the last clip for that, see reachedTheTop.)
+  const reachesFinish = lastClipIsDone() && (findHold(pretendClimber.leftHand).kind === "finish" ||
+                                             findHold(pretendClimber.rightHand).kind === "finish");
   if (positionTooLow(pretendClimber) && reachesFinish === false) {
     return false;
   }
@@ -2138,6 +2184,16 @@ const campusHandPenalty = -5;
 // edge for a hand (Amy): the same score, and the same chance to slip in a jump.
 function handTypeOf(hold) {
   return isWedge(hold) ? "edge" : hold.type;
+}
+
+// How good is this hold for a hand? The grader uses it (Amy): a jug is 6 and a
+// crimp is 0, and big holds are a bit better. An undercling depends on how high it
+// is, so it gets the number for a normal reach.
+function holdQuality(hold) {
+  if (hold.type === "undercling") {
+    return underclingHighScore + sizeRestBonus(hold);
+  }
+  return handRestScore[handTypeOf(hold)] + sizeRestBonus(hold);
 }
 
 // Can a hand hold on to this? Not a volume (only the wedge), not a foot chip
@@ -2962,7 +3018,8 @@ function catchHold() {
   const stillInAir = limbNames.filter(function (name) {
     return limbInAir[name];
   });
-  if ((isHand && hold.kind === "finish") || stillInAir.length === 0) {
+  const isAtTheTop = isHand && hold.kind === "finish" && lastClipIsDone(); // (see reachedTheTop)
+  if (isAtTheTop || stillInAir.length === 0) {
     finishJump();
   } else {
     placeAirCubes();
@@ -3104,7 +3161,7 @@ function finishJump() {
   startSettle(bodyBeforeLanding); // but it slides there instead of teleporting
   recordHighPoint();
   updateDrainText();
-  if (handOnFinish()) {
+  if (reachedTheTop()) {
     finishClimb();
   } else if (positionTooLow(climber)) {
     fallAndCount("You couldn't hold on!");
@@ -3112,7 +3169,7 @@ function finishJump() {
     fallAndCount("Only one limb on a hold, you fell!");
   } else {
     rememberGoodPosition();
-    statusText.textContent = "Dyno done! " + statusText.textContent;
+    statusText.textContent = "Dyno done! " + (handOnFinish() ? clipFirstText : statusText.textContent);
   }
 }
 
@@ -3304,7 +3361,7 @@ function updateRopeFall(seconds) {
     startHanging(fallSpeed, ropeFallLength, lastClip === undefined ? undefined : lastClip.ropeSpot);
     ropeFallHasStarted = true;
   }
-  const isCaught = moveHanging(seconds, gravity);
+  const isCaught = moveHanging(seconds, gravity, isGoingDown || (isHanging && isLowerKeyDown));
   if (isGoingDown) {
     if (isCaught === false) {
       return; // still dropping
@@ -3452,6 +3509,26 @@ function dropOnClip() {
   stopDragging();
   updateClimber(); // the hand goes back to its hold
   controls.enabled = true; // the camera can turn again
+
+  if (problem === "" && reachedTheTop()) {
+    finishClimb(); // you were at the finish already, and that was the last clip
+  }
+}
+
+// Like isAcrossACrack, but for a hand that's clipping. Your body leans over to the clip while
+// you drag, so this measures from where the body and the hand are NOW: is the real distance
+// from the shoulder to the hand, or from the hand to the clip, too big?
+function isClipAcrossACrack(hand, clip) {
+  if (panelWallIsOn() === false) {
+    return false; // the older walls have no cracks
+  }
+  const bodySpot = liveBodySpot;
+  const handSpot = limbMarkers[hand].position;
+  const shoulder = wallPoint(bodySpot.x, bodySpot.y + limbJoinHeight[hand], 0.35);
+  const realHand = wallPoint(handSpot.x, handSpot.y, 0.35);
+  const realClip = wallPoint(clip.x, clip.y - clipHandDrop, 0.35);
+  return shoulder.distanceTo(realHand) > maxLimbStretch[hand] + crackWiggleRoom ||
+         realHand.distanceTo(realClip) > clipReach + crackWiggleRoom;
 }
 
 // Why can't this hand clip this clip? Gives back "" if it can.
@@ -3460,7 +3537,7 @@ function whyHandCantClip(hand, clip) {
   if (problem !== "") {
     return problem;
   }
-  if (isAcrossACrack(climber, [{ limb: hand, hold: clip }])) {
+  if (isClipAcrossACrack(hand, clip)) {
     return "That's too far across the gap in the wall.";
   }
   if (restScore(climber, [hand]) < fallScore) {
@@ -3482,6 +3559,14 @@ function handOnFinish() {
   const rightHandHold = findHold(climber.rightHand);
   return leftHandHold.kind === "finish" || rightHandHold.kind === "finish";
 }
+
+// Did you reach the top? On lead the rope has to be in the last clip too (Amy).
+function reachedTheTop() {
+  return handOnFinish() && lastClipIsDone();
+}
+
+// What to say when a hand is on the finish hold, but the last clip isn't clipped yet.
+const clipFirstText = "Clip the last clip to reach the top! Press C. (If it's too far away, climb down a bit.)";
 
 function finishClimb() {
   isFinished = true;
@@ -4032,6 +4117,8 @@ setUpGrader({
   whyMoveFails: whyMoveFails,
   moveCost: moveCost,
   restScore: restScore,
+  holdQuality: holdQuality,
+  handCantHold: handCantHold,
   positionDrain: positionDrain,
   wallDegreesAt: wallDegreesAt,
   handOnFinish: handOnFinish,

@@ -12,8 +12,8 @@ const section = world4Sections[9];
 export const zigzag = {
   id: "zigzag",
   name: "Zigzag",
-  grade: "5.7",
-  difficulty: 352, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  grade: "5.6",
+  difficulty: 330, // the grading score, from the test climber in js/grader.js (2027-01-01)
   holdColor: "orchid",
 
   // Which section it stands on (see stripRoutesFor in js/wall.js), and that

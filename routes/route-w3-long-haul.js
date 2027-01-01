@@ -8,7 +8,7 @@ export const longHaul = {
   id: "long-haul",
   name: "The Long Haul",
   grade: "5.13",
-  difficulty: 621, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  difficulty: 640, // the grading score, from the test climber in js/grader.js (2027-01-01)
   holdColor: "royalblue",
 
   // The wall's panels, from the bottom up (see js/wall.js).

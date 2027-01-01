@@ -7,8 +7,8 @@
 export const slowDance = {
   id: "slow-dance",
   name: "Slow Dance",
-  grade: "5.3",
-  difficulty: 174, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  grade: "5.2",
+  difficulty: 147, // the grading score, from the test climber in js/grader.js (2027-01-01)
   holdColor: "royalblue",
 
   // How far the wall goes to the left and right, measured from its middle.

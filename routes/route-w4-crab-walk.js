@@ -12,8 +12,8 @@ const section = world4Sections[3];
 export const crabWalk = {
   id: "crab-walk",
   name: "Crab Walk",
-  grade: "5.8",
-  difficulty: 386, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  grade: "5.7",
+  difficulty: 360, // the grading score, from the test climber in js/grader.js (2027-01-01)
   holdColor: "hotpink",
 
   // Which section it stands on (see stripRoutesFor in js/wall.js), and that

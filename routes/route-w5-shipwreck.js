@@ -12,8 +12,8 @@ const section = world5Sections[7];
 export const shipwreck = {
   id: "shipwreck",
   name: "Shipwreck",
-  grade: "5.12",
-  difficulty: 571, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  grade: "5.11",
+  difficulty: 545, // the grading score, from the test climber in js/grader.js (2027-01-01)
   holdColor: "saddlebrown",
 
   // Which section it stands on (see stripRoutesFor in js/wall.js), and that

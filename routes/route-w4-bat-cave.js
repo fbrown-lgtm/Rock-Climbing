@@ -14,7 +14,7 @@ export const batCave = {
   id: "bat-cave",
   name: "Bat Cave",
   grade: "5.13",
-  difficulty: 664, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  difficulty: 672, // the grading score, from the test climber in js/grader.js (2027-01-01)
   holdColor: "yellow",
 
   // Which section it stands on (see stripRoutesFor in js/wall.js), and that

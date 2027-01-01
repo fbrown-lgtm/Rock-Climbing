@@ -161,6 +161,9 @@
         <li>Drag on empty space to turn the camera.</li>
         <li>Scroll to zoom in and out.</li>
       </ul>
+      <h2>Camera</h2>
+      <!-- Off: the camera follows the climber but never turns by itself. -->
+      <label id="camera-turn-label"><input type="checkbox" id="camera-turn-checkbox" checked> Camera turns by itself</label>
       <h2>Sound</h2>
       <label id="sound-label"><input type="checkbox" id="sound-checkbox" checked> Sound on</label>
       <button id="settings-back">Back to menu</button>
@@ -358,10 +361,11 @@
         <button id="rest-button">Rest (R)</button>
       </span>
 
-      <!-- Which rope: none, a toprope that catches you (step 69), or lead with clips (step 70). -->
+      <!-- Which rope: none, a toprope that catches you (step 69), or lead with clips (step 70).
+           "checked" is the one that is on when the game opens: toprope (Amy). -->
       <span id="rope-choice" class="hud-box">
-        <label><input type="radio" name="rope" value="none" checked> No rope</label>
-        <label><input type="radio" name="rope" value="toprope"> Toprope</label>
+        <label><input type="radio" name="rope" value="none"> No rope</label>
+        <label><input type="radio" name="rope" value="toprope" checked> Toprope</label>
         <label><input type="radio" name="rope" value="lead"> Lead</label>
       </span>
 

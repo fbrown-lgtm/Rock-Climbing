@@ -6,7 +6,7 @@ export const leanBack = {
   id: "lean-back",
   name: "Lean Back",
   grade: "5.6",
-  difficulty: 323, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  difficulty: 303, // the grading score, from the test climber in js/grader.js (2027-01-01)
   holdColor: "yellow",
 
   // This wall fills the gap between Slab Dance and Bend in the Wall, so it's made

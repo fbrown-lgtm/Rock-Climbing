@@ -8,7 +8,8 @@ import * as THREE from "three";
 import { game } from "./state.js";
 import { scene } from "./scene.js";
 import { bending, fallBody } from "./bend.js";
-import { wallPoint, wallDistanceOnRay } from "./wall.js";
+import { wallPoint, wallDistanceOnRay, pushOutOfWall } from "./wall.js";
+import { volumeSpotUnderLaser } from "./holds.js";
 import { shownBody, markerList } from "./climber.js";
 import { fallingLimbFor, drawFallingLimb } from "./fall.js";
 import { placeBelayer, setBelayerVisible } from "./belayer.js";
@@ -277,6 +278,9 @@ function drawLeadRope(knot, clipSpots, clippingHand) {
       length = length - leadSlack * (1 - hanging.backOn);
     } else if (hanging !== null) {
       length = hanging.ropeOut;
+      if (hanging.swing !== null) {
+        length = Math.min(length, lengthOf(spotsBetween(last, knot))); // swinging keeps it tight
+      }
     }
     drawRope(climberRope, saggingSpots(last, knot, length));
     if (hanging !== null) {
@@ -447,6 +451,8 @@ function startHanging(speed, length, clipSpot) {
     backOn: null,      // getting back on the wall: 0 = still on the rope, 1 = at the holds (null = not doing that, see backon.js)
     stretch: 0,        // how far below its hanging spot the rope has let it sink (below 0 = bounced above it)
     turn: turn,
+    clipSpot: clipSpot === undefined ? clipSide(anchor, -1) : clipSpot, // what you hang from
+    swing: null,       // the swing on the rope (null = not swinging, see startSwing)
     limbs: markerList.map(fallingLimbFor)
   };
   for (const limb of hanging.limbs) {
@@ -467,9 +473,100 @@ function stretchRope(seconds) {
   }
 }
 
-// Move the hanging climber. seconds is the time since the last frame. Gives
-// back true once the rope has caught them.
-function moveHanging(seconds, gravity) {
+// --- Swinging (Amy) ---
+// When the rope catches you beside the clip, it doesn't just hold you up. It also pulls
+// you toward the spot under the clip. You go past it and come back, like a pendulum.
+// Looks only: hanging.spot, which the rules use, stays where it was. So how far you fall
+// and where you get back on don't change.
+
+const swingSlowdown = 0.6;  // how fast the swinging dies down
+const shortestSwing = 1;    // meters: with less rope than this above you, you'd spin around
+const backFromSwing = 1.5;  // how fast you go back to your own spot when you're lowered
+const farthestBump = 0.08;  // meters in one frame
+const bounceBack = 0.3;     // after bumping into the wall you keep this much of your speed
+const rubSlowdown = 5;      // rubbing along the mat or the wall stops you quickly
+const lowestKnot = lowestBody + waist.y;
+
+// Call this when the rope is tight. The top of the swing is the spot where the rope
+// touches something above you: the clip, or an edge of the wall that it bends over.
+function startSwing() {
+  const knot = knotSpot(shownBody);
+  let top = hanging.clipSpot;
+  for (const spot of spotsBetween(knot, hanging.clipSpot).slice(1)) {
+    if (spot.distanceTo(knot) >= shortestSwing) {
+      top = spot;
+      break;
+    }
+  }
+  hanging.swing = {
+    top: top,
+    knot: knot,                       // where the knot at your waist is
+    length: knot.distanceTo(top),     // how much rope there is from there to the top
+    speed: new THREE.Vector3(0, -hanging.speed, 0) // an arrow: which way you go, and how fast
+  };
+}
+
+// Swing a bit further, and give back where the body is now.
+function moveSwing(seconds, gravity) {
+  const { top, knot, length, speed } = hanging.swing;
+  const steps = Math.ceil(seconds / 0.005); // tiny steps, like in stretchRope
+  const step = seconds / steps;
+  for (let i = 0; i < steps; i = i + 1) {
+    speed.y = speed.y - gravity * step;
+
+    // The rope is a spring that can only pull. At exactly "length" it pulls as hard as
+    // gravity does, so that's where you end up when you hang still.
+    const toTop = top.clone().sub(knot);
+    const stretch = toTop.length() - length;
+    toTop.normalize();
+    const pull = gravity + ropePull * stretch - ropeSlowdown * speed.dot(toTop);
+    if (pull > 0 && stretch > -gravity / ropePull) {
+      speed.addScaledVector(toTop, pull * step);
+    }
+
+    speed.multiplyScalar(1 - swingSlowdown * step);
+    knot.addScaledVector(speed, step);
+    if (knot.y < lowestKnot) { // your feet are on the mat
+      knot.y = lowestKnot;
+      speed.y = Math.max(speed.y, 0);
+      speed.multiplyScalar(1 - rubSlowdown * step);
+    }
+  }
+
+  // The body leans along the rope: turn "straight up" toward the top of the swing.
+  const alongRope = top.clone().sub(knot).normalize();
+  const turn = new THREE.Quaternion().setFromUnitVectors(up, alongRope).multiply(hanging.turn);
+  shownBody.quaternion.slerp(turn, 1 - Math.exp(-poseSpeed * seconds));
+  const toKnot = waist.clone().applyQuaternion(shownBody.quaternion); // from the body to the knot
+  const body = knot.clone().sub(toKnot);
+
+  // Too close to the wall? Move out, and bounce off it a little.
+  const free = body.clone();
+  keepOutFromWall(free, bodyRoom);
+  const push = pushOutOfWall(free, bodyRoom);
+  if (push !== null) {
+    free.add(push);
+  }
+  // The arrow away from the wall. Against the side of a volume it can be long, so the body
+  // slides out a bit each frame instead of jumping there.
+  const bump = free.sub(body).clampLength(0, farthestBump);
+  body.add(bump);
+  if (bump.length() > 0.0001) {
+    knot.add(bump);
+    bump.normalize();
+    const intoWall = -speed.dot(bump);
+    if (intoWall > 0) {
+      speed.addScaledVector(bump, intoWall * (1 + bounceBack));
+    }
+    speed.multiplyScalar(Math.exp(-rubSlowdown * seconds));
+  }
+  return body;
+}
+
+// Move the hanging climber. seconds is the time since the last frame. isLowered is true
+// while the belayer lets you down: then you don't swing. Gives back true once the rope has
+// caught them.
+function moveHanging(seconds, gravity, isLowered) {
   if (hanging.dropped < hanging.length) {
     hanging.speed = hanging.speed + gravity * seconds;
     hanging.dropped = Math.min(hanging.dropped + hanging.speed * seconds, hanging.length);
@@ -485,20 +582,31 @@ function moveHanging(seconds, gravity) {
 
   // Everything goes a part of the way to the hanging pose each frame.
   const part = 1 - Math.exp(-poseSpeed * seconds);
-  hanging.lean.multiplyScalar(1 - part);
-  const drawnSpot = spot.clone().add(hanging.lean);
-  const moved = drawnSpot.clone().sub(shownBody.position); // how far the body goes this frame
-  shownBody.position.copy(drawnSpot);
-  shownBody.quaternion.slerp(hanging.turn, part);
+  const isTight = hanging.dropped === hanging.length;
+  const before = shownBody.position.clone();
+  if (isTight && isLowered === false && seconds > 0) {
+    if (hanging.swing === null) {
+      startSwing();
+    }
+    shownBody.position.copy(moveSwing(seconds, gravity));
+    hanging.lean.copy(shownBody.position).sub(spot);
+  } else {
+    hanging.swing = null;
+    // Being lowered, you go back from the swing to your own spot slowly.
+    hanging.lean.multiplyScalar(isTight ? Math.exp(-backFromSwing * seconds) : 1 - part);
+    shownBody.position.copy(spot).add(hanging.lean);
+    shownBody.quaternion.slerp(hanging.turn, part);
+  }
+  const moved = shownBody.position.clone().sub(before); // how far the body goes this frame
   for (const limb of hanging.limbs) {
-    const wanted = hangingPose[limb.limb].clone().applyQuaternion(hanging.turn).add(spot);
+    const wanted = hangingPose[limb.limb].clone().applyQuaternion(shownBody.quaternion).add(shownBody.position);
     wanted.y = Math.max(wanted.y, lowestFoot);
     keepOutFromWall(wanted, limbRoom);
-    if (hanging.dropped === hanging.length) {
+    if (isTight) {
       limb.cube.position.add(moved); // on the rope, the hands and feet go along with the body
     }
     limb.cube.position.lerp(wanted, part);
-    limb.cube.quaternion.slerp(hanging.turn, part);
+    limb.cube.quaternion.slerp(shownBody.quaternion, part);
     drawFallingLimb(limb);
   }
   return hanging.dropped === hanging.length;
@@ -551,7 +659,7 @@ function lowerToward(target, distance) {
   hanging.spot.add(step);
 }
 
-// If a spot is in the wall, or too close to it, move it out. A laser from in
+// If a spot is in the wall or a volume, or too close to it, move it out. A laser from in
 // front of the spot finds how far out the wall is at that height.
 const wallLaser = new THREE.Raycaster();
 const laserStart = 1.5; // how far in front of the spot the laser starts
@@ -559,7 +667,10 @@ function keepOutFromWall(spot, room) {
   const out = new THREE.Vector3(0, 0, 1).applyQuaternion(hanging.turn);
   const from = spot.clone().addScaledVector(out, laserStart);
   wallLaser.set(from, out.clone().negate());
-  const tooClose = laserStart + room - wallDistanceOnRay(wallLaser);
+  // A volume can stick out far enough to have the climber inside it, so keep out of those too (step 73).
+  const volumeSpot = volumeSpotUnderLaser(wallLaser);
+  const volumeDistance = volumeSpot === null ? Infinity : volumeSpot.distance;
+  const tooClose = laserStart + room - Math.min(wallDistanceOnRay(wallLaser), volumeDistance);
   if (tooClose > 0) {
     spot.addScaledVector(out, tooClose);
   }

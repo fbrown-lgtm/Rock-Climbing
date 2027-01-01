@@ -14,7 +14,7 @@ export const moonwalk = {
   id: "moonwalk",
   name: "Moonwalk",
   grade: "5.12",
-  difficulty: 596, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  difficulty: 571, // the grading score, from the test climber in js/grader.js (2027-01-01)
   holdColor: "cyan",
 
   // Which section it stands on (see stripRoutesFor in js/wall.js), and that

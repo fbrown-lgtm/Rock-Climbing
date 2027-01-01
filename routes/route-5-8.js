@@ -1,4 +1,4 @@
-// Graded 5.9 on 2026-12-31 by the test climber (js/grader.js), so all climbs are graded the same way.
+// Graded 5.9 on 2027-01-01 by the test climber (js/grader.js), so all climbs are graded the same way.
 // Regraded to 5.8 on 2026-12-22 (Amy): difficulty = stamina + 20 x (10 - average position score) + 3 x average wall angle.
 // Route data for "Sloper Slab", graded 5.8 (step 38), in World 1.
 // Mostly slopers (round and slippery) and pinches (squeeze from the sides),
@@ -8,7 +8,7 @@ export const sloperSlab = {
   id: "sloper-slab",
   name: "Sloper Slab",
   grade: "5.9",
-  difficulty: 401, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  difficulty: 413, // the grading score, from the test climber in js/grader.js (2027-01-01)
   holdColor: "green",
 
   // The wall: one straight panel, 15 tall (Amy made every climb 5 longer).

@@ -7,7 +7,7 @@ export const tightSqueeze = {
   id: "tight-squeeze",
   name: "Tight Squeeze",
   grade: "5.10",
-  difficulty: 497, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  difficulty: 493, // the grading score, from the test climber in js/grader.js (2027-01-01)
   holdColor: "turquoise",
 
   // The wall's panels, from the bottom up (see js/wall.js).

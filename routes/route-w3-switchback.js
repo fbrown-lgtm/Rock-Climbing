@@ -6,8 +6,8 @@
 export const switchback = {
   id: "switchback",
   name: "Switchback",
-  grade: "5.13",
-  difficulty: 607, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  grade: "5.12",
+  difficulty: 583, // the grading score, from the test climber in js/grader.js (2027-01-01)
   holdColor: "teal",
 
   // This wall fills the gap between Tall Wall 30 and Tall Wall 25, so it's made

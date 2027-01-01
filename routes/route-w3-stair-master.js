@@ -6,8 +6,8 @@
 export const stairMaster = {
   id: "stair-master",
   name: "Stair Master",
-  grade: "5.11",
-  difficulty: 513, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  grade: "5.10",
+  difficulty: 492, // the grading score, from the test climber in js/grader.js (2027-01-01)
   holdColor: "purple",
 
   // This wall fills the gap between Sidewinder and Tall Wall 30, so it's made

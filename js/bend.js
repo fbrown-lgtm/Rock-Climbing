@@ -598,4 +598,4 @@ function pushOutOfCornerWall(spot, shown, corner, panel) {
   return false;
 }
 
-export { addBentCopy, bendEverything, bending, standing, fallBody };
+export { addBentCopy, bendEverything, bending, standing, fallBody, isOnTwoAngles };

@@ -7,8 +7,8 @@
 export const coolDown = {
   id: "cool-down",
   name: "Cool Down",
-  grade: "5.4",
-  difficulty: 229, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  grade: "5.3",
+  difficulty: 199, // the grading score, from the test climber in js/grader.js (2027-01-01)
   holdColor: "white",
 
   // How far the wall goes to the left and right, measured from its middle.

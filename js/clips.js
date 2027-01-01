@@ -8,6 +8,8 @@ import { game } from "./state.js";
 import { scene } from "./scene.js";
 import { wallPoint, laneLeft, laneRight, climbsOnSameWall } from "./wall.js";
 import { panelWallIsOn, isOnPanels } from "./panels.js";
+import { isOnBigHold } from "./holds.js";
+import { hasVolumeShape, isWedge } from "./volumes.js";
 import { clipShape, clipHeight, ropeInClipAt, metalMaterial, strapMaterial, placeCylinder } from "./rope.js";
 
 // --- Picking the spots ---
@@ -73,15 +75,28 @@ function pickNext(possible, last) {
 
 // Every spot where a clip could go: left and right of each hold, a bit higher
 // than its middle. The list goes from low to high.
+// World 5's climbs are mostly volumes (step 73), so they have clipsBesideVolumes: true.
+// Then wedges and holds on volumes get clips too, just past the volume's edge. The older
+// climbs don't have it, so their clips stay where they were.
 function possibleSpots() {
   const spots = [];
   for (const hold of game.route.holds) {
-    if (hold.kind === "finish" || hold.type === "volume" || hold.type === "footchip") {
+    const isHoldableWedge = game.route.clipsBesideVolumes && isWedge(hold); // hands can hold a wedge, but no other volume
+    const isBareVolume = hold.type === "volume" && !isHoldableWedge;
+    if (hold.kind === "finish" || isBareVolume || hold.type === "footchip") {
       continue; // nothing to hold on to there while you clip (or you're done already)
     }
-    const side = 0.2 + holdRoom(hold); // bigger holds need more room
-    for (const x of [hold.x - side, hold.x + side]) {
+    // The volume that's in the way: the wedge itself, or the one this hold is on (undefined = none).
+    const volume = hold.type === "volume" ? hold : game.route.holds.find(function (other) {
+      return other.id === hold.onVolume;
+    });
+    const side = 0.2 + (hold.type === "volume" ? 0 : holdRoom(hold)); // bigger holds need more room
+    for (const direction of [-1, 1]) { // left, and then right
+      let x = hold.x + direction * side;
       const y = hold.y + 0.1;
+      while (game.route.clipsBesideVolumes && volume !== undefined && isOnBigHold(volume, x, y)) {
+        x = x + direction * 0.05; // still on the volume, so a bit further
+      }
       if (isFreeSpot(x, y)) {
         spots.push({ x: x, y: y, spot: wallPoint(x, y, wallFront) });
       }
@@ -116,6 +131,9 @@ function isFreeSpot(x, y) {
     return route.holds;
   });
   return holdsHere.every(function (hold) {
+    if (game.route.clipsBesideVolumes && hasVolumeShape(hold)) {
+      return isOnBigHold(hold, x, y) === false; // the real outline of the volume
+    }
     return Math.hypot(hold.x - x, hold.y - y) > holdRoom(hold) + 0.05;
   });
 }
@@ -201,7 +219,7 @@ let clippedClips = []; // the clips the rope goes through, in the order you clip
 
 // The clip a hand at this flat spot could clip, or null if none is close enough.
 // (The metal part hangs a bit lower than the plate.)
-const clipReach = 0.3;
+const clipReach = 0.6; // meters (Amy: it was 0.3)
 function closestClip(x, y) {
   let closest = null;
   let closestDistance = clipReach;
@@ -229,6 +247,17 @@ function whyCantClip(clip) {
     return "You already clipped a higher one, so you don't need that clip.";
   }
   return "";
+}
+
+// Is the rope in the last clip, the highest one? You need that to reach the top on lead
+// (Amy). It's also fine if that clip broke, because then you can't clip it any more, or if
+// there are no clips (with no rope or on a toprope).
+function lastClipIsDone() {
+  if (clips.length === 0) {
+    return true;
+  }
+  const last = clips[clips.length - 1];
+  return clippedClips.includes(last) || last.isBroken === true;
 }
 
 function clipRope(clip) {
@@ -275,4 +304,4 @@ function setClipsGlow(isOn) {
   clipMetal.emissive.copy(isOn ? glowColor : noGlow);
 }
 
-export { updateClips, clips, clippedClips, closestClip, whyCantClip, clipRope, unclipAll, breakClips, setClipsGlow };
+export { updateClips, clips, clippedClips, closestClip, clipReach, clipHandDrop, whyCantClip, lastClipIsDone, clipRope, unclipAll, breakClips, setClipsGlow };

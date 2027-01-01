@@ -8,8 +8,8 @@
 export const nightShift = {
   id: "night-shift",
   name: "Night Shift",
-  grade: "5.11",
-  difficulty: 509, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  grade: "5.10",
+  difficulty: 485, // the grading score, from the test climber in js/grader.js (2027-01-01)
   holdColor: "black",
 
   // This wall stands at the right end of World 3, next to The Long Haul. It's made

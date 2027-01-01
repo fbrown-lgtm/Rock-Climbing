@@ -6,8 +6,8 @@
 export const underdog = {
   id: "underdog",
   name: "Underdog",
-  grade: "5.10",
-  difficulty: 478, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  grade: "5.11",
+  difficulty: 504, // the grading score, from the test climber in js/grader.js (2027-01-01)
   holdColor: "deepskyblue",
 
   // This wall fills the gap between The Prow and Cave Roof, so it's made

@@ -57,7 +57,7 @@ function addSolidLimb(line, handOrFoot, limb, material, clothMaterial, join) {
     cloth.position.y = -0.5 + length / 2;
     pieces[0].add(cloth);
   }
-  solidLimbs.push({ line: line, handOrFoot: handOrFoot, pieces: pieces, join: join });
+  solidLimbs.push({ line: line, handOrFoot: handOrFoot, pieces: pieces, join: join, isArm: isArm });
   return pieces;
 }
 
@@ -70,7 +70,7 @@ const up = new THREE.Vector3(0, 1, 0); // the way a cylinder points before we tu
 // seconds is the time since the last frame.
 const outALittle = 0.05;
 const jointRoom = 0.05; // the middle of an elbow or knee stays this far from the wall
-function joinToBody(join, linePoints, handSpot, seconds) {
+function joinToBody(join, linePoints, handSpot, isArm, seconds) {
   // From "compared to the body" to a real spot: turn it, then add the body's spot.
   const start = join.spot.clone().applyQuaternion(join.body.quaternion).add(join.body.position);
   const end = handSpot.clone();
@@ -88,14 +88,22 @@ function joinToBody(join, linePoints, handSpot, seconds) {
     const along = end.clone().sub(start).normalize();
     makeRightAngle(side, along);
     makeRightAngle(out, along);
+    // Pythagoras again (see redrawLine in climber.js): how far out the elbow goes.
+    const bend = Math.sqrt(join.partLength * join.partLength - half * half);
+    if (bendsTheWrongWay(start, end, side, bend, isArm)) {
+      // Go to the other side, up or down. (Left, right, in and out stay the same.)
+      const upward = up.clone();
+      makeRightAngle(upward, along);
+      side.addScaledVector(upward, -2 * side.dot(upward));
+    }
+    turnUntilItFits(start, end, side, along, bend, isArm);
     if (join.side !== undefined) {
       makeRightAngle(join.side, along); // the limb moved since the last frame
       swingToward(join.side, side, out, along, jointSwingSpeed * seconds);
       side.copy(join.side);
     }
     join.side = side.clone(); // remember it for the next frame
-    // Pythagoras again (see redrawLine in climber.js): how far out the elbow goes.
-    joint.addScaledVector(side, Math.sqrt(join.partLength * join.partLength - half * half));
+    joint.addScaledVector(side, bend);
 
     // Is the elbow or knee in the wall now? Then push it out.
     const push = pushOutOfWall(joint, jointRoom);
@@ -104,6 +112,33 @@ function joinToBody(join, linePoints, handSpot, seconds) {
     }
   }
   return [start, joint, end];
+}
+
+// An elbow shouldn't stick up above both the shoulder and the hand, and a knee
+// shouldn't hang down below both the hip and the foot (Amy).
+function bendsTheWrongWay(start, end, side, bend, isArm) {
+  const jointY = (start.y + end.y) / 2 + side.y * bend;
+  if (isArm) {
+    return jointY > Math.max(start.y, end.y);
+  }
+  return jointY < Math.min(start.y, end.y);
+}
+
+// Would the elbow or knee be in the wall? Then turn "side" around the limb, a bit more
+// each time and both ways, until it fits.
+const fitStep = 10 * Math.PI / 180; // 10 degrees
+function turnUntilItFits(start, end, side, along, bend, isArm) {
+  const middle = start.clone().lerp(end, 0.5);
+  for (let i = 0; i < 18; i = i + 1) {
+    for (const turn of [i * fitStep, -i * fitStep]) {
+      const turned = side.clone().applyAxisAngle(along, turn);
+      const joint = middle.clone().addScaledVector(turned, bend);
+      if (pushOutOfWall(joint, jointRoom) === null && bendsTheWrongWay(start, end, turned, bend, isArm) === false) {
+        side.copy(turned);
+        return;
+      }
+    }
+  }
 }
 
 // Take away the bit of an arrow that goes along the limb, and make it 1 long.
@@ -115,17 +150,20 @@ function makeRightAngle(arrow, along) {
 // Elbows and knees swing to their other side instead of jumping there (Amy).
 // This turns the arrow "side" around the limb toward "wanted", by at most maxTurn.
 const jointSwingSpeed = 2 * Math.PI; // radians per second: halfway round takes half a second
-const farAround = 100 * Math.PI / 180;
 function swingToward(side, wanted, out, along, maxTurn) {
-  let target = wanted;
-  if (side.angleTo(wanted) > farAround && side.angleTo(out) > 0.01) {
-    target = out; // a long way round: go past the outside, not through the wall
-  }
-  // Which way round is shorter? The cross product points along the limb for one way,
-  // and against it for the other.
-  const isForward = side.clone().cross(target).dot(along) >= 0;
-  const turn = Math.min(side.angleTo(target), maxTurn);
-  side.applyAxisAngle(along, isForward ? turn : -turn);
+  // How far round the limb each one is: 0 = straight out, away from the wall.
+  const from = angleAround(out, side, along);
+  const to = angleAround(out, wanted, along);
+  const turn = to - from; // this way always goes past the outside, not through the wall
+  side.applyAxisAngle(along, Math.max(-maxTurn, Math.min(maxTurn, turn)));
+}
+
+// The angle from one arrow to another around the limb: below 0 is one way round, above 0
+// the other way. (The cross product points along the limb for one way, and against it
+// for the other.)
+function angleAround(from, to, along) {
+  const angle = from.angleTo(to);
+  return from.clone().cross(to).dot(along) >= 0 ? angle : -angle;
 }
 
 // Called every frame, after the lines have moved: put each piece on its half of the limb.
@@ -136,7 +174,7 @@ function updateSolidLimbs() {
   const seconds = Math.min((now - lastTime) / 1000, 0.1);
   lastTime = now;
 
-  for (const { line, handOrFoot, pieces, join } of solidLimbs) {
+  for (const { line, handOrFoot, pieces, join, isArm } of solidLimbs) {
     const linePoints = [];
     const onLine = line.geometry.attributes.position; // undefined = not drawn yet
     for (let i = 0; onLine !== undefined && i < onLine.count; i = i + 1) {
@@ -144,7 +182,7 @@ function updateSolidLimbs() {
     }
     let points = linePoints;
     if (join !== undefined && linePoints.length === 3) {
-      points = joinToBody(join, linePoints, handOrFoot.position, seconds);
+      points = joinToBody(join, linePoints, handOrFoot.position, isArm, seconds);
       join.joint.position.copy(points[1]); // the elbow or knee ball goes along
     }
     for (let i = 0; i < pieces.length; i = i + 1) {

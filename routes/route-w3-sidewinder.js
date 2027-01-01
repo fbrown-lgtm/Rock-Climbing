@@ -9,7 +9,7 @@ export const sidewinder = {
   id: "sidewinder",
   name: "Sidewinder",
   grade: "5.9",
-  difficulty: 446, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  difficulty: 425, // the grading score, from the test climber in js/grader.js (2027-01-01)
   holdColor: "orange",
 
   // The wall's panels, from the bottom up (see js/wall.js).

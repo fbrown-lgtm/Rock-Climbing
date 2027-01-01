@@ -104,11 +104,14 @@ export const worlds = [
     isRound: true,
     sideWidth: 3.5, // how wide each side is at the floor, in meters
     wallSections: world5Sections,
-    routeIds: ["shipwreck", "buried-treasure"], // in the order of their sections
+    routeIds: [ // in the order of their sections
+      "sandbar", "low-tide", "driftwood", "palm-tree", "coconut", "riptide", "kraken",
+      "shipwreck", "lighthouse", "message-in-a-bottle", "buried-treasure", "beachcomber"
+    ],
     climbsToUnlock: 15, // Amy (2026-12-31): 15 climbs from any world...
     countsAnyWorld: true,
     gradesToUnlock: [{ grade: "5.10", count: 2 }, { grade: "5.11", count: 1 }], // ...two 5.10s and a 5.11 are part of them
-    isOpenForNow: true // take this line away when all 12 climbs are done
+    isOpenForNow: true // take this line away when Amy has tried all 12 climbs
   }
 ];
 

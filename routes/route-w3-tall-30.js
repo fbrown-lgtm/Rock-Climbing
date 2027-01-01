@@ -7,7 +7,7 @@ export const tallWall30 = {
   id: "tall-wall-30",
   name: "Tall Wall 30",
   grade: "5.12",
-  difficulty: 583, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  difficulty: 558, // the grading score, from the test climber in js/grader.js (2027-01-01)
   holdColor: "yellow",
 
   // The wall's panels, from the bottom up (see js/wall.js).

@@ -12,8 +12,8 @@ const section = world4Sections[2];
 export const frontPorch = {
   id: "front-porch",
   name: "Front Porch",
-  grade: "5.4",
-  difficulty: 202, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  grade: "5.3",
+  difficulty: 172, // the grading score, from the test climber in js/grader.js (2027-01-01)
   holdColor: "gold",
 
   // Which section it stands on (see stripRoutesFor in js/wall.js), and that

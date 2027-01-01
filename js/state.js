@@ -49,13 +49,23 @@ import { undertow } from "../routes/route-w4-undertow.js";
 import { moonwalk } from "../routes/route-w4-moonwalk.js";
 import { buriedTreasure } from "../routes/route-w5-buried-treasure.js";
 import { shipwreck } from "../routes/route-w5-shipwreck.js";
+import { sandbar } from "../routes/route-w5-sandbar.js";
+import { lowTide } from "../routes/route-w5-low-tide.js";
+import { driftwood } from "../routes/route-w5-driftwood.js";
+import { palmTree } from "../routes/route-w5-palm-tree.js";
+import { coconut } from "../routes/route-w5-coconut.js";
+import { riptide } from "../routes/route-w5-riptide.js";
+import { kraken } from "../routes/route-w5-kraken.js";
+import { lighthouse } from "../routes/route-w5-lighthouse.js";
+import { messageInABottle } from "../routes/route-w5-message-in-a-bottle.js";
+import { beachcomber } from "../routes/route-w5-beachcomber.js";
 
 // Every route in the game. The menu shows one card for each.
 // New routes get imported above and added to this list.
 export const allRoutes = [
   // World 1 (in order of their grading scores; five of them are from step 58)
-  warmUpWall, firstSteps, edgeWalk, hornSection, holdSampler, pocketLine, sloperSlab,
-  underclingRoof, sideStreet, tightSqueeze, crimpTower,
+  warmUpWall, firstSteps, edgeWalk, hornSection, pocketLine, sloperSlab, holdSampler,
+  sideStreet, tightSqueeze, underclingRoof, crimpTower,
   // World 2 (in order of their scores; leanBack, halfwayRoof and underdog are from step 58,
   // slowDance, coolDown and pinball came after step 68)
   slowDance, coolDown, angleTest, leanBack, halfwayRoof, slabDance, underdog, caveRoof,
@@ -66,18 +76,19 @@ export const allRoutes = [
   switchback, skyline, longHaul,
   // World 4 (in order of their scores; the first six are from step 67, the hard ones from step 68,
   // hermitCrab came later)
-  frontPorch, drifter, picnic, zigzag, crabWalk, crosswind, hermitCrab, coldFeet,
-  tightrope, moonwalk, undertow, batCave,
+  frontPorch, picnic, drifter, zigzag, crabWalk, hermitCrab, crosswind, coldFeet,
+  moonwalk, tightrope, undertow, batCave,
   // World 5 (step 73, in order of their scores)
-  buriedTreasure, shipwreck
+  sandbar, lowTide, beachcomber, driftwood, palmTree, coconut, messageInABottle,
+  lighthouse, buriedTreasure, riptide, shipwreck, kraken
 ];
 
 export const game = {
   // The route being climbed. It changes when you pick one in the menu.
   route: allRoutes[0],
   // Which rope are you using? "none", "toprope" (step 69) or "lead" (step 70).
-  // (The rope buttons in main.js change it.)
-  rope: "none",
+  // The game starts on toprope (Amy). The rope buttons in main.js change it.
+  rope: "toprope",
   // Is the menu showing? The page starts on the menu.
   isInMenu: true,
   // Is the route maker open? (Step 36, maker.js.)

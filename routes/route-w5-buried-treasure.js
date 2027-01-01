@@ -13,9 +13,13 @@ const section = world5Sections[10];
 export const buriedTreasure = {
   id: "buried-treasure",
   name: "Buried Treasure",
-  grade: "5.8",
-  difficulty: 380, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  grade: "5.7",
+  difficulty: 356, // the grading score, from the test climber in js/grader.js (2027-01-01)
   holdColor: "darkcyan",
+
+  // The camera never turns by itself here (Amy). In the crack you're on two walls all
+  // the time, so it would keep turning (see cameraStaysStill in js/main.js).
+  cameraStaysStill: true,
 
   // Which section it stands on (see stripRoutesFor in js/wall.js), and that
   // section's sides and shape.

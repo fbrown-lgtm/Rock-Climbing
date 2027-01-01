@@ -7,7 +7,7 @@ export const hornSection = {
   id: "horn-section",
   name: "Horn Section",
   grade: "5.7",
-  difficulty: 363, // the grading score, from the test climber in js/grader.js (2026-12-31)
+  difficulty: 341, // the grading score, from the test climber in js/grader.js (2027-01-01)
   holdColor: "hotpink",
 
   // The wall's panels, from the bottom up (see js/wall.js).

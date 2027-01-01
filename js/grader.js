@@ -1,7 +1,8 @@
 // grader.js: grades a climb with Amy's formula.
 //
 //   score = stamina used + 20 x (10 - average position) + angle points
-//           + height points + angle change points
+//           + height points + angle change points + red move points
+//           - hold quality points
 //
 // The angle points are 1 for each degree of overhang, or -3 for each degree of
 // slab (see anglePointsFor).
@@ -9,6 +10,8 @@
 // A climb taller than 15 m gets height points (see heightPointsFor).
 // Every time the wall's angle changes on the way up adds 5 points (see
 // angleChangePointsFor).
+// Every move that turns the climber red adds 15 points (see redMovePointsFor).
+// Good holds make the grade lower: 10 to 30 points off (see holdQualityPointsFor).
 //
 // To know the stamina and the positions, someone has to climb it. So a "test
 // climber" looks for the way to the finish that uses the least stamina. It uses
@@ -36,6 +39,13 @@ const extraLengthCounts = 1 / 2; // each meter after that counts as half (Amy)
 const pointsPerOverhangDegree = 1; // the score goes up this much for each degree of overhang (Amy: was 3)
 const pointsPerSlabDegree = 3;     // and down this much for each degree of slab
 const pointsPerAngleChange = 5;    // the score goes up this much each time the wall's angle changes (Amy)
+const pointsPerRedMove = 15;       // and this much for each move where the climber goes red (Amy)
+const dragSteps = 50;              // to look for red, a move is cut into this many small steps
+const shortestRed = 1 / 10;        // red for less of the move than this is too quick to see, so it doesn't count (Amy)
+// Hold quality (Amy): how many points come off for the holds the hands use.
+const pointsOffForCrimps = 10;     // the least that ever comes off
+const pointsOffForJugs = 30;       // the most that ever comes off
+const jugQuality = 6;              // how good a normal jug is for a hand (a crimp is 0)
 // Height points (Amy): what each meter adds to the score, from this height up.
 const heightSteps = [
   { from: 15, to: 20, pointsPerMeter: 1 },
@@ -821,6 +831,84 @@ function angleChangePointsFor(wallAngles) {
   return changes * pointsPerAngleChange;
 }
 
+// Does the climber go red in the move between these two positions? This drags the
+// limb in a straight line, one small step at a time, and counts the spots where the
+// position score is too low to hold on.
+function isRedMove(before, after) {
+  const holdsBefore = before.split("|");
+  const holdsAfter = after.split("|");
+  // Which limbs grabbed a new hold? (A limb that let go isn't dragged anywhere.)
+  const movedLimbs = limbNames.filter(function (limb, index) {
+    return holdsAfter[index] !== holdsBefore[index] && isFree(holdsAfter[index]) === false;
+  });
+  if (movedLimbs.length !== 1) {
+    return false; // a jump, cutting feet, or two limbs at once: not a normal drag
+  }
+
+  const limb = movedLimbs[0];
+  const oldHold = findHold(holdsBefore[limbNames.indexOf(limb)]);
+  const newHold = findHold(holdsAfter[limbNames.indexOf(limb)]);
+  const cube = limbMarkers[limb].position;
+  putClimberIn(before);
+  let redSpots = 0;
+  for (let step = 0; step <= dragSteps; step++) {
+    const part = step / dragSteps; // 0 is at the old hold, 1 is at the new hold
+    cube.set(
+      oldHold.x + (newHold.x - oldHold.x) * part,
+      oldHold.y + (newHold.y - oldHold.y) * part,
+      0.35
+    );
+    stretchToward(limb, cube, true); // the body moves along, and restScore uses that
+    if (rules.restScore(climber, [limb]) < rules.fallScore) {
+      redSpots = redSpots + 1;
+    }
+  }
+  if (Math.hypot(cube.x - newHold.x, cube.y - newHold.y) > grabGap) {
+    return false; // the limb can't be dragged that far, so this was a jump
+  }
+  return redSpots / (dragSteps + 1) >= shortestRed;
+}
+
+// The red move part of the score. "positions" is the way up, from start to finish.
+// Example: 3 moves where the climber goes red add 45 points.
+function redMovePointsFor(positions) {
+  let redMoves = 0;
+  for (let i = 1; i < positions.length; i++) {
+    if (isRedMove(positions[i - 1], positions[i])) {
+      redMoves = redMoves + 1;
+    }
+  }
+  return redMoves * pointsPerRedMove;
+}
+
+// The hold quality part of the score: how many points come OFF. It takes the average
+// of every hold the hands grab on the way up, so a hold both hands use counts twice.
+// Example: only jugs (6) is 30 points off, only edges (3) is 20, only crimps (0) is 10.
+function holdQualityPointsFor(positions) {
+  const qualities = [];
+  let holdsBefore = []; // empty, so both start holds count as grabbed
+  for (const position of positions) {
+    const holdsNow = position.split("|");
+    for (const hand of ["leftHand", "rightHand"]) {
+      const index = limbNames.indexOf(hand);
+      const hold = findHold(holdsNow[index]);
+      if (holdsNow[index] !== holdsBefore[index] && rules.handCantHold(hold) === false) {
+        qualities.push(rules.holdQuality(hold));
+      }
+    }
+    holdsBefore = holdsNow;
+  }
+  if (qualities.length === 0) {
+    return pointsOffForCrimps; // the hands never held on to anything
+  }
+
+  // How far is the average from a crimp (0) to a jug (1)?
+  const part = average(qualities) / jugQuality;
+  const pointsOff = pointsOffForCrimps + (pointsOffForJugs - pointsOffForCrimps) * part;
+  // Pinches are worse than crimps and big jugs are better than jugs, so stay between 10 and 30.
+  return Math.min(pointsOffForJugs, Math.max(pointsOffForCrimps, pointsOff));
+}
+
 // The height part of the score. "height" is how high the finish hold is, in meters.
 // Every meter only gets the points of its own step.
 // Example: 30 m has 5 meters in each of the first three steps, so
@@ -888,7 +976,8 @@ async function workOutGrade(isCancelled, isLong, showTime, whenShown) {
   });
   const score = Math.round(
     staminaPart + 20 * (10 - averagePosition) + anglePointsFor(averageAngle) +
-    heightPointsFor(finish.y) + angleChangePointsFor(wallAngles)
+    heightPointsFor(finish.y) + angleChangePointsFor(wallAngles) +
+    redMovePointsFor(wayUp.positions) - holdQualityPointsFor(wayUp.positions)
   );
   return { grade: gradeForScore(score), score: score, usedSpecialMoves: usedSpecialMoves, ranOutOfTime: false, wayUp: wayUp.positions };
 }
