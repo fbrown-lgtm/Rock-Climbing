@@ -39,13 +39,16 @@ scene.add(figureEight);
 // The clip above the finish hold (Amy): a plate bolted to the wall, a bar coming
 // away from it, a blue strap hanging from the bar, and a metal clip on the strap.
 // (Climbers call the clip a carabiner.) The rope runs through the clip.
+// On lead it's the last clip (Amy): clips.js makes its own ones with makeTopClip, so it
+// can fade them, make them glow and break them.
 const barLength = 0.45;   // how far the bar comes away from the wall
 const strapLength = 0.14;
 const clipHeight = 0.24;
 const strapMaterial = new THREE.MeshStandardMaterial({ color: "#2f6fde" });
-const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.03, 16), metalMaterial);
-const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1, 8), metalMaterial);
-const strap = new THREE.Mesh(new THREE.BoxGeometry(0.045, strapLength, 0.015), strapMaterial);
+const topClipAbove = 0.45; // how far the plate is above the finish hold
+const plateShape = new THREE.CylinderGeometry(0.06, 0.06, 0.03, 16);
+const barShape = new THREE.CylinderGeometry(0.02, 0.02, 1, 8);
+const strapShape = new THREE.BoxGeometry(0.045, strapLength, 0.015);
 
 // The clip is a bent tube: a smooth closed curve through these spots, wider at the
 // top than at the bottom. (Compared to its middle, for a clip 1 meter tall.)
@@ -55,22 +58,31 @@ const clipCurve = new THREE.CatmullRomCurve3([
   return new THREE.Vector3(x * clipHeight, y * clipHeight, 0);
 }), true);
 const clipShape = new THREE.TubeGeometry(clipCurve, 48, 0.013, 8, true); // (clips.js uses it too)
-const clip = new THREE.Mesh(clipShape, metalMaterial);
+
+// Make the 3D parts of one top clip. clipMetal is the metal of the clip itself.
+function makeTopClip(metal, strapColor, clipMetal) {
+  return {
+    plate: new THREE.Mesh(plateShape, metal),
+    bar: new THREE.Mesh(barShape, metal),
+    strap: new THREE.Mesh(strapShape, strapColor),
+    clip: new THREE.Mesh(clipShape, clipMetal)
+  };
+}
+const topClip = makeTopClip(metalMaterial, strapMaterial, metalMaterial); // the one for toprope
 
 // The bit of rope inside the clip, from its back to its front.
 const ropeInClip = new THREE.Mesh(pieceShape, ropeMaterial);
 const halfInClip = 0.035; // how far it sticks out on each side
 const ropeInClipAt = 0.1;  // the rope is this part of the way up a clip on lead
 
-const clipParts = [plate, bar, strap, clip, ropeInClip];
+const clipParts = [...Object.values(topClip), ropeInClip];
 for (const part of clipParts) {
   scene.add(part);
 }
 
-// Put the clip above the finish hold, and give back the spot where the rope goes through it.
-function placeClip(finish) {
-  const onWall = wallPoint(finish.x, finish.y + 0.45, 0.15);
-  const barEnd = wallPoint(finish.x, finish.y + 0.45, 0.15 + barLength);
+// Put the parts of a top clip in their places, and give back the spot where the rope goes
+// through it. The bar goes from onWall to barEnd.
+function placeTopClip({ plate, bar, strap, clip }, onWall, barEnd) {
   placeCylinder(bar, onWall, barEnd);
   plate.position.copy(onWall);
   plate.quaternion.copy(bar.quaternion); // flat against the wall
@@ -84,6 +96,13 @@ function placeClip(finish) {
   // The rope lies on the bottom of the clip.
   const ropeSpot = clip.position.clone();
   ropeSpot.y = ropeSpot.y - clipHeight / 2 + 0.013 + ropeThickness;
+  return ropeSpot;
+}
+
+// Put the toprope's clip above the finish hold, with the rope in it.
+function placeClip(finish) {
+  const y = finish.y + topClipAbove;
+  const ropeSpot = placeTopClip(topClip, wallPoint(finish.x, y, 0.15), wallPoint(finish.x, y, 0.15 + barLength));
   placeCylinder(ropeInClip, clipSide(ropeSpot, -1), clipSide(ropeSpot, 1));
   return ropeSpot;
 }
@@ -182,14 +201,15 @@ function drawRope(pieces, spots) {
 function drawClimberRope(spots) {
   const waistSpot = spots[spots.length - 1];
   const ropeLeft = spots.slice(0, -1);
+  const knotRoom = looseEnd === null ? knotLength : 0; // a loose end has no knot
   // Take away the spots that are inside the knot (but always keep one).
-  while (ropeLeft.length > 1 && ropeLeft[ropeLeft.length - 1].distanceTo(waistSpot) <= knotLength) {
+  while (ropeLeft.length > 1 && ropeLeft[ropeLeft.length - 1].distanceTo(waistSpot) <= knotRoom) {
     ropeLeft.pop();
   }
   const along = ropeLeft[ropeLeft.length - 1].clone().sub(waistSpot).normalize(); // from you to the rope
   figureEight.position.copy(waistSpot);
   figureEight.quaternion.setFromUnitVectors(up, along);
-  const knotTop = waistSpot.clone().addScaledVector(along, knotLength);
+  const knotTop = waistSpot.clone().addScaledVector(along, knotRoom);
   drawRope(climberRope, [...ropeLeft, knotTop]);
 }
 
@@ -209,6 +229,16 @@ let routeWithRope = null; // the route it was worked out for
 let ropeKind = null;      // and the kind of rope ("toprope" or "lead")
 let belayerKnot = null;   // where the rope leaves the belayer
 let clipsDrawn = null;    // on lead: the number of clips in the rope we drew last
+let looseEnd = null;      // where your end of the rope is when you're not tied in (null = you're tied in)
+
+function setLooseEnd(spot) {
+  looseEnd = spot;
+}
+
+// Is the belayer to your left or right? (onthemat.js asks.)
+function belayerX() {
+  return belayerKnot.x;
+}
 
 // Work out where the belayer goes, and on a toprope the clip at the top too. Then
 // draw the belayer's half of the rope, if it stays in one place.
@@ -277,13 +307,20 @@ function setUpLeadBelayer(start) {
   placeLeadBelayer();
 }
 
-// How far out do they stand at this x? In front of the wall, and of big holds and volumes.
-function leadBelayerOut(x) {
+// How far out can a person stand at this x, with this much room to the wall and to big holds
+// and volumes? -Infinity = there's no wall here.
+function roomInFrontAt(x, room) {
   let out = -Infinity;
   for (const height of bodyHeights) {
     const holdFront = Math.max(scaledHoldFrontAt(x, height) - 0.15, 0); // 0.15 = the front of the wall
-    out = Math.max(out, wallOutAt(x, height) + holdFront + leadRoom);
+    out = Math.max(out, wallOutAt(x, height) + holdFront + room);
   }
+  return out;
+}
+
+// How far out do they stand at this x? In front of the wall, and of big holds and volumes.
+function leadBelayerOut(x) {
+  let out = roomInFrontAt(x, leadRoom);
   if (out === -Infinity) {
     out = leadBelayer.start.z + leadRoom; // no wall here, they're standing past its end
   }
@@ -405,7 +442,7 @@ function knotSpot(body) {
 // the last frame.
 function updateRope(isVisible, clipSpots, clippingHand, seconds) {
   setBelayerVisible(isVisible);
-  figureEight.visible = isVisible;
+  figureEight.visible = isVisible && looseEnd === null;
   for (const part of clipParts) {
     part.visible = isVisible && game.rope === "toprope"; // the clip at the top
   }
@@ -419,7 +456,7 @@ function updateRope(isVisible, clipSpots, clippingHand, seconds) {
   if (routeWithRope !== game.route || ropeKind !== game.rope) {
     setUpRope();
   }
-  const knot = knotSpot(shownBody);
+  const knot = looseEnd === null ? knotSpot(shownBody) : looseEnd;
   if (ropeKind === "lead") {
     moveLeadBelayer(seconds, clipSpots[0]);
     drawLeadRope(knot, clipSpots, clippingHand);
@@ -444,7 +481,10 @@ function drawLeadRope(knot, clipSpots, clippingHand) {
   if (clippingHand === null) {
     // In a fall the rope keeps its length, so it hangs loose until you're low enough to
     // pull it tight. While you climb, it's always leadSlack longer than it has to be.
-    let length = lengthOf(spotsBetween(last, knot)) + leadSlack;
+    let length = lengthOf(spotsBetween(last, knot));
+    if (looseEnd === null) {
+      length = length + leadSlack;
+    }
     if (hanging !== null && hanging.backOn !== null) {
       // Getting back on (backon.js): the belayer keeps it tight, and gives you the loose rope
       // back when you get to the holds.
@@ -633,6 +673,23 @@ function startHanging(speed, length, clipSpot) {
   }
 }
 
+// --- Letting go after a win (Amy) ---
+
+// How far do you drop before the rope holds you? On a toprope, and on lead with the last clip
+// clipped, the rope comes from above and the belayer has it tight, so you don't drop. But if your
+// last clip broke, you're above the one you hang from. (null = you'd hit the ground.)
+function dropAfterWin(clipSpot) {
+  if (clipSpot === undefined || knotSpot(fallBody).y <= clipSpot.y) {
+    return 0;
+  }
+  return leadFallLength(clipSpot);
+}
+
+// The belayer takes in all the loose rope. Call it right after startHanging.
+function pullRopeTight() {
+  hanging.ropeOut = knotSpot(shownBody).distanceTo(hanging.clipSpot);
+}
+
 // The rope is tight. You're still going as fast as you were falling, so you sink and
 // the rope stretches, until it has pulled you to a stop. Then it pulls you back up.
 // (Tiny steps of 0.005 s, like in updateJump, so it's the same on a slow computer.)
@@ -796,6 +853,8 @@ function lowerToGround(seconds, startSpot) {
   if (hanging.loweringSpeed === null) {
     hanging.loweringSpeed = Math.max(slowestLowering, heightLeft / longestLowering);
   }
+  // On lead the belayer gives you more rope on the way down (or it would look very stretched).
+  hanging.ropeOut = Math.max(hanging.ropeOut, knotSpot(shownBody).distanceTo(hanging.clipSpot));
   const step = hanging.loweringSpeed * seconds;
   if (step >= heightLeft) {
     return true;
@@ -862,4 +921,4 @@ function stopHanging() {
   }
 }
 
-export { fallLength, lowestBody, leadFallLength, updateRope, startHanging, moveHanging, lowerToGround, hangingSpotFor, hangingSpotNow, lowerToward, stopHanging, hangingNow, hangingPose, clipShape, clipHeight, ropeInClipAt, metalMaterial, strapMaterial, placeCylinder };
+export { roomInFrontAt, belayerX, knotSpot, setLooseEnd, dropAfterWin, pullRopeTight, fallLength, lowestBody, leadFallLength, updateRope, startHanging, moveHanging, lowerToGround, hangingSpotFor, hangingSpotNow, lowerToward, stopHanging, hangingNow, hangingPose, makeTopClip, placeTopClip, topClipAbove, barLength, clipShape, clipHeight, ropeInClipAt, metalMaterial, strapMaterial, placeCylinder };

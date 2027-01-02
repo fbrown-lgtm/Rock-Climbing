@@ -2,7 +2,7 @@
 // one long piece of text, so you can carry it to another computer.
 
 import { allRoutes } from "./state.js";
-import { account, saveAccount, isLiked, showAccount } from "./account.js";
+import { eraseRedoneClimbs, account, saveAccount, isLiked, showAccount } from "./account.js";
 import { showMenuScreen } from "./menu.js";
 
 // Every code starts with this, so the game can tell a real code from other text.
@@ -62,6 +62,7 @@ function readAccountCode(code) {
     if (Array.isArray(otherAccount.likedRouteIds) === false) {
       return null;
     }
+    eraseRedoneClimbs(otherAccount); // or an old code would bring the erased progress back
     return otherAccount;
   } catch (error) {
     return null;

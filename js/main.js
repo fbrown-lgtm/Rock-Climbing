@@ -68,10 +68,11 @@ import {
   isCampusing,
   hangingHeight
 } from "./climber.js";
-import { moveReplay } from "./replay.js"; // the Watch button
+import { moveReplay, replaySpeed } from "./replay.js"; // the Watch button
 import { isFallingForReal, startRealFall, moveRealFall, stopRealFall } from "./fall.js";
 import { startGettingBackOn, moveGettingBackOn } from "./backon.js";
-import { fallLength, lowestBody, leadFallLength, updateRope, startHanging, moveHanging, lowerToGround, hangingSpotFor, hangingSpotNow, lowerToward, stopHanging } from "./rope.js"; // the toprope (step 69)
+import { fallLength, lowestBody, leadFallLength, updateRope, startHanging, moveHanging, lowerToGround, hangingSpotFor, hangingSpotNow, lowerToward, stopHanging, dropAfterWin, pullRopeTight } from "./rope.js"; // the toprope (step 69)
+import { startUntying, moveUntying, stopOnTheMat } from "./onthemat.js"; // what you do on the mat (Amy)
 import { boulders } from "../routes/boulders.js"; // short climbs that give stamina back (Amy)
 import { makeBoulderButtons, showBoulderPicker } from "./boulderpicker.js";
 import { mostStamina, winStaminaBack, hitTheGround, startingStamina, canStartClimbing } from "./stamina.js"; // losing stamina when you hit the ground (step 71)
@@ -168,11 +169,17 @@ function cameraTurnFor(x, y) {
   return 0;
 }
 
+// What the climber is doing after a win on a rope (part 19b): "nothing", "at the top", "going down"
+// or "on the mat". (It's up here because the camera needs it as soon as the page opens.)
+let afterWin = "nothing";
+
 // Which way the camera should face to look straight at the wall the body is on.
 function facingAtBody() {
-  const facing = cameraFacingAt(body.position.x, body.position.y);
+  // After a win you get lowered to the start, so then it's the wall down there.
+  const spot = isDownAfterWin() ? findBodySpot(game.route.startPositions) : body.position;
+  const facing = cameraFacingAt(spot.x, spot.y);
   if (facing.turn === null) { // an older wall: its turn comes from its corners
-    facing.turn = cameraTurnFor(body.position.x, body.position.y);
+    facing.turn = cameraTurnFor(spot.x, spot.y);
   }
   return facing;
 }
@@ -253,7 +260,7 @@ function swingCameraGently(seconds) {
   }
   // Hands and feet on walls that face different ways (Amy): the camera waits until
   // they're all on the new wall. A turn that already began waits too, then goes on.
-  if (isOnTwoAngles()) {
+  if (isOnTwoAngles() && isDownAfterWin() === false) {
     newWallSeconds = 0;
     return;
   }
@@ -2376,6 +2383,7 @@ function restartClimb() {
   isGoingDown = false;
   isGettingBackOn = false;
   stopHanging();
+  stopAfterWin();
   ropeFalls = 0;
   isLowerKeyDown = false;
   goodPositions = [];
@@ -3605,6 +3613,60 @@ function finishClimb() {
   finishScreen.style.display = "block"; // show the screen (our dot can click "Climb again")
   statusText.textContent = "Top!";
   playFinish(); // step 40
+  if (game.rope !== "none") {
+    afterWin = "at the top"; // the rest happens behind the finish screen (part 19b)
+    secondsAtTheTop = 0;
+  }
+}
+
+// 19b. After a win on a rope (Amy): behind the finish screen, the belayer lowers you to the
+//      mat, and you untie. Looks only: your finish is already saved.
+const waitAtTheTop = 0.8; // seconds before you let go
+let secondsAtTheTop = 0;
+
+// Called every frame.
+function updateAfterWin(seconds) {
+  if (afterWin === "at the top") {
+    secondsAtTheTop = secondsAtTheTop + seconds;
+    if (secondsAtTheTop >= waitAtTheTop) {
+      letGoAfterWin();
+    }
+  } else if (afterWin === "going down") {
+    const isCaught = moveHanging(seconds, gravity, true); // true: no swinging
+    if (isCaught && lowerToGround(seconds, findBodySpot(game.route.startPositions))) {
+      stopHanging();
+      startUntying(); // onthemat.js
+      afterWin = "on the mat";
+    }
+  } else if (afterWin === "on the mat") {
+    moveUntying(seconds);
+  }
+}
+
+function letGoAfterWin() {
+  const lastClip = clippedClips[clippedClips.length - 1]; // (undefined on a toprope)
+  const clipSpot = lastClip === undefined ? undefined : lastClip.ropeSpot;
+  const drop = dropAfterWin(clipSpot);
+  if (drop === null) {
+    afterWin = "nothing"; // the rope wouldn't hold you, so you stay at the top
+    return;
+  }
+  startHanging(0, drop, clipSpot);
+  if (drop === 0) {
+    pullRopeTight();
+  }
+  afterWin = "going down";
+}
+
+// Called when the climb starts again.
+function stopAfterWin() {
+  afterWin = "nothing";
+  stopOnTheMat();
+}
+
+// Is the climber you see on the way down, or down already? (For the camera.)
+function isDownAfterWin() {
+  return afterWin === "going down" || afterWin === "on the mat";
 }
 
 // Climb again: hide the screen and start over from the ground.
@@ -3633,6 +3695,9 @@ function followClimber(seconds) {
   if (draggingLimb !== null) {
     return; // hold the camera still while a limb is dragged (the body is stretching)
   }
+  if (game.isWatching) {
+    seconds = seconds * replaySpeed; // a faster replay needs a faster camera (Amy)
+  }
   // What fraction of the way to go this frame (never more than all of it).
   let amount = (game.isWatching ? watchSpeed : followSpeed) * seconds;
   if (amount > 1) {
@@ -3642,7 +3707,7 @@ function followClimber(seconds) {
   // A long fall gets faster than the glide (step 53). So if this step would leave
   // the camera too far behind, take a bigger one that leaves exactly
   // farthestBehindFall. After the landing, it glides the rest of the way.
-  if (isDropping || isGoingDown || (isOnRope && isHanging === false)) {
+  if (isDropping || isGoingDown || afterWin === "going down" || (isOnRope && isHanging === false)) {
     const gap = shownBody.position.distanceTo(controls.target);
     if (gap * (1 - amount) > farthestBehindFall) {
       amount = 1 - farthestBehindFall / gap;
@@ -4073,7 +4138,7 @@ function isShowing(id) {
 
 // The M key goes back to the menu from any screen. On most screens it presses
 // that screen's own Back button, so M and the button always do the same.
-const popupIds = ["boulder-popup", "confirm-popup", "maker-check-popup", "edit-popup", "maker-measuring-popup", "problem-popup"];
+const popupIds = ["boulder-popup", "confirm-popup", "maker-check-popup", "edit-popup", "copy-popup", "maker-measuring-popup", "problem-popup"];
 const screensWithBack = [
   { screen: "completions-screen", button: "completions-back" },
   { screen: "account-screen", button: "account-back" },
@@ -4177,6 +4242,7 @@ function animate(time) {
   if (isOnRope) {
     updateRopeFall(seconds); // falling or hanging on the toprope (part 17c)
   }
+  updateAfterWin(seconds); // getting lowered and untying (part 19b)
   if (isFlying) {
     updateJump(seconds); // in the air after pressing Jump (step 31)
   } else if (isInJump) {
@@ -4220,6 +4286,8 @@ function animate(time) {
     shownClips = "hidden";
   } else if (isClimbing && game.rope === "lead") {
     shownClips = "yours";
+  } else if (isClimbing && game.rope === "toprope") {
+    shownClips = "toprope";
   }
   updateClips(shownClips);
   const clipSpots = clippedClips.map(function (clip) {

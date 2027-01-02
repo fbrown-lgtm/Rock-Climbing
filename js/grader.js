@@ -36,6 +36,7 @@ import {
 const secondsPerMove = 2.5;     // the test climber takes this long for each move (Amy: was 3)
 const fullLength = 14;          // meters of a climb that count fully for the grade
 const extraLengthCounts = 1 / 2; // each meter after that counts as half (Amy)
+const metersPerJump = 15;       // one jump for every 15 meters of the climb (Amy)
 const pointsPerOverhangDegree = 1; // the score goes up this much for each degree of overhang (Amy: was 3)
 const pointsPerSlabDegree = 3;     // and down this much for each degree of slab
 const pointsPerAngleChange = 5;    // the score goes up this much each time the wall's angle changes (Amy)
@@ -157,6 +158,24 @@ function hangFreeLimbs() {
   }
 }
 
+// --- Counting jumps (Amy) ---
+
+// How many jumps may the test climber use on this climb? One for every 15 m,
+// rounded up like the rests are: up to 15 m gives 1, up to 30 m gives 2.
+function maxJumps() {
+  return Math.ceil(rules.climbLength() / metersPerJump);
+}
+
+// A position and the jumps used so far in one piece of text: "1/h3|h4|h1|h2".
+function keyFor(position, jumpsUsed) {
+  return jumpsUsed + "/" + position;
+}
+
+// Just the position from that text: everything after the "/".
+function positionIn(key) {
+  return key.slice(key.indexOf("/") + 1);
+}
+
 // --- The search ---
 
 // Find the cheapest way up game.route. Gives back a promise of:
@@ -173,12 +192,18 @@ function hangFreeLimbs() {
 //   "normal"   one limb to another hold
 //   "special"  also jumps and cutting both feet
 //   "every"    also everything in lookAtEveryMove (only for a long grade)
+// Jumps are limited (see maxJumps), so the search also counts them. Each thing it
+// remembers belongs to a position AND the jumps used to get there, like "1/h3|h4|h1|h2"
+// (see keyFor). Getting somewhere with 1 jump used isn't as good as with 0, even if
+// it's cheaper: you may need that jump higher up.
 // "clock" is an object like { timeLeft: 120000, timeUsed: 0, ... }, in
 // milliseconds (see workOutGrade).
 async function findWayUp(known, moveKind, clock, isCancelled) {
   const facts = known.facts;
+  const jumpLimit = maxJumps();
+  // (The keys in these four are from keyFor.)
   const costs = new Map();       // the cheapest cost to get to each position so far
-  const cameFrom = new Map();    // the position before it on that way
+  const cameFrom = new Map();    // the key of the position before it on that way
   const moveCounts = new Map();  // how many moves that took
   const finished = new Set();    // positions we're done with
 
@@ -206,13 +231,24 @@ async function findWayUp(known, moveKind, clock, isCancelled) {
   });
   const wallSpots = moveKind === "every" ? wallSpotsForFeet() : [];
 
-  function addToDo(position, cost) {
+  // Have we been in this position already, with this many jumps or fewer? The
+  // cheapest ways go first, so that way was cheaper (or the same) too.
+  function isDone(position, jumpsUsed) {
+    for (let jumps = 0; jumps <= jumpsUsed; jumps = jumps + 1) {
+      if (finished.has(keyFor(position, jumps))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function addToDo(position, jumpsUsed, cost) {
     // (Never before the list we're at now, or it would be missed.)
     const place = Math.max(placeNow, Math.round((cost + distanceCost(position)) * 2));
     if (toDo[place] === undefined) {
       toDo[place] = [];
     }
-    toDo[place].push(position);
+    toDo[place].push({ position: position, jumpsUsed: jumpsUsed });
   }
 
   // Everything about the position the climber is in now, worked out only once.
@@ -232,19 +268,22 @@ async function findWayUp(known, moveKind, clock, isCancelled) {
   }
 
   // Look at every position one move away from this one.
-  function lookAround(position) {
+  function lookAround(position, jumpsUsed) {
     putClimberIn(position);
     const here = factsAbout(position);
-    const cost = costs.get(position);
-    const moveCount = moveCounts.get(position);
+    const key = keyFor(position, jumpsUsed);
+    const cost = costs.get(key);
+    const moveCount = moveCounts.get(key);
     // The drain: the normal drain goes up as time passes, like in the game.
     const normalDrain = 1 + Math.floor(moveCount * secondsPerMove / rules.drainSpeedUpSeconds);
     const drained = Math.max(0, normalDrain + here.extraDrain) * secondsPerMove;
 
     // Is this a cheaper way to that position than we knew? Then remember it.
-    function remember(nextPosition, moveCost) {
+    // (A normal move leaves out nextJumpsUsed, so the count stays the same.)
+    function remember(nextPosition, moveCost, nextJumpsUsed = jumpsUsed) {
       const nextCost = cost + drained + moveCost;
-      if (finished.has(nextPosition) || (costs.has(nextPosition) && costs.get(nextPosition) <= nextCost)) {
+      const nextKey = keyFor(nextPosition, nextJumpsUsed);
+      if (isDone(nextPosition, nextJumpsUsed) || (costs.has(nextKey) && costs.get(nextKey) <= nextCost)) {
         return;
       }
       putClimberIn(nextPosition);
@@ -253,10 +292,13 @@ async function findWayUp(known, moveKind, clock, isCancelled) {
       if (next.isAtFinish === false && next.holdsOn === false) {
         return; // you'd fall
       }
-      costs.set(nextPosition, nextCost);
-      cameFrom.set(nextPosition, position);
-      moveCounts.set(nextPosition, moveCount + 1);
-      addToDo(nextPosition, nextCost);
+      costs.set(nextKey, nextCost);
+      cameFrom.set(nextKey, key);
+      moveCounts.set(nextKey, moveCount + 1);
+      addToDo(nextPosition, nextJumpsUsed, nextCost);
+    }
+    function rememberJump(nextPosition, moveCost) {
+      remember(nextPosition, moveCost, jumpsUsed + 1);
     }
 
     if (known.moves.has(position) === false) {
@@ -270,16 +312,18 @@ async function findWayUp(known, moveKind, clock, isCancelled) {
     }
     if (moveKind !== "normal") {
       lookAtLettingGo(here, ["leftFoot", "rightFoot"], remember);
-      lookAtJumps(here, known.handPairs, wallSpots, remember);
+      if (jumpsUsed < jumpLimit) {
+        lookAtJumps(here, known.handPairs, wallSpots, rememberJump);
+      }
     } else {
       known.handPairs.add(climber.leftHand + "|" + climber.rightHand);
     }
   }
 
   const start = positionOf(game.route.startPositions);
-  costs.set(start, 0);
-  moveCounts.set(start, 0);
-  addToDo(start, 0);
+  costs.set(keyFor(start, 0), 0);
+  moveCounts.set(keyFor(start, 0), 0);
+  addToDo(start, 0, 0);
 
   let saved = saveClimber();
   keepBodySpotsIn(known.bodySpots);
@@ -288,17 +332,19 @@ async function findWayUp(known, moveKind, clock, isCancelled) {
     const list = toDo[placeNow] || [];
     // (The list can get longer while we go through it.)
     for (let i = 0; i < list.length; i = i + 1) {
-      const position = list[i];
-      if (finished.has(position)) {
+      const position = list[i].position;
+      const jumpsUsed = list[i].jumpsUsed;
+      if (isDone(position, jumpsUsed)) {
         continue; // we already got here a cheaper way
       }
-      finished.add(position);
+      const key = keyFor(position, jumpsUsed);
+      finished.add(key);
 
       if (facts.has(position) && facts.get(position).isAtFinish) {
         putClimberBack(saved);
-        return { positions: wayTo(position, cameFrom), stamina: costs.get(position) };
+        return { positions: wayTo(key, cameFrom), stamina: costs.get(key) };
       }
-      lookAround(position);
+      lookAround(position, jumpsUsed);
 
       // Let the page draw and hear clicks now and then, or it would freeze.
       // Only the time spent searching counts, so if the browser puts the tab to
@@ -346,12 +392,12 @@ function letThePageWork() {
 }
 
 // Follow cameFrom back from the finish to the start.
-function wayTo(position, cameFrom) {
-  const positions = [position];
-  while (cameFrom.has(positions[0])) {
-    positions.unshift(cameFrom.get(positions[0])); // unshift = add at the front
+function wayTo(key, cameFrom) {
+  const keys = [key];
+  while (cameFrom.has(keys[0])) {
+    keys.unshift(cameFrom.get(keys[0])); // unshift = add at the front
   }
-  return positions;
+  return keys.map(positionIn);
 }
 
 // --- Where did it get stuck? (Amy's Show problem button) ---
@@ -377,7 +423,7 @@ function whereStuck(costs, facts) {
   let closestHand = null; // the hold that hand was on
   let positions = [];
   const heldIds = new Set();
-  for (const position of costs.keys()) {
+  for (const position of new Set([...costs.keys()].map(positionIn))) { // (a Set skips doubles)
     if (facts.has(position) && facts.get(position).isAtFinish) {
       continue; // (when time runs out, it can be one move away from the finish)
     }

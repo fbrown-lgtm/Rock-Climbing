@@ -12,7 +12,7 @@ import { buildHolds, markHold, holdUnderLaser, volumeSpotUnderLaser, volumeSurfa
 import { setClimberVisible, limbsNotOverstretched, updateClimber } from "./climber.js";
 import { isTyping } from "./menu.js";
 import { gradeClimb, gradeForScore, putClimberIn, saveClimber, putClimberBack } from "./grader.js";
-import { startReplay, stopReplay } from "./replay.js";
+import { startReplay, stopReplay, nextReplaySpeed, replaySpeed } from "./replay.js";
 import { isOnPanels, panelIdAt, keepOnPanels } from "./panels.js";
 import {
   onePanelWall, findPanel, attachPanel, panelAndAttached, deletePanel, findBadPanels, findCracks, leanText,
@@ -2251,8 +2251,21 @@ const replayFollowSpeed = 3;
 
 document.getElementById("watch-stop").addEventListener("click", stopReplay);
 
+// The speed button (Amy): each click goes to the next speed, 1x, 2x, 4x.
+const watchSpeedButton = document.getElementById("watch-speed");
+
+function showReplaySpeed() {
+  watchSpeedButton.textContent = replaySpeed + "x";
+}
+
+watchSpeedButton.addEventListener("click", function () {
+  nextReplaySpeed();
+  showReplaySpeed();
+});
+
 // Show the replay. The promise is done when the replay is over (or you pressed Stop).
 function replayWithPopup(route) {
+  showReplaySpeed(); // back to 1x
   watchPopup.style.display = "block";
   document.getElementById("watch-stop").focus(); // so Enter can't press Watch again
   return new Promise(function (resolve) {
@@ -2578,6 +2591,92 @@ function editMyRoute(route) {
   editPopup.style.display = "block";
 }
 
+// The Edit button on a built-in climb (Amy): edit a copy of it, called "My Crimp
+// Tower" for example. Saving the copy puts it in My climbs, and the built-in climb
+// never changes. You can have as many copies as you want: the next one is
+// "My Crimp Tower 2". If you already have one, a pop-up asks which one you want.
+
+const copyPopup = document.getElementById("copy-popup");
+const copyText = document.getElementById("copy-text");
+let routeToCopy = null; // the built-in climb the pop-up is asking about
+
+function editCopyOf(route) {
+  const newest = newestCopyNumber(route);
+  if (newest === 0) {
+    openNewCopy(route); // no copies yet
+    return;
+  }
+  routeToCopy = route;
+  copyText.textContent = "Your newest: " + copyName(route, newest);
+  copyPopup.style.display = "block";
+}
+
+document.getElementById("copy-mine").addEventListener("click", function () {
+  copyPopup.style.display = "none";
+  openNewestCopy(routeToCopy);
+});
+document.getElementById("copy-new").addEventListener("click", function () {
+  copyPopup.style.display = "none";
+  openNewCopy(routeToCopy);
+});
+document.getElementById("copy-cancel").addEventListener("click", function () {
+  copyPopup.style.display = "none";
+});
+
+// The name of copy number 1, 2, 3...: "My Crimp Tower", "My Crimp Tower 2"...
+function copyName(route, number) {
+  if (number === 1) {
+    return "My " + route.name;
+  }
+  return "My " + route.name + " " + number;
+}
+
+// The number of your newest copy of this climb (0 = you don't have any). It looks
+// at your drafts and at the climbs you saved.
+function newestCopyNumber(route) {
+  const savedRoutes = allRoutes.filter(function (other) { return other.madeByYou; });
+  let newest = 0;
+  for (const work of drafts.concat(savedRoutes)) {
+    if (work.name === copyName(route, 1)) {
+      newest = Math.max(newest, 1);
+    }
+    const start = copyName(route, 1) + " ";
+    const number = Number(work.name.slice(start.length)); // "My Crimp Tower 2" -> 2
+    if (work.name.startsWith(start) && Number.isInteger(number)) { // (words give NaN, not a number)
+      newest = Math.max(newest, number);
+    }
+  }
+  return newest;
+}
+
+// Open the copy with the highest number: your draft of it, or the saved climb if
+// you deleted the draft.
+function openNewestCopy(route) {
+  const name = copyName(route, newestCopyNumber(route));
+  const draft = drafts.find(function (other) { return other.name === name; });
+  if (draft !== undefined) {
+    openDraftOf(route, draft);
+  } else {
+    openSavedVersion(allRoutes.find(function (other) {
+      return other.madeByYou && other.name === name;
+    }));
+  }
+  messageText.textContent = "Editing " + name;
+}
+
+// Make one more copy of the built-in climb, and open it.
+function openNewCopy(route) {
+  const work = workFromRoute(route, "d" + Date.now());
+  work.name = copyName(route, newestCopyNumber(route) + 1);
+  // The color box needs a code like "#ff8800", and these climbs use names like "orange".
+  work.holdColor = "#" + new THREE.Color(route.holdColor).getHexString();
+  drafts.push(work);
+  useWork(work);
+  showMaker(); // (this saves the new draft too)
+  messageText.textContent = "Editing a copy of " + route.name;
+  playOpenDraft();
+}
+
 document.getElementById("edit-draft").addEventListener("click", function () {
   editPopup.style.display = "none";
   openDraftOf(routeToEdit, draftOfRoute);
@@ -2692,4 +2791,4 @@ function deleteMyRoutes() {
   }
 }
 
-export { setUpMaker, resetMakerRoute, deleteMyRoute, gradeMyRoute, watchMyRoute, showMyProblem, editMyRoute };
+export { setUpMaker, resetMakerRoute, deleteMyRoute, gradeMyRoute, watchMyRoute, showMyProblem, editMyRoute, editCopyOf };

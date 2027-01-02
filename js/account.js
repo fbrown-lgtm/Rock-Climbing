@@ -20,6 +20,12 @@ const menuMessage = document.getElementById("menu-message");
 // reset once. A saved account with an older accountVersion starts fresh.
 const accountVersion = 2;
 
+// Climbs that got a whole new design, so everyone's old progress on them is erased
+// once (Amy, 2027-01-02). "grades" are the grades it had while people climbed it.
+const redoneClimbs = [
+  { id: "kraken", grades: ["5.14", "5.13"] }
+];
+
 function makeNewAccount() {
   return {
     version: accountVersion,
@@ -30,10 +36,52 @@ function makeNewAccount() {
     lostStamina: 0,       // stamina you lost by hitting the ground, that isn't back yet (stamina.js)
     topropeAscents: {},   // per route: how many times you finished it on a toprope (step 69)
     finishedBoulders: [], // the ids of the boulders you've finished (Amy)
+    erasedClimbs: redoneClimbs.map(function (climb) { return climb.id; }), // nothing old to erase (see eraseRedoneClimbs)
     ascentsByDifficulty: {},  // per grade, filled in as you climb
     totalFalls: 0,
     timeClimbed: 0        // in seconds
   };
+}
+
+// Erase the old progress on every redone climb. erasedClimbs remembers which ones are
+// done already, so new progress on the new climb is never erased. Likes stay.
+// Gives back true if it erased something or wrote something down, so it needs saving.
+function eraseRedoneClimbs(someAccount) {
+  if (someAccount.erasedClimbs === undefined) {
+    someAccount.erasedClimbs = []; // an account from before this list
+  }
+  let changed = false;
+  for (const climb of redoneClimbs) {
+    if (someAccount.erasedClimbs.includes(climb.id)) {
+      continue; // done already
+    }
+    const record = someAccount.completedRoutes[climb.id];
+    if (record !== undefined) {
+      takeOffTotals(someAccount, record.ascents, climb.grades);
+    }
+    delete someAccount.completedRoutes[climb.id];
+    delete someAccount.highPoints[climb.id];
+    if (someAccount.topropeAscents !== undefined) { // (old codes don't have it)
+      delete someAccount.topropeAscents[climb.id];
+    }
+    someAccount.erasedClimbs.push(climb.id);
+    changed = true;
+  }
+  return changed;
+}
+
+// Take the erased ascents off the total and off the count for its grade. We don't know
+// which grade the climb had each time, so the first grade goes first. Never below 0.
+function takeOffTotals(someAccount, ascents, grades) {
+  someAccount.totalAscents = Math.max(0, someAccount.totalAscents - ascents);
+  let left = ascents;
+  for (const grade of grades) {
+    const taken = Math.min(left, someAccount.ascentsByDifficulty[grade] || 0);
+    if (taken > 0) {
+      someAccount.ascentsByDifficulty[grade] = someAccount.ascentsByDifficulty[grade] - taken;
+      left = left - taken;
+    }
+  }
 }
 
 // Read the saved account. If there isn't one, or it's broken, start fresh.
@@ -67,6 +115,9 @@ function loadAccount() {
     // And older accounts don't have this list.
     if (saved.finishedBoulders === undefined) {
       saved.finishedBoulders = [];
+    }
+    if (eraseRedoneClimbs(saved)) {
+      localStorage.setItem(saveKey, JSON.stringify(saved));
     }
     return saved;
   } catch (error) {
@@ -327,6 +378,7 @@ export {
   saveAccount,
   recordAscent,
   recordTopropeAscent,
+  eraseRedoneClimbs,
   recordBoulder,
   recordHighPoint,
   recordFall,

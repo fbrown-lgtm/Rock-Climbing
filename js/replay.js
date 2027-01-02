@@ -22,6 +22,20 @@ const lastWait = 2;    // seconds to stay at the finish before it's over
 //   whenDone     called when the replay is over
 let replay = null;
 
+// How fast to watch (Amy): 1 is the normal speed, 2 is twice as fast. The camera
+// uses it too (followClimber in main.js). Every replay starts at 1 again.
+const replaySpeeds = [1, 2, 4];
+let replaySpeed = 1;
+
+// Go to the next speed in the list. After the last one comes the first one again.
+function nextReplaySpeed() {
+  let place = replaySpeeds.indexOf(replaySpeed) + 1;
+  if (place === replaySpeeds.length) {
+    place = 0;
+  }
+  replaySpeed = replaySpeeds[place];
+}
+
 function startReplay(wayUp, showMove, whenDone) {
   replay = {
     wayUp: wayUp,
@@ -46,6 +60,7 @@ function stopReplay() {
     return;
   }
   const whenDone = replay.whenDone;
+  replaySpeed = 1;
   putClimberBack(replay.before);
   replay = null;
   whenDone();
@@ -77,7 +92,8 @@ function moveReplay(seconds) {
   if (replay === null) {
     return;
   }
-  replay.seconds = replay.seconds + seconds;
+  // At 2x, every second counts as two, so everything happens twice as fast.
+  replay.seconds = replay.seconds + seconds * replaySpeed;
   const isLastMove = replay.moveNumber === replay.wayUp.length - 1;
   if (isLastMove && replay.seconds >= glideTime + lastWait) {
     stopReplay();
@@ -95,4 +111,4 @@ function moveReplay(seconds) {
   }
 }
 
-export { startReplay, stopReplay, moveReplay };
+export { startReplay, stopReplay, moveReplay, nextReplaySpeed, replaySpeed };

@@ -8,7 +8,7 @@ import { game, allRoutes } from "./state.js";
 import { account, isCompleted, isOnlyToproped, isLiked, toggleLike, resetAccount, showAccount } from "./account.js";
 import { startClimbText, showLostStamina } from "./stamina.js";
 import { resetKeys } from "./settings.js";
-import { resetMakerRoute, deleteMyRoute, gradeMyRoute, watchMyRoute, showMyProblem, editMyRoute } from "./maker.js";
+import { resetMakerRoute, deleteMyRoute, gradeMyRoute, watchMyRoute, showMyProblem, editMyRoute, editCopyOf } from "./maker.js";
 import { worlds, hasClimbs, finishedClimbsIn, climbsTowardUnlocking, finishedOfGrade, worldBefore, worldIsUnlocked } from "./worlds.js";
 import {
   playLike, playSwitchWorld, playResetAccount, playSearchType, playHoverClimb, playGradeButton, playCheckbox
@@ -388,18 +388,24 @@ function makeRouteCard(oneRoute) {
   card.appendChild(startButton);
   card.appendChild(likeButton);
 
-  // Routes you made have an Edit button (Amy): it opens the climb in the route maker.
-  if (oneRoute.madeByYou) {
-    const editButton = document.createElement("button");
-    editButton.className = "edit-climb";
-    editButton.textContent = "Edit";
-    editButton.addEventListener("click", function (event) {
-      event.stopPropagation(); // don't start the climb
-      menuMessage.textContent = "";
-      editMyRoute(oneRoute); // maker.js
-    });
-    card.appendChild(editButton);
+  // The Edit button (Amy) opens the climb in the route maker. A climb from one of
+  // the worlds opens as a copy, so the real one can't change.
+  const editButton = document.createElement("button");
+  editButton.className = "edit-climb";
+  editButton.textContent = "Edit";
+  if (oneRoute.madeByYou !== true) {
+    editButton.title = "Edit a copy"; // shows when you point at the button
   }
+  editButton.addEventListener("click", function (event) {
+    event.stopPropagation(); // don't start the climb
+    menuMessage.textContent = "";
+    if (oneRoute.madeByYou) {
+      editMyRoute(oneRoute); // maker.js
+    } else {
+      editCopyOf(oneRoute); // maker.js
+    }
+  });
+  card.appendChild(editButton);
 
   // Routes you made that have no score yet (you typed the grade yourself, or
   // it's "?") have a button to grade them. After a "?", it's a long grade (Amy).
